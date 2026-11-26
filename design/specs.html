@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Specs · specline</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="brand.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap top-inner">
+    <a class="brand" href="index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><rect class="tile" width="24" height="24" rx="6.5"/><path d="M8 8v4.5a3.5 3.5 0 0 0 3.5 3.5H15"/><circle cx="8" cy="7.5" r="2.25"/><circle cx="16" cy="16" r="2.25"/></svg> specline</a>
+    <nav aria-label="Main">
+      <a href="index.html">Dashboard</a>
+      <a href="specs.html" aria-current="page">Specs</a>
+      <a href="templates.html">Templates</a>
+      <a href="settings.html">Settings</a>
+    </nav>
+  </div>
+</header>
+
+<div class="wrap page-head">
+  <div class="page-title">
+    <h1>Specs</h1>
+    <div class="tools">
+      <div class="seg" role="group" aria-label="Arrange documents">
+        <button aria-pressed="true" data-view="tree">Tree</button>
+        <button aria-pressed="false" data-view="status">By status</button>
+        <button aria-pressed="false" data-view="recent">Recent</button>
+      </div>
+    </div>
+  </div>
+  <p><span id="summary"></span></p>
+</div>
+
+<div class="wrap">
+  <div id="list"></div>
+  <div class="list-end"></div>
+</div>
+
+<script src="data.js"></script>
+<script>
+  // The spec list: every document, arranged as a tree, by status, or by last change.
+  (function () {
+    var data = window.specs;
+    var view = 'tree';
+    var closed = {};
+    document.getElementById('summary').textContent = data.all.length + ' documents';
+
+    function group(title, docs) {
+      if (!docs.length) return '';
+      return '<h2 class="group-title">' + title + ' <span>' + docs.length + '</span></h2><ul class="rows">' + docs.map(data.flatRow).join('') + '</ul>';
+    }
+    function branch(doc, depth) {
+      var open = !closed[doc.t];
+      var twist = doc.kids
+        ? '<button class="twist" data-twist="' + doc.t + '" aria-label="Show or hide documents under ' + doc.t + '">' + (open ? '▾' : '▸') + '</button>'
+        : '<span class="twist"></span>';
+      return '<li><div class="row"><span class="name" style="padding-left:' + depth * 24 + 'px">' + twist
+        + '<a href="spec.html">' + doc.t + '</a>' + (doc.research ? '<span class="kind">Research</span>' : '') + '<small>' + doc.d + '</small></span>'
+        + '<span>' + data.badge(doc) + '</span><span class="cell">' + doc.o + '</span><span class="cell">' + data.changed(doc) + '</span></div>'
+        + (doc.kids && open ? '<ul>' + doc.kids.map(function (kid) { return branch(kid, depth + 1); }).join('') + '</ul>' : '') + '</li>';
+    }
+
+    function render() {
+      var html;
+      if (view === 'tree') {
+        html = '<div class="cols"><span>Document</span><span>Status</span><span>Owner</span><span>Last change</span></div><ul class="rows">' + branch(data.tree, 0) + '</ul>';
+      } else if (view === 'status') {
+        html = ['review', 'progress', 'draft', 'approved'].map(function (status) {
+          return group(data.labels[status], data.all.filter(function (doc) { return doc.s === status; }));
+        }).join('');
+      } else {
+        html = group('Newest change first', data.all.slice().sort(function (a, b) { return a.m - b.m; }));
+      }
+      document.getElementById('list').innerHTML = html;
+    }
+
+    document.querySelectorAll('[data-view]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        view = button.dataset.view;
+        document.querySelectorAll('[data-view]').forEach(function (other) { other.setAttribute('aria-pressed', other === button); });
+        render();
+      });
+    });
+    document.getElementById('list').addEventListener('click', function (event) {
+      var name = event.target.dataset.twist;
+      if (!name) return;
+      closed[name] = !closed[name];
+      render();
+    });
+    render();
+  })();
+</script>
+</body>
+</html>

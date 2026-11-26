@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>New document · specline wireframes</title>
+<link rel="stylesheet" href="wf.css">
+</head>
+<body>
+<div class="top">
+  <a class="brand" href="index.html">specline</a>
+  <nav>
+    <a class="on" href="documents.html">Documents</a>
+    <a href="canvas.html">Canvas</a>
+    <a href="templates.html">Templates</a>
+    <a href="agents.html">Agents &amp; members</a>
+  </nav>
+  <span class="who">Marek</span>
+</div>
+
+<div class="page">
+  <p class="muted"><a href="documents.html">Documents</a> / New document</p>
+  <div class="head">
+    <div>
+      <h1>New document</h1>
+      <p class="muted">Upload a Markdown file, or start from a template and write it here. Agents do the same over MCP.</p>
+    </div>
+    <div class="btns">
+      <a class="btn" href="documents.html">Cancel</a>
+      <a class="btn primary" href="document.html">Save as draft</a>
+    </div>
+  </div>
+
+  <div class="row">
+    <aside class="side wide">
+      <div class="box dashed">
+        <h3>1 · Source</h3>
+        <div class="ph" style="min-height:70px">Drop a .md file here, or choose a file</div>
+        <p><b>canvas.md</b> · 6.2 KB · <span class="btn small">Replace</span></p>
+        <p class="muted">Or <a href="templates.html">start blank from a template</a></p>
+      </div>
+
+      <div class="box">
+        <h3>2 · Details (from frontmatter)</h3>
+        <dl class="meta">
+          <dt>Title</dt><dd><span class="field">Canvas</span></dd>
+          <dt>Type</dt><dd><span class="field">Spec ▾</span></dd>
+          <dt>Template</dt><dd><span class="field">Feature spec ▾</span></dd>
+          <dt>Parent</dt><dd><span class="field">specline ▾</span></dd>
+          <dt>Status</dt><dd><span class="pill draft">Draft</span></dd>
+        </dl>
+        <p class="muted" style="margin-top:8px">Fields can be corrected here; the frontmatter is rewritten to match.</p>
+      </div>
+
+      <div class="box">
+        <h3>3 · Sections</h3>
+        <table>
+          <tr><th>Heading in file</th><th>Template section</th></tr>
+          <tr><td>Overview</td><td>✓ Overview</td></tr>
+          <tr><td>Problem</td><td>✓ Problem</td></tr>
+          <tr><td>Behaviour</td><td>✓ Behaviour</td></tr>
+          <tr><td>Flows</td><td>✓ Flows</td></tr>
+          <tr><td>Layout notes</td><td>+ extra tab</td></tr>
+          <tr><td class="muted">(missing)</td><td>! Open questions is empty</td></tr>
+        </table>
+      </div>
+
+      <div class="box">
+        <h3>4 · Links</h3>
+        <p>depends on → Documents ✓<br>informed by → Existing spec tooling ✓<br>references → <b>mcp-acces</b> ! not found <span class="btn small">Pick document</span></p>
+      </div>
+    </aside>
+
+    <div class="grow tabs">
+      <div class="tabbar">
+        <button class="on">Source</button>
+        <button>Preview</button>
+      </div>
+      <div class="panel on">
+<pre class="src">---
+title: Canvas
+type: spec
+template: feature-spec
+parent: specline
+status: draft
+links:
+  depends_on: [documents]
+  informed_by: [existing-spec-tooling]
+  references: [mcp-acces]
+---
+
+# Overview
+A read-only map of every spec and research
+document, laid out automatically from the
+parent tree.
+
+# Problem
+...
+
+# Behaviour
+| Action | Result |
+| ------ | ------ |
+| Click a node | Opens the document ... |
+
+# Flows
+```mermaid
+flowchart LR
+  open[Open canvas] --> filter[Filter by status]
+  filter --> click[Click node]
+```
+
+# Layout notes
+...</pre>
+      </div>
+      <div class="panel">
+        <p class="muted">Rendered through the "Feature spec" template, exactly as the document view will show it.</p>
+        <div class="box">
+          <div class="filters">
+            <span class="field">Overview</span><span class="field">Problem</span><span class="field">Behaviour</span><span class="field">Flows</span><span class="field">Open questions (empty)</span><span class="field">Layout notes +</span>
+          </div>
+          <h2>Overview</h2>
+          <div class="lines"><span></span><span></span><span></span><span></span><span></span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="note">
+    <h3>Wireframe notes</h3>
+    <ul>
+      <li>One Markdown file: frontmatter for metadata, each top-level heading is a section. Headings are matched to the template's sections by name.</li>
+      <li>Problems never block saving a draft: an empty template section and an unknown link target are warnings to fix before review.</li>
+      <li>The same screen is used for "Upload new revision" and "Edit source" on an existing document; saving then creates a revision instead of a document.</li>
+    </ul>
+  </div>
+</div>
+<script src="wf.js"></script>
+</body>
+</html>

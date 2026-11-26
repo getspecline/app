@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Documents · specline wireframes</title>
+<link rel="stylesheet" href="wf.css">
+</head>
+<body>
+<div class="top">
+  <a class="brand" href="index.html">specline</a>
+  <nav>
+    <a class="on" href="documents.html">Documents</a>
+    <a href="canvas.html">Canvas</a>
+    <a href="templates.html">Templates</a>
+    <a href="agents.html">Agents &amp; members</a>
+  </nav>
+  <span class="who">Marek</span>
+</div>
+
+<div class="page">
+  <div class="head">
+    <div>
+      <h1>Documents</h1>
+      <p class="muted">11 documents · 8 specs · 3 research</p>
+    </div>
+    <div class="btns">
+      <a class="btn" href="canvas.html">Open canvas</a>
+      <a class="btn primary" href="new.html">New document</a>
+    </div>
+  </div>
+
+  <div class="row">
+    <aside class="side">
+      <div class="box">
+        <h3>Tree</h3>
+        <ul class="tree">
+          <li>▾ <a href="document.html">specline</a>
+            <ul>
+              <li>▾ <a href="document.html">Documents</a>
+                <ul>
+                  <li><a href="document.html">Content format</a></li>
+                  <li><a href="document.html">Revisions</a></li>
+                </ul>
+              </li>
+              <li>▾ <a href="document.html">Templates</a>
+                <ul><li><a href="document.html">Template formats</a> <span class="tag">R</span></li></ul>
+              </li>
+              <li>▾ <a href="review.html">Review</a>
+                <ul>
+                  <li><a href="document.html">Section comments</a></li>
+                  <li><a href="document.html">Reviewer decisions</a></li>
+                </ul>
+              </li>
+              <li><a class="on" href="document.html">Canvas</a></li>
+              <li><a href="document.html">MCP access</a></li>
+              <li><a href="document.html">Existing spec tooling</a> <span class="tag">R</span></li>
+            </ul>
+          </li>
+        </ul>
+        <p class="muted" style="margin-top:10px">No parent (1)</p>
+        <ul class="tree"><li><a href="document.html">Software factory notes</a> <span class="tag">R</span></li></ul>
+      </div>
+    </aside>
+
+    <div class="grow">
+      <div class="filters">
+        <span class="field input">Search title and content…</span>
+        <span class="field">Type: All ▾</span>
+        <span class="field">Status: All ▾</span>
+        <span class="field">Owner: Anyone ▾</span>
+        <span class="field">Waiting for my review (1)</span>
+      </div>
+      <div class="box flush">
+        <table>
+          <tr><th>Title</th><th>Type</th><th>Status</th><th>Owner</th><th>Parent</th><th>Last change</th></tr>
+          <tr><td><a href="review.html">Review</a></td><td>Spec</td><td><span class="pill review">In Review</span></td><td>Marek</td><td>specline</td><td>2h ago · Marek, via agent</td></tr>
+          <tr><td><a href="document.html">Canvas</a></td><td>Spec</td><td><span class="pill approved">Approved</span> <span class="tag">proposed rev</span></td><td>Marek</td><td>specline</td><td>Yesterday · Marek, via agent</td></tr>
+          <tr><td><a href="document.html">Content format</a></td><td>Spec</td><td><span class="pill approved">Approved</span></td><td>Jana</td><td>Documents</td><td>3 days ago · Jana</td></tr>
+          <tr><td><a href="document.html">Revisions</a></td><td>Spec</td><td><span class="pill">In Progress</span></td><td>Jana</td><td>Documents</td><td>3 days ago · Jana, via agent</td></tr>
+          <tr><td><a href="document.html">MCP access</a></td><td>Spec</td><td><span class="pill draft">Draft</span></td><td>Marek</td><td>specline</td><td>4 days ago · Marek, via agent</td></tr>
+          <tr><td><a href="document.html">Existing spec tooling</a></td><td>Research</td><td><span class="pill approved">Approved</span></td><td>Marek</td><td>specline</td><td>Last week · Marek, via agent</td></tr>
+          <tr><td><a href="document.html">Template formats</a></td><td>Research</td><td><span class="pill review">In Review</span></td><td>Jana</td><td>Templates</td><td>Last week · Jana</td></tr>
+          <tr><td><a href="document.html">Software factory notes</a></td><td>Research</td><td><span class="pill rejected">Rejected</span></td><td>Marek</td><td>—</td><td>2 weeks ago · Jana</td></tr>
+        </table>
+      </div>
+      <p class="muted">Showing 8 of 11</p>
+    </div>
+  </div>
+
+  <div class="note">
+    <h3>Wireframe notes</h3>
+    <ul>
+      <li>The tree comes from each document's single parent. "R" marks research. Documents without a parent are listed below the tree.</li>
+      <li>"Last change" always shows whether a person or their agent made it.</li>
+      <li>"proposed rev" means an approved document has a newer revision waiting for review; the approved one stays live.</li>
+    </ul>
+  </div>
+</div>
+</body>
+</html>

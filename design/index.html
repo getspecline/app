@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard · specline</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="brand.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap top-inner">
+    <a class="brand" href="index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><rect class="tile" width="24" height="24" rx="6.5"/><path d="M8 8v4.5a3.5 3.5 0 0 0 3.5 3.5H15"/><circle cx="8" cy="7.5" r="2.25"/><circle cx="16" cy="16" r="2.25"/></svg> specline</a>
+    <nav aria-label="Main">
+      <a href="index.html" aria-current="page">Dashboard</a>
+      <a href="specs.html">Specs</a>
+      <a href="templates.html">Templates</a>
+      <a href="settings.html">Settings</a>
+    </nav>
+  </div>
+</header>
+
+<div class="wrap page-head">
+  <div class="page-title">
+    <h1>Dashboard</h1>
+  </div>
+</div>
+
+<div class="wrap">
+  <h2 class="group-title">Waiting for your review <span id="n-mine"></span></h2>
+  <ul class="rows" id="mine"></ul>
+
+  <h2 class="group-title">In progress <span id="n-progress"></span></h2>
+  <ul class="rows" id="progress"></ul>
+
+  <h2 class="group-title">Other recent changes <a href="specs.html">All specs</a></h2>
+  <ul class="rows" id="recent"></ul>
+
+  <div class="list-end"></div>
+</div>
+
+<script src="data.js"></script>
+<script>
+  // Dashboard lists, filled from the shared sample workspace.
+  (function () {
+    var data = window.specs;
+    function withStatus(status) { return data.all.filter(function (doc) { return doc.s === status; }); }
+    function fill(id, docs) { document.getElementById(id).innerHTML = docs.map(data.flatRow).join(''); }
+
+    var mine = data.all.filter(function (doc) { return doc.mine; });
+    var progress = withStatus('progress').concat(data.all.filter(function (doc) { return doc.live && doc.s !== 'progress'; }))
+      .sort(function (a, b) { return a.m - b.m; });
+
+    document.getElementById('n-mine').textContent = mine.length;
+    document.getElementById('n-progress').textContent = progress.length;
+    fill('mine', mine);
+    fill('progress', progress);
+    // Recently updated leaves out what the two lists above already show.
+    fill('recent', data.all.filter(function (doc) { return progress.indexOf(doc) === -1 && mine.indexOf(doc) === -1; })
+      .sort(function (a, b) { return a.m - b.m; }).slice(0, 6));
+  })();
+</script>
+</body>
+</html>

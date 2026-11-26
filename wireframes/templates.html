@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Templates · specline wireframes</title>
+<link rel="stylesheet" href="wf.css">
+</head>
+<body>
+<div class="top">
+  <a class="brand" href="index.html">specline</a>
+  <nav>
+    <a href="documents.html">Documents</a>
+    <a href="canvas.html">Canvas</a>
+    <a class="on" href="templates.html">Templates</a>
+    <a href="agents.html">Agents &amp; members</a>
+  </nav>
+  <span class="who">Marek</span>
+</div>
+
+<div class="page">
+  <div class="head">
+    <div>
+      <h1>Templates</h1>
+      <p class="muted">A template is an HTML file that defines the look and the sections of a document type.</p>
+    </div>
+    <div class="btns">
+      <span class="btn primary">Upload template</span>
+    </div>
+  </div>
+
+  <div class="row">
+    <aside class="side">
+      <div class="box flush">
+        <table>
+          <tr><th>Template</th><th>Used by</th></tr>
+          <tr><td><a href="templates.html">Feature spec</a><br><small>Spec · 5 sections</small></td><td>7</td></tr>
+          <tr><td><a href="templates.html">Research</a><br><small>Research · 6 sections</small></td><td>3</td></tr>
+          <tr><td><a href="templates.html">Product overview</a><br><small>Spec · 4 sections</small></td><td>1</td></tr>
+          <tr><td><a href="templates.html">Decision record</a><br><small>Spec · 3 sections</small></td><td>0</td></tr>
+        </table>
+      </div>
+    </aside>
+
+    <div class="grow">
+      <div class="box">
+        <div class="head" style="margin-bottom:8px">
+          <div>
+            <h2>Feature spec</h2>
+            <p class="muted">For: Spec · version 3 · uploaded by Marek last week · used by 7 documents</p>
+          </div>
+          <div class="btns">
+            <span class="btn small">Download .html</span>
+            <span class="btn small">Replace file</span>
+            <a class="btn small" href="new.html">New document from this</a>
+          </div>
+        </div>
+
+        <h3>Sections (tabs)</h3>
+        <table>
+          <tr><th>#</th><th>Section</th><th>Matches heading</th><th>Required for review</th><th>Guidance shown to authors and agents</th></tr>
+          <tr><td>1</td><td>Overview</td><td># Overview</td><td>Yes</td><td>One paragraph, then goals and non-goals.</td></tr>
+          <tr><td>2</td><td>Problem</td><td># Problem</td><td>Yes</td><td>Who has the problem and what they do today.</td></tr>
+          <tr><td>3</td><td>Behaviour</td><td># Behaviour</td><td>Yes</td><td>What the product does, as rules and tables.</td></tr>
+          <tr><td>4</td><td>Flows</td><td># Flows</td><td>No</td><td>Mermaid diagrams for the main flows.</td></tr>
+          <tr><td>5</td><td>Open questions</td><td># Open questions</td><td>No</td><td>Anything undecided, with an owner.</td></tr>
+          <tr><td class="muted">+</td><td class="muted" colspan="4">Any other top-level heading becomes an extra tab after these.</td></tr>
+        </table>
+      </div>
+
+      <div class="box">
+        <h3>Preview with sample content</h3>
+        <div class="tabs">
+          <div class="tabbar">
+            <button class="on">Overview</button><button>Problem</button><button>Behaviour</button><button>Flows</button><button>Open questions</button>
+          </div>
+          <div class="panel on" style="min-height:140px"><div class="lines"><span></span><span></span><span></span><span></span></div></div>
+          <div class="panel" style="min-height:140px"><div class="lines"><span></span><span></span><span></span></div></div>
+          <div class="panel" style="min-height:140px"><div class="lines"><span></span><span></span><span></span><span></span></div></div>
+          <div class="panel" style="min-height:140px"><div class="ph">Diagram</div></div>
+          <div class="panel" style="min-height:140px"><div class="lines"><span></span><span></span></div></div>
+        </div>
+      </div>
+
+      <div class="box dashed">
+        <h3>Starter file</h3>
+        <p class="muted">The Markdown skeleton handed to a person or an agent that starts a document from this template.</p>
+<pre class="src" style="min-height:0">---
+title:
+type: spec
+template: feature-spec
+parent:
+---
+
+# Overview
+# Problem
+# Behaviour
+# Flows
+# Open questions</pre>
+      </div>
+    </div>
+  </div>
+
+  <div class="note">
+    <h3>Wireframe notes</h3>
+    <ul>
+      <li>The template owns presentation and the list of sections; documents own content. Replacing the template file restyles every document that uses it.</li>
+      <li>Agents can list templates and fetch a starter file and the per-section guidance over MCP before writing.</li>
+      <li>Open point for the POC: how the HTML file declares its sections (for example marked slots in the HTML) and what happens to existing documents when a section is renamed or removed.</li>
+    </ul>
+  </div>
+</div>
+<script src="wf.js"></script>
+</body>
+</html>

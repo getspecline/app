@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Transfer approvals · specline</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="brand.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap top-inner">
+    <a class="brand" href="index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><rect class="tile" width="24" height="24" rx="6.5"/><path d="M8 8v4.5a3.5 3.5 0 0 0 3.5 3.5H15"/><circle cx="8" cy="7.5" r="2.25"/><circle cx="16" cy="16" r="2.25"/></svg> specline</a>
+    <nav aria-label="Main">
+      <a href="index.html">Dashboard</a>
+      <a href="specs.html" aria-current="page">Specs</a>
+      <a href="templates.html">Templates</a>
+      <a href="settings.html">Settings</a>
+    </nav>
+  </div>
+</header>
+
+<div class="wrap page-head spec-head">
+  <div class="crumbs"><a href="specs.html">Specs</a> / <a href="specs.html">Frontyr</a> / <a href="specs.html">Transfers</a></div>
+  <div class="page-title">
+    <h1>Transfer approvals <span class="st" data-s="approved">Approved</span></h1>
+    <div class="tools">
+      <a class="btn" href="#about">About this spec</a>
+      <button class="btn primary">Review revision 5</button>
+    </div>
+  </div>
+</div>
+
+<nav class="tabs-bar" aria-label="Sections">
+  <div class="wrap">
+    <div class="seg" role="group" aria-label="Who the spec is written for">
+      <button aria-pressed="true" data-mode="readable">Readable</button>
+      <button aria-pressed="false" data-mode="handoff">Agent handoff</button>
+    </div>
+    <div class="tabs" role="tablist" data-tabs="readable">
+      <button role="tab" aria-selected="true" aria-controls="s-overview">Overview</button>
+      <button role="tab" aria-selected="false" aria-controls="s-problem">Problem</button>
+      <button role="tab" aria-selected="false" aria-controls="s-behaviour">Behaviour <span class="count" title="2 open comments">2</span></button>
+      <button role="tab" aria-selected="false" aria-controls="s-flows">Flows</button>
+      <button role="tab" aria-selected="false" aria-controls="s-questions">Open questions</button>
+      <button role="tab" aria-selected="false" aria-controls="s-pilot" title="Added by this spec, not part of the template">Pilot notes</button>
+    </div>
+    <div class="tabs" role="tablist" data-tabs="handoff" hidden>
+      <button role="tab" aria-selected="true" aria-controls="h-data">Data</button>
+      <button role="tab" aria-selected="false" aria-controls="h-states">States</button>
+      <button role="tab" aria-selected="false" aria-controls="h-rules">Rules</button>
+      <button role="tab" aria-selected="false" aria-controls="h-api">API</button>
+      <button role="tab" aria-selected="false" aria-controls="h-edges">Edge cases</button>
+      <button role="tab" aria-selected="false" aria-controls="h-checks">Acceptance checks</button>
+    </div>
+  </div>
+</nav>
+
+<div class="wrap sheet">
+  <main>
+    <section id="s-overview" role="tabpanel">
+      <h2>Overview</h2>
+      <p>A company sets a limit. Any transfer above it is held until a second person with the right permission approves it. The person who created the transfer cannot approve it.</p>
+      <p>Approvers see held transfers in one place, with who created each one, the amount, the recipient and when it is due to be sent. They approve or decline with one action and an optional note.</p>
+      <h3>Goals</h3>
+      <ul>
+        <li>No transfer above the limit leaves the account on one person's say.</li>
+        <li>An approver can decide in under a minute, on desktop or phone.</li>
+        <li>The creator always knows where a held transfer stands.</li>
+      </ul>
+      <h3>Not in this spec</h3>
+      <ul>
+        <li>Approval chains with more than two people.</li>
+        <li>Different limits per account or per recipient.</li>
+        <li>Approvals for anything other than transfers.</li>
+      </ul>
+    </section>
+
+    <section id="s-problem" role="tabpanel" hidden>
+      <h2>Problem</h2>
+      <p>Today anyone who can create a transfer can send it. Finance teams work around this by sharing one login for payments or by keeping large transfers outside the app.</p>
+      <blockquote>“Anything over fifty thousand I do at the branch, because I want a second signature on it.”</blockquote>
+      <p>In nine of twelve interviews, a second approval for large payments was the first thing finance leads asked for.</p>
+    </section>
+
+    <section id="s-behaviour" role="tabpanel" hidden>
+      <h2>Behaviour</h2>
+      <p>The limit is set per company by an administrator. Without a limit, transfers behave as they do today.</p>
+      <table>
+        <tr><th>When</th><th>Frontyr does</th></tr>
+        <tr><td>A transfer above the limit is created</td><td>Holds it as “Waiting for approval” and notifies everyone who can approve.</td></tr>
+        <tr><td>An approver approves</td><td>Sends the transfer, or schedules it if it has a future date, and tells the creator.</td></tr>
+        <tr><td>An approver declines</td><td>Cancels the transfer and shows the creator the approver's note.</td></tr>
+        <tr><td>The creator edits a held transfer</td><td>Keeps it held and tells approvers what changed.</td></tr>
+        <tr><td>Nobody decides before the send date</td><td>Does not send. Reminds approvers the day before and on the day.</td></tr>
+        <tr><td>The creator is the only approver</td><td>Holds the transfer and tells the administrator that a second approver is needed.</td></tr>
+      </table>
+      <h3>What the approver sees</h3>
+      <ul>
+        <li>Amount, recipient, source account and send date.</li>
+        <li>Who created the transfer and when.</li>
+        <li>Whether the recipient has been paid before.</li>
+      </ul>
+    </section>
+
+    <section id="s-flows" role="tabpanel" hidden>
+      <h2>Flows</h2>
+      <p>One flow: from creating a transfer above the limit to it being sent or cancelled.</p>
+      <figure>
+        <svg viewBox="0 0 820 190" role="img" aria-label="Flow from creating a transfer to it being sent or cancelled">
+          <g style="fill:var(--paper);stroke:var(--line)">
+            <rect x="0.5" y="20.5" width="150" height="48" rx="8"/>
+            <rect x="210.5" y="20.5" width="170" height="48" rx="8"/>
+            <rect x="440.5" y="20.5" width="150" height="48" rx="8"/>
+            <rect x="650.5" y="20.5" width="150" height="48" rx="8"/>
+            <rect x="650.5" y="120.5" width="150" height="48" rx="8"/>
+          </g>
+          <g text-anchor="middle">
+            <text x="75" y="49">Create transfer</text>
+            <text x="295" y="49">Waiting for approval</text>
+            <text x="515" y="49">Approver decides</text>
+            <text x="725" y="49">Sent</text>
+            <text x="725" y="149">Cancelled</text>
+          </g>
+          <g fill="none" style="stroke:var(--muted)">
+            <path d="M151 44.5 H210"/><path d="M381 44.5 H440"/><path d="M591 44.5 H650"/>
+            <path d="M620.5 44.5 V144.5 H650"/>
+          </g>
+          <g style="font-size:12px">
+            <text x="620" y="36" text-anchor="middle" style="fill:var(--muted)">approve</text>
+            <text x="612" y="110" text-anchor="end" style="fill:var(--muted)">decline</text>
+          </g>
+        </svg>
+        <figcaption>Written as a diagram block in the spec, drawn by the template.</figcaption>
+      </figure>
+    </section>
+
+    <section id="s-questions" role="tabpanel" hidden>
+      <h2>Open questions</h2>
+      <div class="question"><p>Does a recurring transfer need approval once, or every time it runs?</p><p class="who">Ilse Brandt, before revision 5 is approved.</p></div>
+      <div class="question"><p>Should approvers be able to raise the limit for a single transfer?</p><p class="who">Noor Haddad, after the pilot.</p></div>
+    </section>
+
+    <section id="s-pilot" role="tabpanel" hidden>
+      <h2>Pilot notes</h2>
+      <p>Notes from the two companies in the pilot. This section belongs to this spec only; the template does not ask for it.</p>
+      <ul>
+        <li>Both asked for the approval request to arrive by email as well as in the app.</li>
+        <li>One wanted to see the recipient's previous payments before approving.</li>
+      </ul>
+    </section>
+
+    <div class="handoff">
+    <section id="h-data" role="tabpanel" hidden>
+      <p class="for-agent">Detail for the agent that builds this. It is not part of the review; reviewers approve the readable part only.</p>
+      <h2>Data</h2>
+      <p>One new setting on the company and one new record per held transfer. Nothing existing changes shape.</p>
+      <table>
+        <tr><th>Field</th><th>Type</th><th>Notes</th></tr>
+        <tr><td><code>company.approval_limit</code></td><td>money, nullable</td><td>Null means approvals are off. Same currency as the company's main account.</td></tr>
+        <tr><td><code>approval.transfer_id</code></td><td>id, unique</td><td>One approval per transfer.</td></tr>
+        <tr><td><code>approval.state</code></td><td>enum</td><td><code>waiting</code>, <code>approved</code>, <code>declined</code>, <code>cancelled</code>.</td></tr>
+        <tr><td><code>approval.requested_by</code></td><td>user id</td><td>The transfer's creator. Never changes.</td></tr>
+        <tr><td><code>approval.decided_by</code></td><td>user id, nullable</td><td>Must differ from <code>requested_by</code>.</td></tr>
+        <tr><td><code>approval.note</code></td><td>text, max 500</td><td>Optional. Shown to the creator on decline.</td></tr>
+        <tr><td><code>approval.decided_at</code></td><td>timestamp, nullable</td><td>Set together with <code>decided_by</code>.</td></tr>
+      </table>
+    </section>
+
+    <section id="h-states" role="tabpanel" hidden>
+      <h2>States</h2>
+      <p>A held transfer stays in the existing <code>pending</code> transfer state. The approval carries its own state.</p>
+      <table>
+        <tr><th>From</th><th>Event</th><th>To</th><th>Side effects</th></tr>
+        <tr><td><code>waiting</code></td><td>approve</td><td><code>approved</code></td><td>Release the transfer to the normal send or schedule path. Notify creator.</td></tr>
+        <tr><td><code>waiting</code></td><td>decline</td><td><code>declined</code></td><td>Cancel the transfer. Notify creator with the note.</td></tr>
+        <tr><td><code>waiting</code></td><td>creator edits</td><td><code>waiting</code></td><td>Notify approvers with a list of changed fields.</td></tr>
+        <tr><td><code>waiting</code></td><td>creator cancels</td><td><code>cancelled</code></td><td>Cancel the transfer. Notify approvers.</td></tr>
+      </table>
+      <p><code>approved</code>, <code>declined</code> and <code>cancelled</code> are final.</p>
+    </section>
+
+    <section id="h-rules" role="tabpanel" hidden>
+      <h2>Rules</h2>
+      <ul>
+        <li>A transfer is held when <code>amount &gt; company.approval_limit</code>, compared in the company's currency at creation time. Equal to the limit is not held.</li>
+        <li>Deciding needs the <code>transfers.approve</code> permission from Roles and permissions.</li>
+        <li><code>decided_by</code> can never equal <code>requested_by</code>, including for administrators.</li>
+        <li>Editing a held transfer below the limit releases it without a decision and sets the approval to <code>cancelled</code>.</li>
+        <li>Raising the limit does not release transfers that are already held.</li>
+        <li>A held transfer is never sent by the scheduler. On its send date it stays held and reminders go out the day before and at 09:00 company time on the day.</li>
+      </ul>
+    </section>
+
+    <section id="h-api" role="tabpanel" hidden>
+      <h2>API</h2>
+      <pre>GET  /companies/{id}/approvals?state=waiting
+POST /approvals/{id}/approve   { "note": "optional" }
+POST /approvals/{id}/decline   { "note": "optional" }
+PUT  /companies/{id}/approval-limit   { "amount": 5000000, "currency": "EUR" }</pre>
+      <table>
+        <tr><th>Response</th><th>When</th></tr>
+        <tr><td><code>403 not_allowed</code></td><td>The caller lacks <code>transfers.approve</code>.</td></tr>
+        <tr><td><code>409 own_transfer</code></td><td>The caller created the transfer.</td></tr>
+        <tr><td><code>409 already_decided</code></td><td>The approval is no longer <code>waiting</code>. Return the current state.</td></tr>
+      </table>
+      <p>Approve and decline are safe to repeat with the same result from the same caller.</p>
+    </section>
+
+    <section id="h-edges" role="tabpanel" hidden>
+      <h2>Edge cases</h2>
+      <ul>
+        <li>Two approvers decide at the same moment: the first write wins, the second gets <code>409 already_decided</code>.</li>
+        <li>The creator loses access while a transfer is held: it stays held and can still be decided.</li>
+        <li>The last other approver is removed: tell the administrator, as when the creator is the only approver.</li>
+        <li>The limit is removed: transfers already held stay held.</li>
+        <li>Recurring transfers: not decided yet, see Open questions. Until then hold every run above the limit.</li>
+      </ul>
+    </section>
+
+    <section id="h-checks" role="tabpanel" hidden>
+      <h2>Acceptance checks</h2>
+      <ul class="checks">
+        <li>A transfer one cent above the limit is held; one at the limit is sent.</li>
+        <li>The creator cannot approve their own transfer, as member or as administrator.</li>
+        <li>Approving a transfer dated in the future schedules it and does not send it now.</li>
+        <li>Declining shows the note to the creator and cancels the transfer.</li>
+        <li>An undecided transfer is not sent on its date, and both reminders arrive.</li>
+        <li>Every decision appears in the company's audit log with who and when.</li>
+      </ul>
+    </section>
+    </div>
+  </main>
+
+  <section class="about" id="about" aria-label="About this spec">
+    <h2>About this spec</h2>
+    <div class="about-grid">
+      <div>
+        <h3>Document</h3>
+        <ul>
+          <li><span>Owner</span><span>Ilse Brandt</span></li>
+          <li><span>Approved</span><span>Revision 4, 12 Nov 2026</span></li>
+          <li><span>Approved by</span><span>Tomás Reyes, Noor Haddad</span></li>
+          <li><span>Template</span><span>Frontyr feature spec</span></li>
+          <li><span>Open comments</span><span>2, both in Behaviour</span></li>
+        </ul>
+      </div>
+      <div>
+        <h3>Related specs</h3>
+        <ul>
+          <li><span>Part of</span><span><a href="specs.html">Transfers</a></span></li>
+          <li><span>Depends on</span><span><a href="specs.html">Roles and permissions</a></span></li>
+          <li><span>Informed by</span><span><a href="specs.html">How finance teams approve payments</a></span></li>
+        </ul>
+        <h3>Reviewers of revision 5</h3>
+        <ul>
+          <li><span>Tomás Reyes</span><span>Approved</span></li>
+          <li><span>Noor Haddad</span><span>Not yet reviewed</span></li>
+        </ul>
+      </div>
+      <div>
+        <h3>Revisions</h3>
+        <ul>
+          <li><span>5, proposed</span><span>Ilse, via agent, yesterday</span></li>
+          <li class="now"><span>4, approved</span><span>Ilse, via agent, 12 Nov</span></li>
+          <li><span>3, changes requested</span><span>Ilse, 9 Nov</span></li>
+          <li><span>2, draft</span><span>Ilse, via agent, 4 Nov</span></li>
+        </ul>
+      </div>
+    </div>
+    <div class="about-actions">
+      <button class="btn">Download Markdown</button>
+      <button class="btn">Upload revision</button>
+      <button class="btn">Compare revisions</button>
+    </div>
+  </section>
+</div>
+
+<script src="specline.js"></script>
+</body>
+</html>

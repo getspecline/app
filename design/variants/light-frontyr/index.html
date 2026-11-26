@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard · Frontyr</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="brand.css">
+<link rel="stylesheet" href="specline.css">
+</head>
+<body>
+
+<header class="topbar">
+  <a class="brand" href="index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.2l-6.1 3.4 1.4-6.8L2.2 9.1l6.9-.8z"/></svg> Frontyr</a>
+  <nav class="mainnav" aria-label="Main">
+    <a href="index.html" aria-current="page">Dashboard</a>
+    <a href="specs.html">Specs</a>
+    <a href="templates.html">Templates</a>
+    <a href="settings.html">Settings</a>
+  </nav>
+  <div class="actions">
+    <input class="input" type="search" id="q" placeholder="Search specs" aria-label="Search specs">
+    <button class="btn primary">New document</button>
+  </div>
+</header>
+
+<div class="pagebar">
+  <p class="where">Dashboard <span>Thursday 26 November</span></p>
+  <div class="options">
+    <a class="btn" href="specs.html">All specs</a>
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="tiles" id="tiles"></div>
+
+  <div class="dash">
+    <div>
+      <h2 class="group-title">Waiting for your review <span id="n-mine"></span></h2>
+      <ul class="rows" id="mine"></ul>
+
+      <h2 class="group-title">In progress <span id="n-progress"></span></h2>
+      <ul class="rows" id="progress"></ul>
+
+      <h2 class="group-title">Other recent changes <a href="specs.html">See all</a></h2>
+      <ul class="rows" id="recent"></ul>
+    </div>
+
+    <aside>
+      <h2 class="group-title">Activity</h2>
+      <ul class="feed">
+        <li><b>Ilse’s agent</b> is writing Overview in <a href="spec.html">International transfers</a><small>1 min ago</small></li>
+        <li><b>Tomás’s agent</b> is writing Behaviour in <a href="spec.html">Linked accounts</a><small>2 min ago</small></li>
+        <li><b>Ilse’s agent</b> sent <a href="spec.html">Transfers</a> for review<small>2 hours ago</small></li>
+        <li><b>Noor Haddad</b> commented on Behaviour in <a href="spec.html">Transfer approvals</a><small>5 hours ago</small></li>
+        <li><b>Ilse’s agent</b> proposed revision 5 of <a href="spec.html">Transfer approvals</a><small>Yesterday</small></li>
+        <li><b>Noor Haddad</b> sent <a href="spec.html">Freeze a card</a> for review<small>Yesterday</small></li>
+        <li><b>Tomás Reyes</b> approved <a href="spec.html">Accounts</a><small>2 weeks ago</small></li>
+      </ul>
+
+      <h2 class="group-title">Open comments on your specs <span>3</span></h2>
+      <ul class="feed">
+        <li><a href="spec.html">Linked accounts</a>, Behaviour: “What happens when the other bank is down?”<small>Noor Haddad, yesterday</small></li>
+        <li><a href="spec.html">Linked accounts</a>, Overview: “Is this only for business accounts?”<small>Ilse Brandt, 2 days ago</small></li>
+        <li><a href="spec.html">Saved recipients</a>, Open questions: “Do we import recipients from a file?”<small>Ilse Brandt, last week</small></li>
+      </ul>
+    </aside>
+  </div>
+  <div class="list-end"></div>
+</div>
+
+<script src="data.js"></script>
+<script>
+  // Dashboard lists, filled from the shared sample workspace.
+  (function () {
+    var data = window.specs;
+    function withStatus(status) { return data.all.filter(function (doc) { return doc.s === status; }); }
+    function fill(id, docs) { document.getElementById(id).innerHTML = docs.map(data.flatRow).join(''); }
+
+    var mine = data.all.filter(function (doc) { return doc.mine; });
+    var progress = withStatus('progress').concat(data.all.filter(function (doc) { return doc.live && doc.s !== 'progress'; }))
+      .sort(function (a, b) { return a.m - b.m; });
+    var writing = data.all.filter(function (doc) { return doc.live; }).length;
+
+    document.getElementById('tiles').innerHTML = [
+      [writing, 'Agents writing now'], [withStatus('progress').length, 'In progress'], [withStatus('review').length, 'In review'],
+      [withStatus('draft').length, 'Drafts'], [withStatus('approved').length, 'Approved']
+    ].map(function (tile) { return '<a class="tile" href="specs.html"><b>' + tile[0] + '</b>' + tile[1] + '</a>'; }).join('');
+
+    document.getElementById('n-mine').textContent = mine.length;
+    document.getElementById('n-progress').textContent = progress.length;
+    fill('mine', mine);
+    fill('progress', progress);
+    // Recently updated leaves out what the two lists above already show.
+    fill('recent', data.all.filter(function (doc) { return progress.indexOf(doc) === -1 && mine.indexOf(doc) === -1; })
+      .sort(function (a, b) { return a.m - b.m; }).slice(0, 6));
+  })();
+</script>
+</body>
+</html>

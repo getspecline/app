@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Settings · specline</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="brand.css">
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap top-inner">
+    <a class="brand" href="index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><rect class="tile" width="24" height="24" rx="6.5"/><path d="M8 8v4.5a3.5 3.5 0 0 0 3.5 3.5H15"/><circle cx="8" cy="7.5" r="2.25"/><circle cx="16" cy="16" r="2.25"/></svg> specline</a>
+    <nav aria-label="Main">
+      <a href="index.html">Dashboard</a>
+      <a href="specs.html">Specs</a>
+      <a href="templates.html">Templates</a>
+      <a href="settings.html" aria-current="page">Settings</a>
+    </nav>
+  </div>
+</header>
+
+<div class="wrap page-head">
+  <div class="page-title">
+    <h1>Settings</h1>
+    <div class="tools">
+      <div class="seg" role="tablist" aria-label="Settings">
+        <button role="tab" aria-pressed="true" data-pane="members">Members</button>
+        <button role="tab" aria-pressed="false" data-pane="agents">Agents</button>
+        <button role="tab" aria-pressed="false" data-pane="workspace">Workspace</button>
+      </div>
+    </div>
+  </div>
+  <p>Frontyr workspace</p>
+</div>
+
+<div class="wrap">
+  <section id="members">
+    <h2 class="group-title">Members <span>4</span> <button class="btn">Invite member</button></h2>
+    <table class="table">
+      <tr><th>Name</th><th>Email</th><th>Role</th><th>Reviews</th><th>Last active</th></tr>
+      <tr><td><b>Tomás Reyes</b> <span class="kind">You</span></td><td>tomas@frontyr.example</td><td>Admin</td><td>Can approve and reject</td><td>Now</td></tr>
+      <tr><td><b>Ilse Brandt</b></td><td>ilse@frontyr.example</td><td>Admin</td><td>Can approve and reject</td><td>2 hours ago</td></tr>
+      <tr><td><b>Noor Haddad</b></td><td>noor@frontyr.example</td><td>Member</td><td>Can approve and reject</td><td>Yesterday</td></tr>
+      <tr><td><b>Jonas Weber</b></td><td>jonas@frontyr.example</td><td>Member</td><td>Can comment</td><td>Invited, not joined yet</td></tr>
+    </table>
+  </section>
+
+  <section id="agents" hidden>
+    <h2 class="group-title">Connected agents <span>4</span></h2>
+    <p class="intro">An agent connects over MCP and acts for one member. It can read documents, write revisions, set links, send a document for review and reply to comments. It cannot approve, reject or delete.</p>
+    <table class="table">
+      <tr><th>Acts for</th><th>Connected from</th><th>Connected</th><th>Last used</th><th></th></tr>
+      <tr><td><b>Tomás Reyes</b> <span class="kind">You</span></td><td>Claude Code</td><td>3 November</td><td>2 min ago</td><td><button class="btn">Disconnect</button></td></tr>
+      <tr><td><b>Ilse Brandt</b></td><td>Claude Code</td><td>28 October</td><td>1 min ago</td><td><button class="btn">Disconnect</button></td></tr>
+      <tr><td><b>Ilse Brandt</b></td><td>Claude desktop app</td><td>12 November</td><td>Yesterday</td><td><button class="btn">Disconnect</button></td></tr>
+      <tr><td><b>Noor Haddad</b></td><td>Claude Code</td><td>5 November</td><td>11 min ago</td><td><button class="btn">Disconnect</button></td></tr>
+    </table>
+    <h2 class="group-title">Connect your own agent</h2>
+    <p class="intro">Add this address to your agent as an MCP server, then sign in when it asks.</p>
+    <p><code class="code">https://specline.example/mcp/frontyr</code> <button class="btn">Copy</button></p>
+  </section>
+
+  <section id="workspace" hidden>
+    <h2 class="group-title">Workspace</h2>
+    <dl class="fields">
+      <dt>Name</dt><dd><input class="input" value="Frontyr" aria-label="Workspace name"></dd>
+      <dt>Default spec template</dt><dd><select class="input" aria-label="Default spec template"><option>Frontyr feature spec</option><option>Product area</option><option>Decision record</option></select></dd>
+      <dt>Default research template</dt><dd><select class="input" aria-label="Default research template"><option>Frontyr research</option></select></dd>
+      <dt>Reviewers needed to approve</dt><dd><select class="input" aria-label="Reviewers needed to approve"><option>All named reviewers</option><option>Any one reviewer</option></select></dd>
+    </dl>
+    <p><button class="btn primary">Save changes</button></p>
+    <h2 class="group-title">Statuses</h2>
+    <p class="intro">Every document moves through the same statuses. They cannot be changed.</p>
+    <p class="statuses"><span class="st" data-s="draft">Draft</span> <span class="st" data-s="progress">In progress</span> <span class="st" data-s="review">In review</span> <span class="st" data-s="approved">Approved</span> <span class="st" data-s="rejected">Rejected</span></p>
+  </section>
+  <div class="list-end"></div>
+</div>
+
+<script>
+  // Switch between the settings sections.
+  (function () {
+    var tabs = document.querySelectorAll('[data-pane]');
+    tabs.forEach(function (tab) {
+      tab.addEventListener('click', function () {
+        tabs.forEach(function (other) {
+          other.setAttribute('aria-pressed', other === tab);
+          document.getElementById(other.dataset.pane).hidden = other !== tab;
+        });
+      });
+    });
+  })();
+</script>
+</body>
+</html>

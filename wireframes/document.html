@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Document view · specline wireframes</title>
+<link rel="stylesheet" href="wf.css">
+</head>
+<body>
+<div class="top">
+  <a class="brand" href="index.html">specline</a>
+  <nav>
+    <a class="on" href="documents.html">Documents</a>
+    <a href="canvas.html">Canvas</a>
+    <a href="templates.html">Templates</a>
+    <a href="agents.html">Agents &amp; members</a>
+  </nav>
+  <span class="who">Marek</span>
+</div>
+
+<div class="page">
+  <p class="muted"><a href="documents.html">Documents</a> / specline / Canvas</p>
+  <div class="head">
+    <div>
+      <h1>Canvas <span class="pill approved">Approved</span></h1>
+      <p class="muted">Spec · template "Feature spec" · revision 4 (approved) · owner Marek</p>
+    </div>
+    <div class="btns">
+      <span class="btn">Download .md</span>
+      <span class="btn">Edit source</span>
+      <a class="btn" href="new.html">Upload new revision</a>
+      <a class="btn primary" href="review.html">Request review</a>
+    </div>
+  </div>
+
+  <div class="banner">
+    <span><b>Revision 5 is proposed</b> by Marek, via agent · yesterday. Revision 4 stays the approved version until 5 is approved.</span>
+    <a class="btn small" href="review.html">Open review</a>
+  </div>
+
+  <div class="row">
+    <div class="grow tabs">
+      <div class="tabbar">
+        <button class="on">Overview</button>
+        <button>Problem</button>
+        <button>Behaviour</button>
+        <button>Flows</button>
+        <button>Open questions</button>
+        <button class="extra">Layout notes</button>
+      </div>
+      <div class="panel on">
+        <h2>Overview</h2>
+        <p>A read-only map of every spec and research document, laid out automatically from the parent tree.</p>
+        <div class="lines"><span></span><span></span><span></span><span></span><span></span></div>
+        <h2 style="margin-top:14px">Goals</h2>
+        <div class="lines"><span></span><span></span><span></span></div>
+      </div>
+      <div class="panel">
+        <h2>Problem</h2>
+        <div class="lines"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+      </div>
+      <div class="panel">
+        <h2>Behaviour</h2>
+        <div class="lines"><span></span><span></span><span></span><span></span></div>
+        <div class="box flush" style="margin-top:12px">
+          <table>
+            <tr><th>Action</th><th>Result</th></tr>
+            <tr><td>Click a node</td><td>Opens the document in the side panel</td></tr>
+            <tr><td>Toggle a link type</td><td>Shows or hides those links</td></tr>
+            <tr><td>Collapse a branch</td><td>Hides its children, shows a count</td></tr>
+          </table>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>Flows</h2>
+        <p class="muted">Diagrams come from Mermaid blocks in the Markdown.</p>
+        <div class="flow">
+          <span class="step">Open canvas</span><span class="arrow">→</span>
+          <span class="step">Filter by status</span><span class="arrow">→</span>
+          <span class="step">Click node</span><span class="arrow">→</span>
+          <span class="step">Read in side panel</span><span class="arrow">→</span>
+          <span class="step">Open full document</span>
+        </div>
+        <div class="ph">Second diagram (sequence, state or flowchart)</div>
+      </div>
+      <div class="panel">
+        <h2>Open questions</h2>
+        <div class="lines"><span></span><span></span><span></span></div>
+      </div>
+      <div class="panel">
+        <h2>Layout notes</h2>
+        <p class="muted">This section is not declared by the template, so it is shown as an extra tab (dashed).</p>
+        <div class="lines"><span></span><span></span><span></span><span></span></div>
+      </div>
+    </div>
+
+    <aside class="side">
+      <div class="box">
+        <h3>Details</h3>
+        <dl class="meta">
+          <dt>Status</dt><dd><span class="pill approved">Approved</span></dd>
+          <dt>Type</dt><dd>Spec</dd>
+          <dt>Owner</dt><dd>Marek</dd>
+          <dt>Template</dt><dd><a href="templates.html">Feature spec</a></dd>
+          <dt>Parent</dt><dd><a href="document.html">specline</a></dd>
+          <dt>Children</dt><dd>None</dd>
+        </dl>
+      </div>
+      <div class="box">
+        <h3>Links</h3>
+        <dl class="meta">
+          <dt>Depends on</dt><dd><a href="document.html">Documents</a> <span class="pill">In Progress</span></dd>
+          <dt>Informed by</dt><dd><a href="document.html">Existing spec tooling</a> <span class="tag">R</span></dd>
+          <dt>References</dt><dd><a href="document.html">MCP access</a></dd>
+          <dt>Linked from</dt><dd><a href="review.html">Review</a> (references)</dd>
+        </dl>
+        <p style="margin-top:10px"><span class="btn small">Add link</span></p>
+      </div>
+      <div class="box">
+        <h3>Reviewers</h3>
+        <p>Jana · approved rev 4<br>Tomáš · approved rev 4</p>
+      </div>
+      <div class="box">
+        <h3>Revisions</h3>
+        <p>5 · proposed · Marek, via agent<br><b>4 · approved · Marek, via agent</b><br>3 · changes requested · Marek<br>2 · draft · Marek, via agent<br>1 · draft · Marek, via agent</p>
+        <p><span class="btn small">Compare revisions</span></p>
+      </div>
+    </aside>
+  </div>
+
+  <div class="note">
+    <h3>Wireframe notes</h3>
+    <ul>
+      <li>The tab bar and the look of the content come from the template; the document supplies only the content of each section. Tabs are clickable here.</li>
+      <li>Status is changed from the Details box by people. Approve and Reject only exist on the Review screen.</li>
+      <li>"Edit source" opens the Markdown editor with preview (same as the New document screen). Saving creates a new revision.</li>
+      <li>Agents reading over MCP get revision 4 until revision 5 is approved.</li>
+    </ul>
+  </div>
+</div>
+<script src="wf.js"></script>
+</body>
+</html>

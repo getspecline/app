@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Review · specline wireframes</title>
+<link rel="stylesheet" href="wf.css">
+</head>
+<body>
+<div class="top">
+  <a class="brand" href="index.html">specline</a>
+  <nav>
+    <a class="on" href="documents.html">Documents</a>
+    <a href="canvas.html">Canvas</a>
+    <a href="templates.html">Templates</a>
+    <a href="agents.html">Agents &amp; members</a>
+  </nav>
+  <span class="who">Jana (reviewer)</span>
+</div>
+
+<div class="page">
+  <p class="muted"><a href="documents.html">Documents</a> / specline / <a href="document.html">Canvas</a> / Review</p>
+  <div class="head">
+    <div>
+      <h1>Canvas <span class="pill review">In Review</span></h1>
+      <p class="muted">Reviewing revision 5 against revision 4 (approved) · requested by Marek yesterday</p>
+    </div>
+    <div class="btns">
+      <span class="btn">Reject…</span>
+      <span class="btn">Request changes</span>
+      <a class="btn primary" href="document.html">Approve</a>
+    </div>
+  </div>
+
+  <div class="filters">
+    <span class="field">View: Changes since rev 4 ▾</span>
+    <span class="field">Compare: rev 4 → rev 5 ▾</span>
+    <span class="field">Comments: 2 open · 1 resolved</span>
+  </div>
+
+  <div class="row">
+    <div class="grow tabs">
+      <div class="tabbar">
+        <button>Overview</button>
+        <button>Problem</button>
+        <button class="on">Behaviour ● 2</button>
+        <button>Flows ● changed</button>
+        <button>Open questions ✓ 1</button>
+        <button class="extra">Layout notes</button>
+      </div>
+      <div class="panel"><h2>Overview</h2><p class="muted">No changes in this section.</p><div class="lines"><span></span><span></span><span></span><span></span></div></div>
+      <div class="panel"><h2>Problem</h2><p class="muted">No changes in this section.</p><div class="lines"><span></span><span></span><span></span></div></div>
+      <div class="panel on">
+        <h2>Behaviour</h2>
+        <div class="lines"><span></span><span></span></div>
+        <div class="diff-del">Drag a node onto another node to change its parent.</div>
+        <div class="diff-add">The canvas is read-only. Parent and links are changed in the document or over MCP.</div>
+        <div class="lines"><span></span><span></span><span></span></div>
+        <div class="diff-add">Clicking a node opens the document in a side panel without leaving the canvas.</div>
+        <div class="lines"><span></span><span></span></div>
+        <p style="margin-top:12px"><span class="btn small">Comment on this section</span></p>
+      </div>
+      <div class="panel">
+        <h2>Flows</h2>
+        <div class="diff-add">Diagram changed: "Click node → Read in side panel" added.</div>
+        <div class="ph">Diagram, revision 5</div>
+      </div>
+      <div class="panel"><h2>Open questions</h2><div class="lines"><span></span><span></span></div></div>
+      <div class="panel"><h2>Layout notes</h2><p class="muted">No changes in this section.</p><div class="lines"><span></span><span></span><span></span></div></div>
+    </div>
+
+    <aside class="side wide">
+      <div class="box">
+        <h3>Decisions</h3>
+        <p>Jana · <b>pending</b> (you)<br>Tomáš · approved rev 5 · 3h ago</p>
+        <p class="muted">Approved when both reviewers approve. Any reviewer can reject with a reason.</p>
+      </div>
+
+      <h3>Comments · Behaviour</h3>
+      <div class="thread">
+        <div class="anchor">Behaviour · open</div>
+        <p class="msg"><b>Jana</b> · What happens with more than a few hundred nodes? Say whether branches start collapsed.</p>
+        <p class="msg"><b>Marek, via agent</b> · Added to rev 5: branches below depth 2 start collapsed, with a child count.</p>
+        <p class="msg"><span class="btn small">Reply</span> <span class="btn small">Resolve</span></p>
+      </div>
+      <div class="thread">
+        <div class="anchor">Behaviour · open</div>
+        <p class="msg"><b>Tomáš</b> · The side panel should show status and links, not just the content.</p>
+        <p class="msg"><span class="btn small">Reply</span> <span class="btn small">Resolve</span></p>
+      </div>
+
+      <h3 style="margin-top:14px">Other sections</h3>
+      <div class="thread resolved">
+        <div class="anchor">Open questions · resolved by Jana</div>
+        <p class="msg"><b>Jana</b> · Is editing on the canvas in scope?</p>
+        <p class="msg"><b>Marek</b> · No, read-only. Stated in Behaviour now.</p>
+      </div>
+    </aside>
+  </div>
+
+  <div class="note">
+    <h3>Wireframe notes</h3>
+    <ul>
+      <li>Comments attach to a section (a tab), not to selected text, so they survive an agent rewriting the section. Tabs show open comment counts and whether the section changed.</li>
+      <li>"Changes" view marks added and removed content between two revisions; "Full document" view shows revision 5 as it will read.</li>
+      <li>Agents can read these threads over MCP, reply, and submit a new revision. They never see Approve, Request changes or Reject.</li>
+      <li>Reject asks for a reason and ends this revision. The document can later be reopened as a new draft revision.</li>
+    </ul>
+  </div>
+</div>
+<script src="wf.js"></script>
+</body>
+</html>

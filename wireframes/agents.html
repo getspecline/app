@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agents &amp; members · specline wireframes</title>
+<link rel="stylesheet" href="wf.css">
+</head>
+<body>
+<div class="top">
+  <a class="brand" href="index.html">specline</a>
+  <nav>
+    <a href="documents.html">Documents</a>
+    <a href="canvas.html">Canvas</a>
+    <a href="templates.html">Templates</a>
+    <a class="on" href="agents.html">Agents &amp; members</a>
+  </nav>
+  <span class="who">Marek</span>
+</div>
+
+<div class="page">
+  <div class="head">
+    <div>
+      <h1>Agents &amp; members</h1>
+      <p class="muted">One workspace. Agents act on behalf of a member and are recorded that way.</p>
+    </div>
+    <div class="btns"><span class="btn primary">Invite member</span></div>
+  </div>
+
+  <div class="row">
+    <div class="grow">
+      <div class="box flush">
+        <table>
+          <tr><th>Member</th><th>Agent connection</th><th>Owns</th><th>Reviews waiting</th><th>Last active</th></tr>
+          <tr><td><b>Marek</b> (you)</td><td>Connected · 2 clients</td><td>6</td><td>0</td><td>2h ago, via agent</td></tr>
+          <tr><td><b>Jana</b></td><td>Connected · 1 client</td><td>4</td><td>1</td><td>3h ago</td></tr>
+          <tr><td><b>Tomáš</b></td><td>Not connected</td><td>1</td><td>0</td><td>3h ago</td></tr>
+        </table>
+      </div>
+
+      <div class="box">
+        <h3>Your agent activity</h3>
+        <table>
+          <tr><th>When</th><th>Client</th><th>Action</th><th>Document</th></tr>
+          <tr><td>2h ago</td><td>Claude Code</td><td>Replied to review comment</td><td><a href="review.html">Canvas</a></td></tr>
+          <tr><td>Yesterday</td><td>Claude Code</td><td>Submitted revision 5, moved to In Review</td><td><a href="review.html">Canvas</a></td></tr>
+          <tr><td>4 days ago</td><td>Claude Code</td><td>Created document from template "Feature spec"</td><td><a href="document.html">MCP access</a></td></tr>
+          <tr><td>Last week</td><td>Claude Desktop</td><td>Set link: informed by → Existing spec tooling</td><td><a href="document.html">Content format</a></td></tr>
+        </table>
+      </div>
+    </div>
+
+    <aside class="side wide">
+      <div class="box">
+        <h3>Connect your agent</h3>
+        <p>Add specline as an MCP server in your client, then sign in when asked.</p>
+        <pre class="src" style="min-height:0">https://specline.example/mcp</pre>
+        <p style="margin-top:10px"><span class="btn small">Copy URL</span></p>
+        <h3 style="margin-top:14px">Connected clients</h3>
+        <p>Claude Code · since last week <span class="btn small">Disconnect</span><br>Claude Desktop · since last week <span class="btn small">Disconnect</span></p>
+      </div>
+
+      <div class="box">
+        <h3>What an agent can do</h3>
+        <table>
+          <tr><td>Search and read documents, tree, templates</td><td>✓</td></tr>
+          <tr><td>Create documents, submit revisions</td><td>✓</td></tr>
+          <tr><td>Set parent and links</td><td>✓</td></tr>
+          <tr><td>Move Draft → In Progress → In Review</td><td>✓</td></tr>
+          <tr><td>Read and reply to review comments</td><td>✓</td></tr>
+          <tr><td>Approve, request changes, reject</td><td>✕</td></tr>
+          <tr><td>Delete documents or templates</td><td>✕</td></tr>
+        </table>
+      </div>
+    </aside>
+  </div>
+
+  <div class="note">
+    <h3>Wireframe notes</h3>
+    <ul>
+      <li>There are no separate agent accounts. Everything an agent does is attributed as "member, via agent" with the client name.</li>
+      <li>Agent permissions are fixed for now, not configurable per member.</li>
+      <li>Reads over MCP return the latest approved revision by default; drafts and proposed revisions are returned only when asked for.</li>
+    </ul>
+  </div>
+</div>
+</body>
+</html>

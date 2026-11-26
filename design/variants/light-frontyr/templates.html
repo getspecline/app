@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Templates · Frontyr</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="brand.css">
+<link rel="stylesheet" href="specline.css">
+</head>
+<body>
+
+<header class="topbar">
+  <a class="brand" href="index.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.2l-6.1 3.4 1.4-6.8L2.2 9.1l6.9-.8z"/></svg> Frontyr</a>
+  <nav class="mainnav" aria-label="Main">
+    <a href="index.html">Dashboard</a>
+    <a href="specs.html">Specs</a>
+    <a href="templates.html" aria-current="page">Templates</a>
+    <a href="settings.html">Settings</a>
+  </nav>
+  <div class="actions">
+    <input class="input" type="search" id="q" placeholder="Search specs" aria-label="Search specs">
+    <button class="btn primary">New document</button>
+  </div>
+</header>
+
+<div class="pagebar">
+  <p class="where">Templates <span>4 templates</span></p>
+  <div class="options">
+    <button class="btn">Upload template</button>
+  </div>
+</div>
+
+<div class="wrap">
+  <p class="intro">A template sets how a document looks and which sections it has. Each section becomes a tab. A document can add sections of its own.</p>
+  <div class="tcards">
+    <article class="tcard">
+      <p class="kind">Spec, default</p>
+      <h2>Frontyr feature spec</h2>
+      <p class="note">One feature: what it does, how it behaves and what is still open.</p>
+      <ol class="sections"><li>Overview</li><li>Problem</li><li>Behaviour</li><li>Flows</li><li>Open questions</li></ol>
+      <footer><span>Used by 12 documents</span><span><a class="btn" href="spec.html">Preview</a> <button class="btn primary">Use</button></span></footer>
+    </article>
+    <article class="tcard">
+      <p class="kind">Spec</p>
+      <h2>Product area</h2>
+      <p class="note">A group of features, such as Transfers or Cards.</p>
+      <ol class="sections"><li>Overview</li><li>Goals</li><li>Not included</li><li>Features</li></ol>
+      <footer><span>Used by 5 documents</span><span><a class="btn" href="spec.html">Preview</a> <button class="btn primary">Use</button></span></footer>
+    </article>
+    <article class="tcard">
+      <p class="kind">Research, default</p>
+      <h2>Frontyr research</h2>
+      <p class="note">Interviews, competitor reviews and other findings that inform specs.</p>
+      <ol class="sections"><li>Summary</li><li>Method</li><li>Findings</li><li>Quotes</li><li>Recommendations</li></ol>
+      <footer><span>Used by 2 documents</span><span><a class="btn" href="spec.html">Preview</a> <button class="btn primary">Use</button></span></footer>
+    </article>
+    <article class="tcard">
+      <p class="kind">Spec</p>
+      <h2>Decision record</h2>
+      <p class="note">One decision: the options, the choice and why.</p>
+      <ol class="sections"><li>Context</li><li>Options</li><li>Decision</li><li>Consequences</li></ol>
+      <footer><span>Not used yet</span><span><a class="btn" href="spec.html">Preview</a> <button class="btn primary">Use</button></span></footer>
+    </article>
+  </div>
+  <div class="list-end"></div>
+</div>
+
+</body>
+</html>
