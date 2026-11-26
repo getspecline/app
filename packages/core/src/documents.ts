@@ -1,0 +1,495 @@
+import {
+  type Actor,
+  type Decision,
+  type DocumentSummary,
+  type DocumentView,
+  type Part,
+  type RevisionInfo,
+  type SearchHit,
+  type TreeNode,
+  AlreadyDecided,
+  Frontmatter,
+  InvalidInput,
+  InvalidSpecFile,
+  NotAllowed,
+  NotFound,
+  WrongStatus,
+} from "@specline/contract";
+import { type SpecFile, parseSpecFile, SpecFileError } from "@specline/markdown";
+import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import { type Database, Db, query, schema, transaction } from "./db/index.ts";
+
+const { documents, revisions, sections, reviews, events, members } = schema;
+
+/** How many approvals a revision needs. One for now; a workspace setting later. */
+export const REQUIRED_APPROVALS = 1;
+/** How long an agent's progress note shows on the dashboard. */
+const ACTIVITY_MINUTES = 10;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// ---------- Reading a spec file ----------
+
+interface ParsedSpec {
+  file: SpecFile;
+  frontmatter: Frontmatter;
+}
+
+const parse = (markdown: string): Effect.Effect<ParsedSpec, InvalidSpecFile> =>
+  Effect.gen(function* () {
+    const file = yield* Effect.try({
+      try: () => parseSpecFile(markdown),
+      catch: (error) => new InvalidSpecFile({ reason: error instanceof SpecFileError ? error.message : String(error) }),
+    });
+    const frontmatter = yield* Schema.decodeUnknownEffect(Frontmatter)(file.frontmatter).pipe(
+      Effect.mapError(
+        (issue) => new InvalidSpecFile({ reason: `The frontmatter is not valid: ${String(issue)}. It needs at least a title.` }),
+      ),
+    );
+    return { file, frontmatter };
+  });
+
+const slugify = (title: string) =>
+  title
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "") || "document";
+
+// ---------- Lookups ----------
+
+type DocumentRow = typeof documents.$inferSelect;
+
+/** Finds a document by id or slug. */
+export const findDocument = (idOrSlug: string) =>
+  query((db) =>
+    db
+      .select()
+      .from(documents)
+      .where(UUID.test(idOrSlug) ? or(eq(documents.id, idOrSlug), eq(documents.slug, idOrSlug)) : eq(documents.slug, idOrSlug)),
+  ).pipe(
+    Effect.flatMap((rows) => (rows[0] ? Effect.succeed(rows[0]) : Effect.fail(new NotFound({ what: "document", id: idOrSlug })))),
+  );
+
+const uniqueSlug = (title: string) =>
+  Effect.gen(function* () {
+    const base = slugify(title);
+    const taken = yield* query((db) =>
+      db
+        .select({ slug: documents.slug })
+        .from(documents)
+        .where(or(eq(documents.slug, base), sql`${documents.slug} like ${`${base}-%`}`)),
+    );
+    const used = new Set(taken.map((row) => row.slug));
+    if (!used.has(base)) return base;
+    let n = 2;
+    while (used.has(`${base}-${n}`)) n++;
+    return `${base}-${n}`;
+  });
+
+const insertRevision = (
+  db: Database,
+  input: { documentId: string; number: number; actor: Actor; source: string; state: RevisionInfo["state"]; file: SpecFile },
+) =>
+  Effect.promise(async () => {
+    const [revision] = await db
+      .insert(revisions)
+      .values({
+        documentId: input.documentId,
+        number: input.number,
+        authorId: input.actor.memberId,
+        viaAgent: input.actor.viaAgent,
+        clientName: input.actor.clientName,
+        source: input.source,
+        state: input.state,
+      })
+      .returning();
+    await db.insert(sections).values(input.file.sections.map((s) => ({ ...s, revisionId: revision!.id })));
+    return revision!;
+  });
+
+const record = (actor: Actor, documentId: string, kind: string, detail: string | null = null) =>
+  query((db) => db.insert(events).values({ documentId, actorId: actor.memberId, viaAgent: actor.viaAgent, kind, detail }));
+
+// ---------- Writing ----------
+
+/** Creates a document in Draft from a Markdown spec file. */
+export const createDocument = (actor: Actor, markdown: string) =>
+  transaction(
+    Effect.gen(function* () {
+      const { file, frontmatter } = yield* parse(markdown);
+      const parent = frontmatter.parent ? yield* findDocument(frontmatter.parent) : null;
+      const slug = yield* uniqueSlug(frontmatter.title);
+      const db = yield* Db;
+
+      const [document] = yield* Effect.promise(() =>
+        db
+          .insert(documents)
+          .values({
+            slug,
+            title: frontmatter.title,
+            summary: frontmatter.summary ?? "",
+            type: frontmatter.type ?? "spec",
+            template: frontmatter.template ?? "feature-spec",
+            parentId: parent?.id ?? null,
+            ownerId: actor.memberId,
+          })
+          .returning(),
+      );
+      const revision = yield* insertRevision(db, { documentId: document!.id, number: 1, actor, source: markdown, state: "draft", file });
+      yield* query((db) => db.update(documents).set({ latestRevisionId: revision.id }).where(eq(documents.id, document!.id)));
+      yield* record(actor, document!.id, "created");
+      return { id: document!.id, slug, revision: 1 };
+    }),
+  );
+
+/**
+ * Saves a new revision. A draft is simply replaced as the latest revision. Once a document has
+ * been approved, the new revision is a proposal and the approved one stays live until it passes review.
+ */
+export const submitRevision = (actor: Actor, idOrSlug: string, markdown: string) =>
+  transaction(
+    Effect.gen(function* () {
+      const document = yield* findDocument(idOrSlug);
+      const { file, frontmatter } = yield* parse(markdown);
+      const parent = frontmatter.parent ? yield* findDocument(frontmatter.parent) : null;
+      if (parent?.id === document.id) return yield* new InvalidSpecFile({ reason: "A document cannot be its own parent." });
+      const db = yield* Db;
+
+      const [{ last }] = (yield* Effect.promise(() =>
+        db.select({ last: sql<number>`max(${revisions.number})` }).from(revisions).where(eq(revisions.documentId, document.id)),
+      )) as [{ last: number }];
+      const state = document.approvedRevisionId ? "proposed" : "draft";
+      const revision = yield* insertRevision(db, { documentId: document.id, number: last + 1, actor, source: markdown, state, file });
+
+      yield* query((db) =>
+        db
+          .update(documents)
+          .set({
+            latestRevisionId: revision.id,
+            title: frontmatter.title,
+            summary: frontmatter.summary ?? document.summary,
+            parentId: frontmatter.parent === undefined ? document.parentId : (parent?.id ?? null),
+            // A change during review restarts the review.
+            status: document.status === "in_review" ? "in_progress" : document.status,
+            updatedAt: new Date(),
+          })
+          .where(eq(documents.id, document.id)),
+      );
+      yield* record(actor, document.id, "revised", `Revision ${last + 1}`);
+      return { id: document.id, slug: document.slug, revision: last + 1, state };
+    }),
+  );
+
+/** Asks named members to review the latest revision. Agents may do this for the member they act for. */
+export const requestReview = (actor: Actor, idOrSlug: string, reviewers: ReadonlyArray<string>) =>
+  transaction(
+    Effect.gen(function* () {
+      const document = yield* findDocument(idOrSlug);
+      if (document.status === "in_review") {
+        return yield* new WrongStatus({ status: document.status, reason: "This document is already in review." });
+      }
+      if (document.status === "approved" && document.latestRevisionId === document.approvedRevisionId) {
+        return yield* new WrongStatus({ status: document.status, reason: "Nothing to review: submit a new revision first." });
+      }
+      if (reviewers.length === 0) return yield* new InvalidInput({ reason: "Name at least one reviewer." });
+
+      const found = yield* query((db) =>
+        db
+          .select()
+          .from(members)
+          .where(
+            or(
+              inArray(members.email, reviewers.map((r) => r.toLowerCase())),
+              inArray(members.id, reviewers.filter((r) => UUID.test(r))),
+            ),
+          ),
+      );
+      const missing = reviewers.filter((r) => !found.some((m) => m.email === r.toLowerCase() || m.id === r));
+      if (missing.length > 0) return yield* new NotFound({ what: "member", id: missing.join(", ") });
+
+      const revisionId = document.latestRevisionId!;
+      yield* query((db) => db.insert(reviews).values(found.map((m) => ({ revisionId, reviewerId: m.id }))).onConflictDoNothing());
+      yield* query((db) => db.update(revisions).set({ state: "proposed" }).where(eq(revisions.id, revisionId)));
+      yield* query((db) => db.update(documents).set({ status: "in_review", updatedAt: new Date() }).where(eq(documents.id, document.id)));
+      yield* record(actor, document.id, "review_requested", found.map((m) => m.name).join(", "));
+      return { id: document.id, status: "in_review" as const, reviewers: found.map((m) => m.name) };
+    }),
+  );
+
+/** A reviewer approves the revision under review or asks for changes. Only people decide, never agents. */
+export const decide = (actor: Actor, idOrSlug: string, decision: Decision, reason?: string) =>
+  transaction(
+    Effect.gen(function* () {
+      if (actor.viaAgent) return yield* new NotAllowed({ reason: "Agents cannot approve or request changes. A person has to decide." });
+      if (decision === "changes_requested" && !reason?.trim()) {
+        return yield* new InvalidInput({ reason: "Say what needs to change." });
+      }
+      const document = yield* findDocument(idOrSlug);
+      const revisionId = document.latestRevisionId!;
+      const [review] = yield* query((db) =>
+        db
+          .select()
+          .from(reviews)
+          .where(and(eq(reviews.revisionId, revisionId), eq(reviews.reviewerId, actor.memberId))),
+      );
+      if (!review) return yield* new NotAllowed({ reason: "You were not asked to review this revision." });
+      if (review.decision !== "pending") return yield* new AlreadyDecided({ decision: review.decision });
+      if (document.status !== "in_review") {
+        return yield* new WrongStatus({ status: document.status, reason: "This document is not in review." });
+      }
+
+      yield* query((db) =>
+        db
+          .update(reviews)
+          .set({ decision, reason: reason?.trim() || null, decidedAt: new Date() })
+          .where(eq(reviews.id, review.id)),
+      );
+
+      let status: DocumentRow["status"] = "in_review";
+      if (decision === "changes_requested") {
+        status = "in_progress";
+        yield* query((db) => db.update(revisions).set({ state: "changes_requested" }).where(eq(revisions.id, revisionId)));
+      } else {
+        const approvals = yield* query((db) =>
+          db.select().from(reviews).where(and(eq(reviews.revisionId, revisionId), eq(reviews.decision, "approved"))),
+        );
+        if (approvals.length >= REQUIRED_APPROVALS) {
+          status = "approved";
+          yield* query((db) => db.update(revisions).set({ state: "approved" }).where(eq(revisions.id, revisionId)));
+        }
+      }
+      yield* query((db) =>
+        db
+          .update(documents)
+          .set({ status, updatedAt: new Date(), ...(status === "approved" ? { approvedRevisionId: revisionId } : {}) })
+          .where(eq(documents.id, document.id)),
+      );
+      yield* record(actor, document.id, decision, reason?.trim() || null);
+      return { id: document.id, status };
+    }),
+  );
+
+/** An agent says what it is working on; shown on the dashboard for a few minutes. */
+export const reportProgress = (actor: Actor, idOrSlug: string, text: string) =>
+  Effect.gen(function* () {
+    const document = yield* findDocument(idOrSlug);
+    yield* record(actor, document.id, "progress", text.slice(0, 120));
+    return { id: document.id };
+  });
+
+// ---------- Reading ----------
+
+/** Every document as a list row, with its path, last change and whether it waits for the actor's review. */
+export const listDocuments = (actor: Actor | null) =>
+  Effect.gen(function* () {
+    const db = yield* Db;
+    // One connection runs one query at a time, so these run in sequence.
+    const { docs, people, lastEvents, progress, pending } = yield* Effect.promise(async () => {
+      const docs = await db.select().from(documents);
+      const people = await db.select({ id: members.id, name: members.name }).from(members);
+      const lastEvents = await db
+        .selectDistinctOn([events.documentId], { documentId: events.documentId, at: events.createdAt, viaAgent: events.viaAgent })
+        .from(events)
+        .orderBy(events.documentId, desc(events.createdAt));
+      const progress = await db
+        .selectDistinctOn([events.documentId], { documentId: events.documentId, detail: events.detail })
+        .from(events)
+        .where(and(eq(events.kind, "progress"), sql`${events.createdAt} > now() - make_interval(mins => ${ACTIVITY_MINUTES})`))
+        .orderBy(events.documentId, desc(events.createdAt));
+      const pending = actor
+        ? await db
+            .select({ revisionId: reviews.revisionId })
+            .from(reviews)
+            .where(and(eq(reviews.reviewerId, actor.memberId), eq(reviews.decision, "pending")))
+        : [];
+      return { docs, people, lastEvents, progress, pending };
+    });
+    const byId = new Map(docs.map((d) => [d.id, d]));
+    const names = new Map(people.map((p) => [p.id, p.name]));
+    const changed = new Map(lastEvents.map((e) => [e.documentId, e]));
+    const activity = new Map(progress.map((e) => [e.documentId, e.detail]));
+    const waiting = new Set(pending.map((p) => p.revisionId));
+
+    const path = (doc: DocumentRow): string[] => {
+      const titles: string[] = [];
+      let parent = doc.parentId ? byId.get(doc.parentId) : undefined;
+      while (parent && titles.length < 20) {
+        titles.unshift(parent.title);
+        parent = parent.parentId ? byId.get(parent.parentId) : undefined;
+      }
+      return titles;
+    };
+
+    return docs
+      .map(
+        (doc): DocumentSummary => ({
+          id: doc.id,
+          slug: doc.slug,
+          type: doc.type,
+          title: doc.title,
+          summary: doc.summary,
+          status: doc.status,
+          owner: { id: doc.ownerId, name: names.get(doc.ownerId) ?? "Unknown" },
+          parentId: doc.parentId,
+          path: path(doc),
+          changedAt: (changed.get(doc.id)?.at ?? doc.updatedAt).toISOString(),
+          changedViaAgent: changed.get(doc.id)?.viaAgent ?? false,
+          activity: activity.get(doc.id) ?? null,
+          waitingForMe: doc.status === "in_review" && !!doc.latestRevisionId && waiting.has(doc.latestRevisionId),
+        }),
+      )
+      .sort((a, b) => b.changedAt.localeCompare(a.changedAt));
+  });
+
+const summaryOf = (actor: Actor | null, id: string) =>
+  Effect.map(listDocuments(actor), (all) => all.find((d) => d.id === id)!);
+
+export interface GetDocumentOptions {
+  /** "approved" (the default, falling back to the latest when nothing is approved), "latest", or a number. */
+  revision?: "approved" | "latest" | number;
+  part?: Part;
+  section?: string;
+  actor?: Actor | null;
+}
+
+/** One document at one revision, with its sections, reviews and revision history. */
+export const getDocument = (idOrSlug: string, options: GetDocumentOptions = {}) =>
+  Effect.gen(function* () {
+    const document = yield* findDocument(idOrSlug);
+    const db = yield* Db;
+    const history = yield* Effect.promise(() =>
+      db
+        .select({ revision: revisions, author: { id: members.id, name: members.name } })
+        .from(revisions)
+        .innerJoin(members, eq(members.id, revisions.authorId))
+        .where(eq(revisions.documentId, document.id))
+        .orderBy(desc(revisions.number)),
+    );
+    const want = options.revision ?? "approved";
+    const chosen =
+      typeof want === "number"
+        ? history.find((h) => h.revision.number === want)
+        : want === "latest"
+          ? history[0]
+          : (history.find((h) => h.revision.id === document.approvedRevisionId) ?? history[0]);
+    if (!chosen) return yield* new NotFound({ what: "revision", id: `${document.slug}@${String(want)}` });
+
+    const filters = [eq(sections.revisionId, chosen.revision.id)];
+    if (options.part) filters.push(eq(sections.part, options.part));
+    if (options.section) filters.push(eq(sections.key, options.section));
+    const [rows, reviewRows, summary] = yield* Effect.all([
+      query((db) =>
+        db
+          .select({ part: sections.part, key: sections.key, title: sections.title, position: sections.position, markdown: sections.markdown })
+          .from(sections)
+          .where(and(...filters))
+          .orderBy(sql`${sections.part} = 'handoff'`, sections.position),
+      ),
+      query((db) =>
+        db
+          .select({ review: reviews, reviewer: { id: members.id, name: members.name } })
+          .from(reviews)
+          .innerJoin(members, eq(members.id, reviews.reviewerId))
+          .where(eq(reviews.revisionId, chosen.revision.id)),
+      ),
+      summaryOf(options.actor ?? null, document.id),
+    ]);
+    if (options.section && rows.length === 0) {
+      return yield* new NotFound({ what: "section", id: `${document.slug}#${options.section}` });
+    }
+
+    const info = (h: (typeof history)[number]): RevisionInfo => ({
+      id: h.revision.id,
+      number: h.revision.number,
+      state: h.revision.state,
+      author: h.author,
+      viaAgent: h.revision.viaAgent,
+      clientName: h.revision.clientName,
+      createdAt: h.revision.createdAt.toISOString(),
+    });
+    const view: DocumentView = {
+      document: summary,
+      revision: info(chosen),
+      approvedRevisionNumber: history.find((h) => h.revision.id === document.approvedRevisionId)?.revision.number ?? null,
+      sections: rows,
+      reviews: reviewRows.map((r) => ({
+        reviewer: r.reviewer,
+        decision: r.review.decision,
+        reason: r.review.reason,
+        decidedAt: r.review.decidedAt?.toISOString() ?? null,
+      })),
+      revisions: history.map(info),
+      source: chosen.revision.source,
+    };
+    return view;
+  });
+
+/** The tree, parents before children, optionally only below one document. */
+export const getTree = (rootIdOrSlug?: string) =>
+  Effect.gen(function* () {
+    const root = rootIdOrSlug ? yield* findDocument(rootIdOrSlug) : null;
+    const all = yield* query((db) =>
+      db
+        .select({ id: documents.id, slug: documents.slug, title: documents.title, type: documents.type, status: documents.status, parentId: documents.parentId })
+        .from(documents)
+        .orderBy(documents.title),
+    );
+    const children = new Map<string | null, typeof all>();
+    for (const doc of all) children.set(doc.parentId, [...(children.get(doc.parentId) ?? []), doc]);
+
+    const out: TreeNode[] = [];
+    const walk = (parentId: string | null, depth: number) => {
+      for (const doc of children.get(parentId) ?? []) {
+        out.push({ ...doc, depth });
+        walk(doc.id, depth + 1);
+      }
+    };
+    if (root) {
+      out.push({ ...all.find((d) => d.id === root.id)!, depth: 0 });
+      walk(root.id, 1);
+    } else {
+      walk(null, 0);
+    }
+    return out;
+  });
+
+/** Full-text search over the latest revision's sections. */
+export const searchDocuments = (text: string, filters: { type?: DocumentSummary["type"]; status?: DocumentSummary["status"] } = {}) =>
+  Effect.gen(function* () {
+    if (!text.trim()) return [] as SearchHit[];
+    const q = sql`websearch_to_tsquery('english', ${text})`;
+    const rows = yield* query((db) =>
+      db
+        .select({
+          documentId: documents.id,
+          part: sections.part,
+          key: sections.key,
+          title: sections.title,
+          snippet: sql<string>`ts_headline('english', ${sections.markdown}, ${q}, 'MaxWords=24, MinWords=8, StartSel=«, StopSel=»')`,
+          rank: sql<number>`ts_rank(${sections.search}, ${q})`,
+        })
+        .from(sections)
+        .innerJoin(documents, eq(documents.latestRevisionId, sections.revisionId))
+        .where(
+          and(
+            sql`${sections.search} @@ ${q}`,
+            filters.type ? eq(documents.type, filters.type) : undefined,
+            filters.status ? eq(documents.status, filters.status) : undefined,
+          ),
+        )
+        .orderBy(sql`ts_rank(${sections.search}, ${q}) desc`)
+        .limit(50),
+    );
+    const summaries = new Map((yield* listDocuments(null)).map((d) => [d.id, d]));
+    const seen = new Set<string>();
+    const hits: SearchHit[] = [];
+    for (const row of rows) {
+      if (seen.has(row.documentId)) continue;
+      seen.add(row.documentId);
+      hits.push({ document: summaries.get(row.documentId)!, section: { part: row.part, key: row.key, title: row.title }, snippet: row.snippet });
+    }
+    return hits;
+  });

@@ -1,0 +1,191 @@
+import type { Actor } from "@specline/contract";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import { beforeAll, describe, expect, it } from "vitest";
+import { addMember } from "./members.ts";
+import {
+  createDocument,
+  decide,
+  getDocument,
+  getTree,
+  listDocuments,
+  reportProgress,
+  requestReview,
+  searchDocuments,
+  submitRevision,
+} from "./documents.ts";
+import { testDatabase } from "./test/db.ts";
+
+const db = await testDatabase();
+
+let ilse: Actor;
+let ilseAgent: Actor;
+let tomas: Actor;
+
+const spec = (title: string, extra = "") => `---
+title: ${title}
+summary: ${title} in one line.
+${extra}---
+
+# Overview
+A company sets a limit. Transfers above it wait for approval.
+
+# Behaviour
+Held until a second person approves.
+
+<!-- agent-handoff -->
+
+# Data
+One new approval record per held transfer.
+`;
+
+/** The tagged error a failed effect ended with, or the success value. */
+const outcome = async <A, E>(effect: Effect.Effect<A, E, any>) => {
+  const exit = await db.exit(effect);
+  if (Exit.isSuccess(exit)) return { ok: exit.value };
+  const error = exit.cause.reasons.find((r) => r._tag === "Fail");
+  return { error: error && "error" in error ? (error.error as { _tag: string }) : undefined };
+};
+
+beforeAll(async () => {
+  const [a, b] = await db.run(
+    Effect.all([
+      addMember({ email: "ilse@frontyr.example", name: "Ilse Brandt", role: "admin" }),
+      addMember({ email: "tomas@frontyr.example", name: "Tomás Reyes", role: "admin" }),
+    ]),
+  );
+  ilse = { memberId: a.id, name: a.name, role: "admin", viaAgent: false, clientName: null };
+  ilseAgent = { ...ilse, viaAgent: true, clientName: "Claude Code" };
+  tomas = { memberId: b.id, name: b.name, role: "admin", viaAgent: false, clientName: null };
+});
+
+describe("createDocument", () => {
+  it("makes a draft with revision 1 and both parts", async () => {
+    const created = await db.run(createDocument(ilseAgent, spec("Account nicknames")));
+    expect(created.slug).toBe("account-nicknames");
+
+    const view = await db.run(getDocument(created.id));
+    expect(view.document.status).toBe("draft");
+    expect(view.revision).toMatchObject({ number: 1, state: "draft", viaAgent: true, clientName: "Claude Code" });
+    expect(view.sections.map((s) => `${s.part}:${s.key}`)).toEqual(["readable:overview", "readable:behaviour", "handoff:data"]);
+  });
+
+  it("refuses a file without a title and writes nothing", async () => {
+    const before = (await db.run(listDocuments(ilse))).length;
+    const result = await outcome(createDocument(ilse, "# Overview\nNo frontmatter"));
+    expect(result.error?._tag).toBe("InvalidSpecFile");
+    expect((await db.run(listDocuments(ilse))).length).toBe(before);
+  });
+
+  it("gives a second document with the same title its own slug", async () => {
+    const created = await db.run(createDocument(ilse, spec("Account nicknames")));
+    expect(created.slug).toBe("account-nicknames-2");
+  });
+
+  it("places a document under the parent named in the frontmatter", async () => {
+    const parent = await db.run(createDocument(ilse, spec("Transfers")));
+    const child = await db.run(createDocument(ilse, spec("Scheduled transfers", "parent: transfers\n")));
+    const view = await db.run(getDocument(child.id));
+    expect(view.document.parentId).toBe(parent.id);
+    expect(view.document.path).toEqual(["Transfers"]);
+  });
+
+  it("refuses an unknown parent", async () => {
+    const result = await outcome(createDocument(ilse, spec("Orphan", "parent: nowhere\n")));
+    expect(result.error?._tag).toBe("NotFound");
+  });
+});
+
+describe("review", () => {
+  it("runs from draft to approved, and agents cannot approve", async () => {
+    const { id } = await db.run(createDocument(ilseAgent, spec("Transfer approvals")));
+
+    await db.run(requestReview(ilseAgent, id, ["tomas@frontyr.example"]));
+    expect((await db.run(getDocument(id))).document.status).toBe("in_review");
+    expect((await db.run(listDocuments(tomas))).find((d) => d.id === id)?.waitingForMe).toBe(true);
+
+    const agentTry = await outcome(decide({ ...tomas, viaAgent: true, clientName: "Claude Code" }, id, "approved"));
+    expect(agentTry.error?._tag).toBe("NotAllowed");
+
+    const notReviewer = await outcome(decide(ilse, id, "approved"));
+    expect(notReviewer.error?._tag).toBe("NotAllowed");
+
+    await db.run(decide(tomas, id, "approved"));
+    const view = await db.run(getDocument(id));
+    expect(view.document.status).toBe("approved");
+    expect(view.revision.state).toBe("approved");
+    expect(view.approvedRevisionNumber).toBe(1);
+
+    const twice = await outcome(decide(tomas, id, "approved"));
+    expect(twice.error?._tag).toBe("AlreadyDecided");
+  });
+
+  it("sends a document back to in progress when changes are requested, and needs a reason", async () => {
+    const { id } = await db.run(createDocument(ilse, spec("Card limits")));
+    await db.run(requestReview(ilse, id, ["tomas@frontyr.example"]));
+
+    const noReason = await outcome(decide(tomas, id, "changes_requested"));
+    expect(noReason.error?._tag).toBe("InvalidInput");
+
+    await db.run(decide(tomas, id, "changes_requested", "Say what happens on the send date."));
+    const view = await db.run(getDocument(id));
+    expect(view.document.status).toBe("in_progress");
+    expect(view.reviews[0]).toMatchObject({ decision: "changes_requested", reason: "Say what happens on the send date." });
+  });
+
+  it("keeps the approved revision live while a change is proposed", async () => {
+    const { id } = await db.run(createDocument(ilse, spec("Freeze a card")));
+    await db.run(requestReview(ilse, id, ["tomas@frontyr.example"]));
+    await db.run(decide(tomas, id, "approved"));
+
+    await db.run(submitRevision(ilseAgent, id, spec("Freeze a card").replace("Held until", "Frozen until")));
+
+    const live = await db.run(getDocument(id));
+    expect(live.revision.number).toBe(1);
+    expect(live.sections[1]?.markdown).toContain("Held until");
+
+    const latest = await db.run(getDocument(id, { revision: "latest" }));
+    expect(latest.revision).toMatchObject({ number: 2, state: "proposed" });
+    expect(latest.sections[1]?.markdown).toContain("Frozen until");
+  });
+
+  it("refuses to request review on a document already in review", async () => {
+    const { id } = await db.run(createDocument(ilse, spec("Virtual cards")));
+    await db.run(requestReview(ilse, id, ["tomas@frontyr.example"]));
+    const again = await outcome(requestReview(ilse, id, ["tomas@frontyr.example"]));
+    expect(again.error?._tag).toBe("WrongStatus");
+  });
+});
+
+describe("reading", () => {
+  it("returns one part or one section on request", async () => {
+    const { id } = await db.run(createDocument(ilse, spec("Saved recipients")));
+    const handoff = await db.run(getDocument(id, { part: "handoff" }));
+    expect(handoff.sections.map((s) => s.key)).toEqual(["data"]);
+    const one = await db.run(getDocument("saved-recipients", { section: "behaviour" }));
+    expect(one.sections.map((s) => s.key)).toEqual(["behaviour"]);
+  });
+
+  it("finds a document by a word in its sections", async () => {
+    await db.run(createDocument(ilse, spec("Statements").replace("One new approval record", "A monthly PDF statement")));
+    const hits = await db.run(searchDocuments("monthly statement"));
+    expect(hits.map((h) => h.document.title)).toContain("Statements");
+    expect(hits.find((h) => h.document.title === "Statements")?.section.key).toBe("data");
+  });
+
+  it("lists parents before their children in the tree", async () => {
+    const tree = await db.run(getTree());
+    const parent = tree.findIndex((n) => n.title === "Transfers");
+    const child = tree.findIndex((n) => n.title === "Scheduled transfers");
+    expect(parent).toBeGreaterThanOrEqual(0);
+    expect(child).toBeGreaterThan(parent);
+    expect(tree[child]?.depth).toBe(1);
+  });
+
+  it("shows what an agent said it is doing", async () => {
+    const { id } = await db.run(createDocument(ilseAgent, spec("Invitations")));
+    await db.run(reportProgress(ilseAgent, id, "Writing Behaviour"));
+    const row = (await db.run(listDocuments(ilse))).find((d) => d.id === id);
+    expect(row).toMatchObject({ activity: "Writing Behaviour", changedViaAgent: true });
+  });
+});

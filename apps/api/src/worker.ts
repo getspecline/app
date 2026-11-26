@@ -1,0 +1,183 @@
+import * as Cloudflare from "@alchemy.run/cloudflare";
+import { Api, type Actor, type Me } from "@specline/contract";
+import { decide, getDocument, listDocuments, memberByUserId } from "@specline/core";
+import { type Database, Db, layer as dbLayer, schema } from "@specline/core/db";
+import { oauthClient } from "@specline/core/auth-schema";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { eq } from "drizzle-orm";
+import * as Config from "effect/Config";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
+import * as Redacted from "effect/Redacted";
+import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
+import * as HttpApiError from "effect/http-api/HttpApiError";
+import * as Etag from "effect/http/Etag";
+import * as HttpEffect from "effect/http/HttpEffect";
+import * as HttpPlatform from "effect/http/HttpPlatform";
+import * as HttpRouter from "effect/http/HttpRouter";
+import * as HttpServerRequest from "effect/http/HttpServerRequest";
+import { Client } from "pg";
+import { requireMcpAuth } from "@better-auth/mcp";
+import { type AuthSettings, makeAuth } from "./auth.ts";
+import { Database as DatabaseConnection } from "./database.ts";
+import { makeMcpHandler } from "./mcp.ts";
+
+/** The Worker serves no files itself (the asset layer does), so file responses are stubbed. */
+const HttpPlatformStub = Layer.succeed(HttpPlatform.HttpPlatform, {
+  platform: "web",
+  compression: { algorithms: new Set<HttpPlatform.CompressionAlgorithm>(), compressResponse: (response) => Effect.succeed(response) },
+  fileResponse: () => Effect.die("HttpPlatform.fileResponse not supported"),
+  fileWebResponse: () => Effect.die("HttpPlatform.fileWebResponse not supported"),
+});
+
+/** Opens one database connection for the duration of a plain web handler. */
+const withConnection = async <A>(url: string, use: (db: Database) => Promise<A>): Promise<A> => {
+  const client = new Client({ connectionString: url });
+  await client.connect();
+  try {
+    return await use(drizzle(client, { schema }) as unknown as Database);
+  } finally {
+    await client.end();
+  }
+};
+
+/**
+ * Like withConnection, but for handlers that stream: MCP answers with a stream and runs the tool while
+ * it writes, so the connection stays open until the response body has been fully sent.
+ */
+const withStreamingConnection = async (url: string, use: (db: Database) => Promise<Response>): Promise<Response> => {
+  const client = new Client({ connectionString: url });
+  await client.connect();
+  let response: Response;
+  try {
+    response = await use(drizzle(client, { schema }) as unknown as Database);
+  } catch (error) {
+    await client.end();
+    throw error;
+  }
+  if (!response.body) {
+    await client.end();
+    return response;
+  }
+  const { readable, writable } = new TransformStream();
+  void response.body.pipeTo(writable).finally(() => client.end());
+  return new Response(readable, response);
+};
+
+/** The member behind an OAuth access token, acting as an agent. */
+const agentActor = async (db: Database, claims: Record<string, unknown>): Promise<Actor | null> => {
+  const run = <A, E>(effect: Effect.Effect<A, E, Db>) => Effect.runPromise(Effect.provideService(effect, Db, db));
+  const member = typeof claims.sub === "string" ? await run(memberByUserId(claims.sub)) : null;
+  if (!member) return null;
+  const clientId = typeof claims.azp === "string" ? claims.azp : typeof claims.client_id === "string" ? claims.client_id : null;
+  const [client] = clientId
+    ? await db.select({ name: oauthClient.name }).from(oauthClient).where(eq(oauthClient.clientId, clientId))
+    : [];
+  return { memberId: member.id, name: member.name, role: member.role, viaAgent: true, clientName: client?.name ?? clientId ?? "Agent" };
+};
+
+export default Cloudflare.Worker(
+  "Api",
+  { main: import.meta.url, assets: { directory: "apps/web/dist", notFoundHandling: "single-page-application", runWorkerFirst: ["/api/*", "/mcp", "/.well-known/*"] } },
+  Effect.gen(function* () {
+    const hyperdrive = yield* Cloudflare.Hyperdrive.Connect(DatabaseConnection);
+    const settings: AuthSettings = {
+      baseURL: yield* Config.String("BASE_URL").pipe(Config.withDefault("http://localhost:1337")),
+      secret: Redacted.value(yield* Config.Redacted("BETTER_AUTH_SECRET")),
+    };
+    const databaseUrl = hyperdrive.connectionString.pipe(Effect.map(Redacted.value));
+
+    /** Runs a core effect for the signed-in person behind the current request. */
+    const asMember = <A, E>(use: (actor: Actor) => Effect.Effect<A, E, Db>) =>
+      Effect.gen(function* () {
+        const request = yield* HttpServerRequest.HttpServerRequest;
+        const url = yield* databaseUrl;
+        return yield* Effect.gen(function* () {
+          const db = yield* Db;
+          const session = yield* Effect.promise(() => makeAuth(db, settings).api.getSession({ headers: new Headers(request.headers as Record<string, string>) }));
+          const member = session ? yield* memberByUserId(session.user.id) : null;
+          if (!session || !member) return yield* new HttpApiError.Unauthorized({});
+          const actor: Actor = { memberId: member.id, name: member.name, role: member.role, viaAgent: false, clientName: null };
+          return yield* use(actor);
+        }).pipe(Effect.provide(dbLayer(url)));
+      });
+
+    const documents = HttpApiBuilder.group(Api, "documents", (handlers) =>
+      handlers
+        .handle("me", () =>
+          asMember((actor) =>
+            Effect.gen(function* () {
+              const db = yield* Db;
+              const [row] = yield* Effect.promise(() => db.select().from(schema.members).where(eq(schema.members.id, actor.memberId)));
+              return { id: row!.id, name: row!.name, email: row!.email, role: row!.role } satisfies Me;
+            }),
+          ),
+        )
+        .handle("list", () => asMember((actor) => listDocuments(actor)))
+        .handle("get", ({ params, query }) =>
+          asMember((actor) => {
+            const revision = query.revision === undefined ? undefined : query.revision === "latest" || query.revision === "approved" ? query.revision : Number(query.revision);
+            return getDocument(params.id, { revision, actor });
+          }),
+        )
+        .handle("decide", ({ params, payload }) =>
+          asMember((actor) => decide(actor, params.id, payload.decision, payload.reason).pipe(Effect.map(({ status }) => ({ status })))),
+        ),
+    );
+
+    // Plain web handlers beside the typed API: Better Auth and the MCP endpoint.
+    const webRoute = (method: "GET" | "POST" | "*", path: HttpRouter.PathInput, handle: (request: Request, url: string) => Promise<Response>) =>
+      HttpRouter.add(
+        method,
+        path,
+        Effect.flatMap(databaseUrl, (url) => HttpEffect.fromWebHandler((request) => handle(request, url))),
+      );
+
+    const authHandler = (request: Request, url: string) => withConnection(url, (db) => makeAuth(db, settings).handler(request));
+
+    /**
+     * MCP clients register themselves with a loopback redirect (http://localhost:<port>/callback) but
+     * often leave out `application_type`. Better Auth then treats them as web clients and refuses plain
+     * http. A client whose redirects are all loopback is a native app (RFC 8252), so mark it as one.
+     */
+    const registerHandler = async (request: Request, url: string) => {
+      const body = (await request.json().catch(() => null)) as { redirect_uris?: string[]; application_type?: string } | null;
+      const loopback = (uri: string) => /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?\//.test(uri);
+      if (body && !body.application_type && body.redirect_uris?.length && body.redirect_uris.every(loopback)) body.application_type = "native";
+      return authHandler(new Request(request.url, { method: "POST", headers: request.headers, body: JSON.stringify(body) }), url);
+    };
+
+    const web = Layer.mergeAll(
+      webRoute("POST", "/api/auth/oauth2/register", registerHandler),
+      webRoute("*", "/api/auth/*", authHandler),
+      // MCP clients look for discovery documents at the root. The plugin serves protected-resource
+      // metadata there itself; authorization-server metadata lives under /api/auth.
+      webRoute("GET", "/.well-known/*", (request, url) => {
+        const target = new URL(request.url);
+        const [, , name] = target.pathname.split("/");
+        if (name !== "oauth-protected-resource") target.pathname = `/api/auth/.well-known/${name}`;
+        return authHandler(new Request(target, request), url);
+      }),
+      webRoute("*", "/mcp", (request, url) =>
+        withStreamingConnection(url, async (db) => {
+          const auth = makeAuth(db, settings);
+          return requireMcpAuth(auth, async (req, claims) => {
+            const actor = await agentActor(db, claims as Record<string, unknown>);
+            if (!actor) return new Response("This token does not belong to a workspace member.", { status: 403 });
+            return makeMcpHandler(db).fetch(req, { authInfo: { token: "", clientId: actor.clientName ?? "", scopes: [], extra: { actor } } });
+          }, { resource: `${settings.baseURL}/mcp` })(request);
+        }),
+      ),
+    );
+
+    return {
+      fetch: HttpApiBuilder.layer(Api).pipe(
+        Layer.provide(documents),
+        Layer.merge(web),
+        Layer.provide([Etag.layer, HttpPlatformStub, Path.layer]),
+        HttpRouter.toHttpEffect,
+      ),
+    };
+  }).pipe(Effect.provide(Cloudflare.Hyperdrive.ConnectBinding)),
+);

@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.turbo/
+.alchemy/
+.wrangler/
+.env
+.env.*
+!.env.example
+*.log

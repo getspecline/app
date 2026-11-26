@@ -1,0 +1,29 @@
+{
+  "name": "@specline/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@alchemy.run/cloudflare": "2.0.0-beta.87",
+    "@better-auth/mcp": "1.7.28",
+    "@modelcontextprotocol/server": "2.4.0",
+    "@specline/contract": "workspace:*",
+    "@specline/core": "workspace:*",
+    "@specline/markdown": "workspace:*",
+    "alchemy": "2.0.0-beta.87",
+    "better-auth": "1.7.28",
+    "drizzle-orm": "0.45.4",
+    "effect": "4.1.6",
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261125.1",
+    "@types/pg": "8.23.1",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

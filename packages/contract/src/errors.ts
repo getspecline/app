@@ -1,0 +1,67 @@
+import * as Schema from "effect/Schema";
+
+/** The document, revision or member does not exist. */
+export class NotFound extends Schema.TaggedError<NotFound>()(
+  "NotFound",
+  { what: Schema.String, id: Schema.String },
+  { httpApiStatus: 404 },
+) {
+  override get message() {
+    return `No ${this.what} with id or name "${this.id}".`;
+  }
+}
+
+/** The actor may not do this (an agent approving, a non-reviewer deciding). */
+export class NotAllowed extends Schema.TaggedError<NotAllowed>()(
+  "NotAllowed",
+  { reason: Schema.String },
+  { httpApiStatus: 403 },
+) {
+  override get message() {
+    return this.reason;
+  }
+}
+
+/** The Markdown file could not be read as a spec. */
+export class InvalidSpecFile extends Schema.TaggedError<InvalidSpecFile>()(
+  "InvalidSpecFile",
+  { reason: Schema.String },
+  { httpApiStatus: 400 },
+) {
+  override get message() {
+    return this.reason;
+  }
+}
+
+/** The document is not in a status that allows this. */
+export class WrongStatus extends Schema.TaggedError<WrongStatus>()(
+  "WrongStatus",
+  { status: Schema.String, reason: Schema.String },
+  { httpApiStatus: 409 },
+) {
+  override get message() {
+    return this.reason;
+  }
+}
+
+/** The reviewer has already decided on this revision. */
+export class AlreadyDecided extends Schema.TaggedError<AlreadyDecided>()(
+  "AlreadyDecided",
+  { decision: Schema.String },
+  { httpApiStatus: 409 },
+) {
+  override get message() {
+    return `You already decided on this revision (${this.decision}).`;
+  }
+}
+
+/** A request that is well-formed but missing something it needs, such as a reason. */
+export class InvalidInput extends Schema.TaggedError<InvalidInput>()(
+  "InvalidInput",
+  { reason: Schema.String },
+  { httpApiStatus: 400 },
+) {
+  override get message() {
+    return this.reason;
+  }
+}

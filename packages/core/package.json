@@ -1,0 +1,33 @@
+{
+  "name": "@specline/core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./db": "./src/db/index.ts",
+    "./schema": "./src/db/schema.ts",
+    "./auth-schema": "./src/db/auth-schema.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "bun src/db/migrate.ts",
+    "seed": "bun src/db/seed.ts"
+  },
+  "dependencies": {
+    "@specline/contract": "workspace:*",
+    "@specline/markdown": "workspace:*",
+    "drizzle-orm": "0.45.4",
+    "effect": "4.1.6",
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.7",
+    "@types/pg": "8.23.1",
+    "drizzle-kit": "0.31.11",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  }
+}

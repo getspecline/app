@@ -1,0 +1,20 @@
+# Local Postgres for development and tests. Neon replaces it when specline is deployed.
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: specline
+      POSTGRES_PASSWORD: specline
+      POSTGRES_DB: specline
+    ports:
+      - "5434:5432"
+    volumes:
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U specline"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  postgres:
