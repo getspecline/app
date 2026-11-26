@@ -143,6 +143,9 @@ importers:
         specifier: 4.1.6
         version: 4.1.6
     devDependencies:
+      '@specline/markdown':
+        specifier: workspace:*
+        version: link:../markdown
       typescript:
         specifier: 7.0.2
         version: 7.0.2

@@ -1,6 +1,6 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import { Api, type Actor, type Me } from "@specline/contract";
-import { decide, getDocument, listDocuments, memberByUserId } from "@specline/core";
+import { connectedAgents, decide, getDocument, listDocuments, memberByUserId } from "@specline/core";
 import { type Database, Db, layer as dbLayer, schema } from "@specline/core/db";
 import { oauthClient } from "@specline/core/auth-schema";
 import { drizzle } from "drizzle-orm/node-postgres";
@@ -132,6 +132,11 @@ export default Cloudflare.Worker(
             const revision = query.revision === undefined ? undefined : query.revision === "latest" || query.revision === "approved" ? query.revision : Number(query.revision);
             return getDocument(params.id, { revision, actor });
           }),
+        )
+        .handle("agents", () =>
+          asMember((actor) =>
+            connectedAgents(actor.memberId).pipe(Effect.map((agents) => ({ mcpUrl: `${settings.baseURL}/mcp`, agents }))),
+          ),
         )
         .handle("decide", ({ params, payload }) =>
           asMember((actor) => decide(actor, params.id, payload.decision, payload.reason).pipe(Effect.map(({ status }) => ({ status })))),

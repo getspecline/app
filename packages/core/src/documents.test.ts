@@ -92,7 +92,8 @@ describe("createDocument", () => {
 
   it("refuses an unknown parent", async () => {
     const result = await outcome(createDocument(ilse, spec("Orphan", "parent: nowhere\n")));
-    expect(result.error?._tag).toBe("NotFound");
+    expect(result.error?._tag).toBe("InvalidSpecFile");
+    expect(String((result.error as { message?: string }).message)).toContain("get_tree");
   });
 });
 
@@ -147,6 +148,13 @@ describe("review", () => {
     const latest = await db.run(getDocument(id, { revision: "latest" }));
     expect(latest.revision).toMatchObject({ number: 2, state: "proposed" });
     expect(latest.sections[1]?.markdown).toContain("Frozen until");
+  });
+
+  it("asks the person the agent acts for when no reviewer is named", async () => {
+    const { id } = await db.run(createDocument(ilseAgent, spec("Account nicknames draft")));
+    const result = await db.run(requestReview(ilseAgent, id, []));
+    expect(result.reviewers).toEqual(["Ilse Brandt"]);
+    expect((await db.run(listDocuments(ilse))).find((d) => d.id === id)?.waitingForMe).toBe(true);
   });
 
   it("refuses to request review on a document already in review", async () => {

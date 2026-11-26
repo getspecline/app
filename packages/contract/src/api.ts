@@ -32,7 +32,16 @@ export const Decide = HttpApiEndpoint.post("decide", "/api/documents/:id/decisio
   error: Schema.Union([HttpApiError.Unauthorized, NotFound, NotAllowed, AlreadyDecided, WrongStatus, InvalidInput]),
 });
 
-export class DocumentsGroup extends HttpApiGroup.make("documents").add(GetMe).add(ListDocuments).add(GetDocument).add(Decide) {}
+export const ConnectedAgent = Schema.Struct({ name: Schema.String, connectedAt: Schema.String });
+export type ConnectedAgent = typeof ConnectedAgent.Type;
+
+/** What the onboarding needs: where agents connect, and which ones this person has connected. */
+export const ListAgents = HttpApiEndpoint.get("agents", "/api/agents", {
+  success: Schema.Struct({ mcpUrl: Schema.String, agents: Schema.Array(ConnectedAgent) }),
+  error: HttpApiError.Unauthorized,
+});
+
+export class DocumentsGroup extends HttpApiGroup.make("documents").add(GetMe).add(ListDocuments).add(GetDocument).add(Decide).add(ListAgents) {}
 
 /** The JSON API the web app calls. The Worker implements it; the web app derives a typed client from it. */
 export class Api extends HttpApi.make("specline").add(DocumentsGroup) {}

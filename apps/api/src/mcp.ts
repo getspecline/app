@@ -1,9 +1,10 @@
 import { createMcpHandler, McpServer, type StandardSchemaWithJSON } from "@modelcontextprotocol/server";
-import type { Actor, DocumentView } from "@specline/contract";
+import { type Actor, type DocumentView, AGENT_GUIDE, AGENT_INSTRUCTIONS, SPEC_FORMAT } from "@specline/contract";
 import {
   createDocument,
   getDocument,
   getTree,
+  listMembers,
   reportProgress,
   requestReview,
   searchDocuments,
@@ -21,13 +22,6 @@ const input = <S extends Schema.Top>(schema: S): StandardSchemaWithJSON<S["Encod
 
 const text = (value: string) => ({ content: [{ type: "text" as const, text: value }] });
 const json = (value: unknown) => text(JSON.stringify(value, null, 2));
-
-export const SPEC_FORMAT = `A spec is one Markdown file:
-- YAML frontmatter with at least \`title\`; optional \`summary\`, \`type\` (spec or research), \`parent\` (the parent document's slug).
-- Every top-level heading (\`# Overview\`) starts a section. Lower headings stay inside their section.
-- Sections above the line \`<!-- agent-handoff -->\` are the readable part: what a person reads and reviews. Keep it short and plain.
-- Sections below it are the agent handoff: data, states, rules, API, edge cases, acceptance checks. Reviewers do not approve it.
-- No text outside a section.`;
 
 const describeView = (view: DocumentView) => {
   const d = view.document;
@@ -53,7 +47,7 @@ export const makeMcpHandler = (db: Database) =>
   createMcpHandler(
   (context) => {
     const actor = context.authInfo?.extra?.actor as Actor | undefined;
-    const server = new McpServer({ name: "specline", version: "0.1.0" }, { instructions: SPEC_FORMAT });
+    const server = new McpServer({ name: "specline", version: "0.1.0" }, { instructions: AGENT_INSTRUCTIONS });
 
     /** Runs a core effect as the agent's member; failures become readable tool errors. */
     const run = async <A, E>(effect: Effect.Effect<A, E, Db>, render: (value: A) => ReturnType<typeof text>) => {
@@ -64,6 +58,44 @@ export const makeMcpHandler = (db: Database) =>
       const message = failure ? String((failure.error as { message?: string }).message ?? failure.error) : Cause.pretty(exit.cause);
       return { ...text(message), isError: true };
     };
+
+    server.registerTool(
+      "get_guide",
+      {
+        description: "How to work in specline: the workflow, the spec file format, how to write the readable part and the agent handoff, and an example. Read it once before writing.",
+        annotations: { readOnlyHint: true },
+      },
+      async () => text(AGENT_GUIDE),
+    );
+
+    server.registerTool(
+      "list_members",
+      {
+        description: "People in this workspace, with the email to use when asking them to review.",
+        annotations: { readOnlyHint: true },
+      },
+      async () => run(listMembers, (members) => text(members.map((m) => `- ${m.name} <${m.email}> (${m.role})`).join("\n"))),
+    );
+
+    server.registerPrompt(
+      "write_spec",
+      {
+        title: "Write a spec in specline",
+        description: "Turn an idea into a spec draft, following the specline guide, and ask for review.",
+        argsSchema: input(Schema.Struct({ idea: Schema.String.annotate({ description: "What the spec is about" }) })),
+      },
+      async (args) => ({
+        messages: [
+          {
+            role: "user" as const,
+            content: {
+              type: "text" as const,
+              text: `Write a specline spec for: ${args.idea}\n\nFirst call get_guide and follow it: search for existing specs, pick a parent, write the readable part for people and the agent handoff for builders, create the draft, then request review. Ask me before you invent a decision; put anything unknown under Open questions.`,
+            },
+          },
+        ],
+      }),
+    );
 
     server.registerTool(
       "search_documents",
@@ -119,7 +151,7 @@ export const makeMcpHandler = (db: Database) =>
     server.registerTool(
       "create_document",
       {
-        description: `Create a new document in Draft from a Markdown spec file.\n\n${SPEC_FORMAT}`,
+        description: `Create a new document in Draft from a Markdown spec file. Search first so you do not duplicate an existing spec; see get_guide.\n\n${SPEC_FORMAT}`,
         inputSchema: input(Schema.Struct({ markdown: Schema.String })),
       },
       async (args) =>
@@ -140,16 +172,17 @@ export const makeMcpHandler = (db: Database) =>
     server.registerTool(
       "request_review",
       {
-        description: "Ask people to review the latest revision. Reviewers approve the readable part only. Agents can request review but never approve.",
+        description:
+          "Ask people to review the latest revision. Without reviewers it goes to the person you work for. Reviewers approve the readable part only. Agents can request review but never approve.",
         inputSchema: input(
           Schema.Struct({
             document: Schema.String,
-            reviewers: Schema.Array(Schema.String).annotate({ description: "Member emails" }),
+            reviewers: Schema.optional(Schema.Array(Schema.String).annotate({ description: "Member emails (see list_members). Leave out to ask the person you work for." })),
           }),
         ),
       },
       async (args) =>
-        run(requestReview(actor!, args.document, args.reviewers), (done) => text(`In review with ${done.reviewers.join(", ")}.`)),
+        run(requestReview(actor!, args.document, args.reviewers ?? []), (done) => text(`In review with ${done.reviewers.join(", ")}.`)),
     );
 
     server.registerTool(

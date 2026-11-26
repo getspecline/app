@@ -50,6 +50,18 @@ const parse = (markdown: string): Effect.Effect<ParsedSpec, InvalidSpecFile> =>
     return { file, frontmatter };
   });
 
+/** The parent named in the frontmatter. An unknown one is a mistake in the file, so say how to fix it. */
+const findParent = (slug: string) =>
+  findDocument(slug).pipe(
+    Effect.catchTag("NotFound", () =>
+      Effect.fail(
+        new InvalidSpecFile({
+          reason: `There is no document "${slug}" to put this under. Use get_tree to find the right parent's slug, or leave \`parent\` out to put this at the top.`,
+        }),
+      ),
+    ),
+  );
+
 const slugify = (title: string) =>
   title
     .toLowerCase()
@@ -120,7 +132,7 @@ export const createDocument = (actor: Actor, markdown: string) =>
   transaction(
     Effect.gen(function* () {
       const { file, frontmatter } = yield* parse(markdown);
-      const parent = frontmatter.parent ? yield* findDocument(frontmatter.parent) : null;
+      const parent = frontmatter.parent ? yield* findParent(frontmatter.parent) : null;
       const slug = yield* uniqueSlug(frontmatter.title);
       const db = yield* Db;
 
@@ -154,7 +166,7 @@ export const submitRevision = (actor: Actor, idOrSlug: string, markdown: string)
     Effect.gen(function* () {
       const document = yield* findDocument(idOrSlug);
       const { file, frontmatter } = yield* parse(markdown);
-      const parent = frontmatter.parent ? yield* findDocument(frontmatter.parent) : null;
+      const parent = frontmatter.parent ? yield* findParent(frontmatter.parent) : null;
       if (parent?.id === document.id) return yield* new InvalidSpecFile({ reason: "A document cannot be its own parent." });
       const db = yield* Db;
 
@@ -183,8 +195,11 @@ export const submitRevision = (actor: Actor, idOrSlug: string, markdown: string)
     }),
   );
 
-/** Asks named members to review the latest revision. Agents may do this for the member they act for. */
-export const requestReview = (actor: Actor, idOrSlug: string, reviewers: ReadonlyArray<string>) =>
+/**
+ * Asks members to review the latest revision. With no reviewers named, it asks the person the actor
+ * is (for an agent: the person it works for). Agents may request review; only people decide.
+ */
+export const requestReview = (actor: Actor, idOrSlug: string, named: ReadonlyArray<string>) =>
   transaction(
     Effect.gen(function* () {
       const document = yield* findDocument(idOrSlug);
@@ -194,7 +209,7 @@ export const requestReview = (actor: Actor, idOrSlug: string, reviewers: Readonl
       if (document.status === "approved" && document.latestRevisionId === document.approvedRevisionId) {
         return yield* new WrongStatus({ status: document.status, reason: "Nothing to review: submit a new revision first." });
       }
-      if (reviewers.length === 0) return yield* new InvalidInput({ reason: "Name at least one reviewer." });
+      const reviewers = named.length > 0 ? named : [actor.memberId];
 
       const found = yield* query((db) =>
         db

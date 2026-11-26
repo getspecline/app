@@ -15,7 +15,7 @@ pnpm install
 cp .env.example .env
 ```
 
-Put a random value in `BETTER_AUTH_SECRET` (`openssl rand -base64 32`). Then start Postgres, create the tables and add sample data:
+Put a random value in `BETTER_AUTH_SECRET` (`openssl rand -base64 32`). Then start Postgres and create the tables:
 
 ```bash
 pnpm db:up
@@ -23,10 +23,6 @@ pnpm db:up
 
 ```bash
 pnpm --filter @specline/core db:migrate
-```
-
-```bash
-pnpm --filter @specline/core seed
 ```
 
 Build the web app, then start the Worker:
@@ -39,23 +35,29 @@ pnpm --filter @specline/web build
 pnpm dev
 ```
 
-Open http://localhost:1337 and click **Continue as demo user**: it signs you in as Demo User, an admin who has a spec waiting for review. The button shows only while `DEMO_SIGN_IN=true` is in `.env`; never turn that on for a real workspace.
+Open http://localhost:1337 and click **Continue as demo user**. The workspace starts empty; the dashboard walks you through connecting your agent. The demo button shows only while `DEMO_SIGN_IN=true` is in `.env`; never turn that on for a real workspace.
 
-Or create an account with one of the seeded emails: `ilse@frontyr.example`, `tomas@frontyr.example` or `noor@frontyr.example`. Other emails are refused. Locally you sign in with email and password; Google replaces that when specline is deployed.
+To let a real person in, invite their email; they then create an account on the sign-in page. Locally that is email and password; Google replaces it when specline is deployed.
+
+```bash
+pnpm --filter @specline/core member:add someone@example.com "Their Name" member
+```
 
 After changing the web app, rebuild it and restart `pnpm dev`: the Worker reads the built files when it starts.
 
 ## Connect an agent
 
-The MCP endpoint is http://localhost:1337/mcp. With Claude Code:
+The **Agents** page has the steps. With Claude Code:
 
 ```bash
 claude mcp add --transport http specline http://localhost:1337/mcp
 ```
 
-The client opens the specline sign-in page (the demo button works there too), then asks you to allow it. It acts as you, marked "via agent", and cannot approve, request changes or delete.
+The first time it uses specline it opens the sign-in page, then asks you to allow it. It acts as you, marked "via agent", and cannot approve, request changes or delete. Then ask it, for example: "Use specline to write a spec for <your idea>. Follow its guide, and ask me to review it."
 
-`bun scripts/mcp-smoke.ts` runs the same flow from a script and calls every tool.
+What agents are told lives in `packages/contract/src/guide.ts`: a short version is sent as the MCP server's instructions, and the full guide (workflow, file format, how to write each part, an example) comes from the `get_guide` tool. Claude Code also gets a `/mcp__specline__write_spec` command.
+
+`bun scripts/mcp-smoke.ts` runs the whole flow from a script as the demo user and calls every tool. It leaves an "Account nicknames" spec behind.
 
 ## Layout
 

@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { call } from "../api";
 import { Loading, PageHead, Problem, Row } from "../ui";
+import { Onboarding } from "./Agents";
 
 export const useDocuments = () =>
   useQuery({ queryKey: ["documents"], queryFn: () => call((api) => api.documents.list()), refetchInterval: 15_000 });
@@ -22,6 +23,18 @@ export function Dashboard() {
   if (documents.error) return <Problem error={documents.error} />;
   const all = documents.data ?? [];
 
+  if (all.length === 0) {
+    return (
+      <>
+        <PageHead title="Dashboard" note="No specs yet. Connect your agent and it will write the first one." />
+        <div className="wrap">
+          <Onboarding />
+          <div className="list-end" />
+        </div>
+      </>
+    );
+  }
+
   const mine = all.filter((d) => d.waitingForMe);
   const progress = all.filter((d) => !d.waitingForMe && (d.activity || d.status === "in_progress" || d.status === "in_review"));
   const shown = new Set([...mine, ...progress].map((d) => d.id));
@@ -36,7 +49,7 @@ export function Dashboard() {
         <List
           title="Other recent changes"
           docs={recent}
-          empty="No documents yet. Ask an agent to write the first spec over MCP."
+          empty="Nothing else has changed recently."
           extra={<Link to="/specs">All specs</Link>}
         />
         <div className="list-end" />

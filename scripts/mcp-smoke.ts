@@ -1,6 +1,6 @@
 // End-to-end check against the local stack: signs in as a seeded member, runs the OAuth flow an MCP
 // client runs (discovery, registration, consent, token), then calls the tools. Run: bun scripts/mcp-smoke.ts
-// Local test accounts only; it creates an "Account nicknames" spec if there is none.
+// Needs DEMO_SIGN_IN=true: it signs in as the demo user. Creates an "Account nicknames" spec.
 const BASE = "http://localhost:1337";
 const REDIRECT = "http://127.0.0.1:9999/callback";
 const cookies = new Map<string, string>();
@@ -9,11 +9,9 @@ const keep = (res: Response) => { for (const c of res.headers.getSetCookie()) { 
 const req = (path: string, init: RequestInit = {}) => fetch(BASE + path, { redirect: "manual", ...init, headers: { origin: BASE, cookie: jar(), ...init.headers } }).then(keep);
 const step = (name: string, value: unknown) => console.log(`• ${name}:`, typeof value === "string" ? value.slice(0, 300) : JSON.stringify(value).slice(0, 300));
 
-// 1. The person signs in (Ilse is invited; her account is created on first sign-in).
-const email = "ilse@frontyr.example", password = "specline-local-1";
-let r = await req("/api/auth/sign-in/email", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password }) });
-if (!r.ok) r = await req("/api/auth/sign-up/email", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password, name: "Ilse Brandt" }) });
-step("sign in", r.status);
+// 1. The person signs in, here with the demo button's endpoint.
+let r = await req("/api/demo/sign-in", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+step("sign in as demo user", r.status);
 
 // 2. Discovery, as an MCP client does it.
 const challenge = (await fetch(BASE + "/mcp", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).headers.get("www-authenticate")!;
@@ -22,7 +20,7 @@ const as = await (await fetch(`${BASE}/.well-known/oauth-authorization-server${n
 step("discovery", { resource: prm.resource, token: as.token_endpoint });
 
 // 3. Dynamic client registration.
-const client = await (await fetch(as.registration_endpoint!, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ client_name: "Test agent", redirect_uris: [REDIRECT], token_endpoint_auth_method: "none", grant_types: ["authorization_code", "refresh_token"], response_types: ["code"] }) })).json() as { client_id: string };
+const client = await (await fetch(as.registration_endpoint!, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ client_name: "Smoke test agent", redirect_uris: [REDIRECT], token_endpoint_auth_method: "none", grant_types: ["authorization_code", "refresh_token"], response_types: ["code"] }) })).json() as { client_id: string };
 step("registered", client.client_id);
 
 // 4. Authorize with PKCE, then consent.
@@ -59,9 +57,11 @@ const init = await mcp("initialize", { protocolVersion: "2025-06-18", capabiliti
 step("initialize", init.serverInfo ?? init);
 const tools = await mcp("tools/list");
 step("tools", tools.tools?.map((t: { name: string }) => t.name) ?? tools);
-step("create_document", await call("create_document", { markdown: `---\ntitle: Account nicknames\nparent: accounts\nsummary: Let people name their accounts.\n---\n\n# Overview\nPeople give each account a short name that shows everywhere instead of the account number.\n\n# Behaviour\nA nickname is up to 30 characters. Clearing it shows the account number again.\n\n<!-- agent-handoff -->\n\n# Data\nAdd \`account.nickname\` (text, nullable, max 30).\n\n# Acceptance checks\n- A 31-character nickname is refused.\n` }));
+step("get_guide", (await call("get_guide", {})).split("\n")[0]);
+step("list_members", await call("list_members", {}));
+step("create_document", await call("create_document", { markdown: `---\ntitle: Account nicknames\nsummary: Let people name their accounts.\n---\n\n# Overview\nPeople give each account a short name that shows everywhere instead of the account number.\n\n# Behaviour\nA nickname is up to 30 characters. Clearing it shows the account number again.\n\n<!-- agent-handoff -->\n\n# Data\nAdd \`account.nickname\` (text, nullable, max 30).\n\n# Acceptance checks\n- A 31-character nickname is refused.\n` }));
 step("report_progress", await call("report_progress", { document: "account-nicknames", text: "Writing Behaviour" }));
-step("request_review", await call("request_review", { document: "account-nicknames", reviewers: ["tomas@frontyr.example"] }));
+step("request_review", await call("request_review", { document: "account-nicknames" }));
 step("search_documents", await call("search_documents", { query: "nickname" }));
 step("get_tree", await call("get_tree", {}));
 step("bad input", await call("create_document", { markdown: "no frontmatter" }));

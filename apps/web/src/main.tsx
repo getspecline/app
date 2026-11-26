@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createRootRoute, createRoute, createRouter, Outlet, RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { Agents } from "./pages/Agents";
 import { Consent } from "./pages/Consent";
 import { Dashboard } from "./pages/Dashboard";
 import { Layout } from "./pages/Layout";
@@ -18,8 +19,9 @@ const app = createRoute({ getParentRoute: () => root, id: "app", component: Layo
 const dashboard = createRoute({ getParentRoute: () => app, path: "/", component: Dashboard });
 const specs = createRoute({ getParentRoute: () => app, path: "/specs", component: Specs });
 const spec = createRoute({ getParentRoute: () => app, path: "/specs/$slug", component: Spec });
+const agents = createRoute({ getParentRoute: () => app, path: "/agents", component: Agents });
 
-const router = createRouter({ routeTree: root.addChildren([login, consent, app.addChildren([dashboard, specs, spec])]) });
+const router = createRouter({ routeTree: root.addChildren([login, consent, app.addChildren([dashboard, specs, spec, agents])]) });
 
 declare module "@tanstack/react-router" {
   interface Register {

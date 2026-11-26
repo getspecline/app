@@ -17,3 +17,13 @@ describe("Frontmatter", () => {
     expect(() => decode({ title: "x", type: "essay" })).toThrow(/type/);
   });
 });
+
+describe("EXAMPLE_SPEC", () => {
+  it("is a valid spec with both parts, so the guide never teaches a broken file", async () => {
+    const { parseSpecFile } = await import("@specline/markdown");
+    const { EXAMPLE_SPEC } = await import("./guide.ts");
+    const file = parseSpecFile(EXAMPLE_SPEC);
+    expect(decode(file.frontmatter).title).toBe("Account nicknames");
+    expect(new Set(file.sections.map((s) => s.part))).toEqual(new Set(["readable", "handoff"]));
+  });
+});
