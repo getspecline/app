@@ -1,20 +1,21 @@
 import { stringify } from "yaml";
-import { HANDOFF_MARKER, type Part, type SpecFile } from "./parse";
+import { HANDOFF_MARKER, IMPLEMENTATION_MARKER, PARTS, type Part, type SpecFile } from "./parse";
 
-const PART_ORDER: Record<Part, number> = { readable: 0, handoff: 1 };
+const MARKER: Record<Part, string | null> = { product: null, implementation: IMPLEMENTATION_MARKER, handoff: HANDOFF_MARKER };
 
-/** Writes a parsed spec back to one Markdown file: frontmatter, readable sections, marker, handoff sections. */
+/** Writes a parsed spec back to one Markdown file: frontmatter, then each part's sections after its marker. */
 export function buildSpecFile({ frontmatter, sections }: SpecFile): string {
-  const ordered = [...sections].sort((a, b) => PART_ORDER[a.part] - PART_ORDER[b.part] || a.position - b.position);
+  const ordered = [...sections].sort((a, b) => PARTS.indexOf(a.part) - PARTS.indexOf(b.part) || a.position - b.position);
   const blocks: string[] = [];
 
   if (Object.keys(frontmatter).length > 0) blocks.push(`---\n${stringify(frontmatter).trimEnd()}\n---`);
 
-  let handoffStarted = false;
+  let current: Part = "product";
   for (const section of ordered) {
-    if (section.part === "handoff" && !handoffStarted) {
-      blocks.push(HANDOFF_MARKER);
-      handoffStarted = true;
+    if (section.part !== current) {
+      current = section.part;
+      const marker = MARKER[current];
+      if (marker) blocks.push(marker);
     }
     blocks.push(section.markdown ? `# ${section.title}\n\n${section.markdown}` : `# ${section.title}`);
   }

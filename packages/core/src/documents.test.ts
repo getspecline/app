@@ -67,7 +67,7 @@ describe("createDocument", () => {
     const view = await db.run(getDocument(created.id));
     expect(view.document.status).toBe("draft");
     expect(view.revision).toMatchObject({ number: 1, state: "draft", viaAgent: true, clientName: "Claude Code" });
-    expect(view.sections.map((s) => `${s.part}:${s.key}`)).toEqual(["readable:overview", "readable:behaviour", "handoff:data"]);
+    expect(view.sections.map((s) => `${s.part}:${s.key}`)).toEqual(["product:overview", "product:behaviour", "handoff:data"]);
   });
 
   it("refuses a file without a title and writes nothing", async () => {

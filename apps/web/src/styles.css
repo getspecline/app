@@ -130,19 +130,18 @@ h3 { font-size: 0.95rem; font-weight: 600; margin: 0 0 0.5rem; }
 .sheet main { font-size: 1.05rem; line-height: 1.65; min-height: 24rem; }
 .sheet main h2 { margin: 0 0 1rem; font-size: 1.5rem; letter-spacing: -0.02em; }
 .sheet main h3 { margin: 2rem 0 0.5rem; font-size: 1.05rem; }
-.sheet p, .sheet main li { max-width: 42rem; }
 .sheet p { margin: 0 0 0.9rem; }
 .sheet main ul { margin: 0 0 0.9rem; padding-left: 1.25rem; }
 .sheet main li { margin-bottom: 0.35rem; }
-.sheet blockquote { margin: 1.25rem 0; padding: 0.1rem 0 0.1rem 1rem; border-left: 2px solid var(--ink); color: var(--muted); max-width: 38rem; }
-.sheet table { width: 100%; max-width: 56rem; border-collapse: collapse; margin: 0.5rem 0 1.25rem; font-size: 1rem; }
+.sheet blockquote { margin: 1.25rem 0; padding: 0.1rem 0 0.1rem 1rem; border-left: 2px solid var(--ink); color: var(--muted); }
+.sheet table { width: 100%; border-collapse: collapse; margin: 0.5rem 0 1.25rem; font-size: 1rem; }
 .sheet th { text-align: left; font-size: 0.85rem; font-weight: 400; color: var(--muted); padding: 0.4rem 0.75rem 0.4rem 0; border-bottom: 1px solid var(--line); }
 .sheet td { padding: 0.8rem 0.75rem 0.8rem 0; border-bottom: 1px solid var(--line); vertical-align: top; }
-.sheet figure { margin: 0.5rem 0 1.25rem; padding: 1.5rem; max-width: 56rem; background: var(--paper); border: 1px solid var(--line); border-radius: 16px; overflow-x: auto; }
+.sheet figure { margin: 0.5rem 0 1.25rem; padding: 1.5rem; background: var(--paper); border: 1px solid var(--line); border-radius: 16px; overflow-x: auto; }
 .sheet figcaption { margin-top: 0.75rem; font-size: 0.85rem; color: var(--muted); }
 .sheet figure svg { display: block; min-width: 600px; width: 100%; height: auto; }
 .sheet figure svg text { font: 500 13px var(--font); fill: var(--ink); }
-.sheet .question { border-top: 1px solid var(--line); padding: 0.9rem 0; max-width: 42rem; }
+.sheet .question { border-top: 1px solid var(--line); padding: 0.9rem 0; }
 .sheet .question p { margin: 0; }
 .sheet .question .who { font-size: 0.9rem; color: var(--muted); }
 
@@ -152,7 +151,7 @@ h3 { font-size: 0.95rem; font-weight: 600; margin: 0 0 0.5rem; }
 .handoff td { padding-top: 0.55rem; padding-bottom: 0.55rem; }
 .handoff code, .handoff pre { font: 0.85em ui-monospace, "SF Mono", Menlo, monospace; }
 .handoff code { padding: 0.1rem 0.35rem; border-radius: 6px; background: var(--surface); }
-.handoff pre { max-width: 56rem; margin: 0 0 1.25rem; padding: 1rem 1.25rem; border-radius: 12px; background: var(--surface); overflow-x: auto; line-height: 1.7; }
+.handoff pre { margin: 0 0 1.25rem; padding: 1rem 1.25rem; border-radius: 12px; background: var(--surface); overflow-x: auto; line-height: 1.7; }
 .handoff .for-agent { color: var(--muted); margin-bottom: 1.5rem; }
 
 /* Everything about the document that is not its content. */

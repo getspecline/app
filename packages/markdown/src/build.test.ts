@@ -3,7 +3,7 @@ import { buildSpecFile } from "./build";
 import { parseSpecFile } from "./parse";
 
 const samples = {
-  "both parts": `---
+  "all parts": `---
 title: Transfer approvals
 type: spec
 links:
@@ -18,6 +18,11 @@ A company sets a limit.
 
 # Behaviour
 Held until approved.
+
+<!-- implementation -->
+
+# Architecture
+One new check.
 
 <!-- agent-handoff -->
 
@@ -40,13 +45,17 @@ describe("buildSpecFile", () => {
     expect(buildSpecFile(parseSpecFile("# Overview\nText"))).toBe("# Overview\n\nText\n");
   });
 
-  it("writes the handoff marker only when there are handoff sections", () => {
-    expect(buildSpecFile(parseSpecFile("# Overview\nText"))).not.toContain("agent-handoff");
-    expect(buildSpecFile(parseSpecFile(samples["both parts"]))).toContain("\n<!-- agent-handoff -->\n");
+  it("writes each marker only when that part has sections", () => {
+    const plain = buildSpecFile(parseSpecFile("# Overview\nText"));
+    expect(plain).not.toContain("agent-handoff");
+    expect(plain).not.toContain("implementation -->");
+    const full = buildSpecFile(parseSpecFile(samples["all parts"]));
+    expect(full).toContain("\n<!-- implementation -->\n");
+    expect(full).toContain("\n<!-- agent-handoff -->\n");
   });
 
   it("orders sections by part, then position, whatever order they are given in", () => {
-    const { frontmatter, sections } = parseSpecFile(samples["both parts"]);
+    const { frontmatter, sections } = parseSpecFile(samples["all parts"]);
     const shuffled = [...sections].reverse();
     expect(buildSpecFile({ frontmatter, sections: shuffled })).toBe(buildSpecFile({ frontmatter, sections }));
   });

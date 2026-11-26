@@ -59,6 +59,12 @@ What agents are told lives in `packages/contract/src/guide.ts`: a short version 
 
 `bun scripts/mcp-smoke.ts` runs the whole flow from a script as the demo user and calls every tool. It leaves an "Account nicknames" spec behind.
 
+## What a spec can contain
+
+Specs are Markdown. On top of GitHub-flavoured Markdown, specline renders Mermaid diagrams (with `:::new`, `:::changed`, `:::separate` and `:::unchanged` classes for marking what a feature owns), images uploaded with the `upload_asset` MCP tool (captioned, side by side when they share a line), questions-and-decisions tables whose Open rows are listed above the spec, status labels in table cells, callouts (`> [!NOTE]`) and `<details>` disclosures. Wide tables scroll.
+
+The full format, the structure of a feature spec (six chapters plus an agent handoff) and of a research document are in the agent guide, `packages/contract/src/guide.ts`, which agents read through `get_guide` and people can read on the Agents page.
+
 ## Layout
 
 | Path | What |

@@ -34,3 +34,70 @@
 .guide .sheet-text pre { overflow-x: auto; padding: 1rem; border-radius: 10px; background: var(--surface); font-size: 0.85rem; }
 .guide .sheet-text table { border-collapse: collapse; }
 .guide .sheet-text td, .guide .sheet-text th { padding: 0.3rem 0.75rem 0.3rem 0; border-bottom: 1px solid var(--line); text-align: left; }
+
+/* ---------- Spec content: full width of the page, with rich blocks ---------- */
+.prose { width: 100%; }
+.prose > :first-child { margin-top: 0; }
+.prose h2 { margin: 2.5rem 0 0.75rem; font-size: 1.25rem; letter-spacing: -0.01em; }
+.prose h3 { margin: 2rem 0 0.5rem; font-size: 1.05rem; }
+.prose h4 { margin: 1.5rem 0 0.4rem; font-size: 0.95rem; color: var(--muted); font-weight: 500; }
+.prose ol { margin: 0 0 0.9rem; padding-left: 1.4rem; }
+.prose li > p { margin-bottom: 0.3rem; }
+.prose hr { border: 0; border-top: 1px solid var(--line); margin: 2rem 0; }
+.prose img { max-width: 100%; height: auto; }
+.prose code { padding: 0.08rem 0.35rem; border-radius: 6px; background: var(--surface); font: 0.86em ui-monospace, "SF Mono", Menlo, monospace; }
+.prose pre { margin: 0.5rem 0 1.25rem; padding: 1rem 1.25rem; border-radius: 12px; background: var(--surface); overflow-x: auto; line-height: 1.55; font-size: 0.85rem; }
+.prose pre code { padding: 0; background: none; font-size: 1em; }
+.prose pre[data-language]::before { content: attr(data-language); display: block; margin-bottom: 0.5rem; font: 0.75rem var(--font); color: var(--muted); }
+
+.table-scroll { width: 100%; overflow-x: auto; margin: 0.5rem 0 1.25rem; }
+.table-scroll table { margin: 0; min-width: 36rem; }
+.prose table { font-size: 0.95rem; }
+.prose th { white-space: nowrap; }
+.prose td:first-child, .prose th:first-child { padding-left: 0; }
+.prose tbody th { color: var(--ink); font-weight: 500; font-size: 0.95rem; white-space: normal; }
+
+.pill { display: inline-block; padding: 0.05rem 0.55rem; border-radius: 999px; font-size: 0.8rem; font-weight: 500; white-space: nowrap; background: var(--surface); color: var(--muted); }
+.pill[data-status="open"], .pill[data-status="changed"], .pill[data-status="proposed"] { background: var(--amber-bg); color: var(--amber); }
+.pill[data-status="decided"], .pill[data-status="new"] { background: var(--green-bg); color: var(--green); }
+.pill[data-status="removed"] { background: var(--red-bg); color: var(--red); text-decoration: line-through; }
+
+.callout { margin: 1.25rem 0; padding: 0.9rem 1.1rem; border-radius: 12px; border: 1px solid var(--line); background: var(--paper); }
+.callout::before { display: block; margin-bottom: 0.3rem; font-size: 0.8rem; font-weight: 600; color: var(--muted); }
+.callout[data-kind="note"]::before { content: "Note"; }
+.callout[data-kind="tip"]::before { content: "Tip"; color: var(--green); }
+.callout[data-kind="important"]::before { content: "Important"; color: var(--blue); }
+.callout[data-kind="warning"]::before { content: "Warning"; color: var(--amber); }
+.callout[data-kind="caution"]::before { content: "Caution"; color: var(--red); }
+.callout[data-kind="warning"] { background: var(--amber-bg); border-color: transparent; }
+.callout[data-kind="caution"] { background: var(--red-bg); border-color: transparent; }
+.callout > :last-child { margin-bottom: 0; }
+
+.figures { display: grid; gap: 1rem; margin: 0.75rem 0 1.5rem; grid-template-columns: 1fr; align-items: start; }
+.figures[data-count="2"] { grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); }
+.figures[data-count="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.sheet .figures figure { margin: 0; padding: 0; border: 0; background: none; overflow: visible; }
+.figures a { display: block; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--paper); }
+.figures img { display: block; width: 100%; }
+.figures figcaption { margin-top: 0.5rem; font-size: 0.85rem; color: var(--muted); }
+
+.diagram { margin: 0.75rem 0 1.5rem; padding: 1.25rem; border: 1px solid var(--line); border-radius: 16px; background: var(--paper); overflow-x: auto; }
+.diagram svg { display: block; height: auto; margin: 0 auto; }
+.diagram-error { margin: 0.75rem 0 1.5rem; padding: 1rem; border-radius: 12px; background: var(--red-bg); color: var(--red); font-size: 0.9rem; }
+.diagram-error pre { color: var(--ink); }
+
+.prose details { margin: 0.75rem 0 1.25rem; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+.prose details > summary { cursor: pointer; padding: 0.75rem 1rem; color: var(--muted); font-size: 0.95rem; }
+.prose details[open] > summary { border-bottom: 1px solid var(--line); }
+.prose details > :not(summary) { margin-left: 1rem; margin-right: 1rem; }
+.prose details > :last-child { margin-bottom: 1rem; }
+.prose details .table-scroll, .prose details pre { width: auto; }
+
+/* Open questions, listed above the spec so nobody misses what is undecided. */
+.open-questions { margin-top: 1.25rem; padding: 1rem 1.25rem; border-radius: 16px; background: var(--amber-bg); }
+.open-questions h2 { margin: 0 0 0.5rem; font-size: 1rem; color: var(--amber); }
+.open-questions ol { margin: 0; padding-left: 1.25rem; display: grid; gap: 0.25rem; }
+.open-questions button { border: 0; background: none; padding: 0; font: inherit; color: var(--ink); text-align: left; cursor: pointer; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--ink) 30%, transparent); }
+@media (max-width: 760px) {
+  .figures[data-count="2"], .figures[data-count="3"] { grid-template-columns: 1fr; }
+}

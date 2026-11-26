@@ -1,6 +1,6 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import { Api, type Actor, type Me } from "@specline/contract";
-import { connectedAgents, decide, getDocument, listDocuments, memberByUserId } from "@specline/core";
+import { connectedAgents, decide, getDocument, getFile, listDocuments, memberByUserId } from "@specline/core";
 import { type Database, Db, layer as dbLayer, schema } from "@specline/core/db";
 import { oauthClient } from "@specline/core/auth-schema";
 import { drizzle } from "drizzle-orm/node-postgres";
@@ -89,7 +89,7 @@ const agentActor = async (db: Database, claims: Record<string, unknown>): Promis
 
 export default Cloudflare.Worker(
   "Api",
-  { main: import.meta.url, assets: { directory: "apps/web/dist", notFoundHandling: "single-page-application", runWorkerFirst: ["/api/*", "/mcp", "/.well-known/*"] } },
+  { main: import.meta.url, assets: { directory: "apps/web/dist", notFoundHandling: "single-page-application", runWorkerFirst: ["/api/*", "/mcp", "/.well-known/*", "/files/*"] } },
   Effect.gen(function* () {
     const hyperdrive = yield* Cloudflare.Hyperdrive.Connect(DatabaseConnection);
     const settings: AuthSettings = {
@@ -177,7 +177,29 @@ export default Cloudflare.Worker(
         return auth.api.signUpEmail({ body: { ...body, name: DEMO_MEMBER.name }, headers: request.headers, asResponse: true });
       });
 
+    /** A file a spec embeds. Members only; SVGs are sandboxed so opening one directly cannot run scripts. */
+    const fileHandler = (request: Request, url: string) =>
+      withConnection(url, async (db) => {
+        const session = await makeAuth(db, settings).api.getSession({ headers: request.headers });
+        if (!session) return new Response("Sign in to see this file.", { status: 401 });
+        const id = new URL(request.url).pathname.split("/").pop() ?? "";
+        if (!/^[0-9a-f-]{36}$/i.test(id)) return new Response("Not found", { status: 404 });
+        const exit = await Effect.runPromiseExit(Effect.provideService(getFile(id), Db, db));
+        if (exit._tag === "Failure") return new Response("Not found", { status: 404 });
+        const file = exit.value;
+        return new Response(new Uint8Array(file.bytes), {
+          headers: {
+            "content-type": file.contentType,
+            "cache-control": "private, max-age=31536000, immutable",
+            "x-content-type-options": "nosniff",
+            "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox",
+            "content-disposition": `inline; filename="${file.filename.replace(/"/g, "")}"`,
+          },
+        });
+      });
+
     const web = Layer.mergeAll(
+      webRoute("GET", "/files/*", fileHandler),
       webRoute("GET", "/api/demo", async () => Response.json({ enabled: demoSignIn })),
       webRoute("POST", "/api/demo/sign-in", demoHandler),
       webRoute("POST", "/api/auth/oauth2/register", registerHandler),

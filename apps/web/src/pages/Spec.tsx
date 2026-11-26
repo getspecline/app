@@ -7,6 +7,40 @@ import { Markdown } from "../Markdown";
 import { ago, Loading, PageHead, Problem, StatusTag } from "../ui";
 import { useDocuments } from "./Dashboard";
 
+interface OpenQuestion {
+  section: string;
+  sectionTitle: string;
+  number: string;
+  question: string;
+}
+
+const cells = (line: string) =>
+  line.trim().startsWith("|") ? line.trim().replace(/^\||\|$/g, "").split(/(?<!\\)\|/).map((c) => c.trim()) : null;
+const plain = (markdown: string) => markdown.replace(/\*\*|__|`|\[([^\]]*)\]\([^)]*\)/g, "$1").trim();
+
+/** The Open rows of every questions-and-decisions table (a table with Question and Status columns) in the parts people review. */
+export function openQuestions(sections: DocumentView["sections"]): OpenQuestion[] {
+  const found: OpenQuestion[] = [];
+  for (const section of sections.filter((s) => s.part !== "handoff")) {
+    const lines = section.markdown.split("\n");
+    lines.forEach((line, i) => {
+      const header = cells(line)?.map((c) => plain(c).toLowerCase());
+      const question = header?.indexOf("question") ?? -1;
+      const status = header?.indexOf("status") ?? -1;
+      if (!header || question < 0 || status < 0) return;
+      const number = header.indexOf("#");
+      for (let j = i + 2; j < lines.length; j++) {
+        const row = cells(lines[j]!);
+        if (!row) break;
+        if (plain(row[status] ?? "") === "Open") {
+          found.push({ section: section.key, sectionTitle: section.title, number: number >= 0 ? plain(row[number] ?? "") : "", question: plain(row[question] ?? "") });
+        }
+      }
+    });
+  }
+  return found;
+}
+
 interface SpecSearch {
   part?: Part;
   section?: string;
@@ -26,7 +60,7 @@ function Review({ view }: { view: DocumentView }) {
   return (
     <div className="review-box">
       <p>
-        <b>Revision {view.revision.number} is waiting for your review.</b> You review the readable part; the agent handoff is not part of the review.
+        <b>Revision {view.revision.number} is waiting for your review.</b> You review the Product and Implementation parts; the agent handoff is not part of the review.
       </p>
       {asking ? (
         <form
@@ -126,11 +160,12 @@ export function Spec() {
   if (documents.isLoading || view.isLoading) return <Loading />;
   if (view.error) return <Problem error={view.error} />;
   const v = view.data!;
-  const part: Part = search.part ?? "readable";
+  const part: Part = search.part ?? "product";
   const sections = v.sections.filter((s) => s.part === part);
-  const hasHandoff = v.sections.some((s) => s.part === "handoff");
+  const has = (p: Part) => v.sections.some((s) => s.part === p);
   const current = sections.find((s) => s.key === search.section) ?? sections[0];
   const go = (next: SpecSearch) => navigate({ to: "/specs/$slug", params: { slug }, search: { ...search, ...next } });
+  const open = openQuestions(v.sections);
 
   return (
     <>
@@ -143,13 +178,20 @@ export function Spec() {
       <nav className="tabs-bar" aria-label="Sections">
         <div className="wrap">
           <div className="seg" role="group" aria-label="Who the spec is written for">
-            <button aria-pressed={part === "readable"} onClick={() => go({ part: "readable", section: undefined })}>Readable</button>
-            <button aria-pressed={part === "handoff"} disabled={!hasHandoff} onClick={() => go({ part: "handoff", section: undefined })}>Agent handoff</button>
+            <button aria-pressed={part === "product"} onClick={() => go({ part: "product", section: undefined })}>Product</button>
+            <button aria-pressed={part === "implementation"} disabled={!has("implementation")} onClick={() => go({ part: "implementation", section: undefined })}>Implementation</button>
+            <button aria-pressed={part === "handoff"} disabled={!has("handoff")} onClick={() => go({ part: "handoff", section: undefined })}>Agent handoff</button>
           </div>
           <div className="tabs" role="tablist">
-            {sections.map((s) => (
-              <button key={s.key} role="tab" aria-selected={s.key === current?.key} onClick={() => go({ section: s.key })}>{s.title}</button>
-            ))}
+            {sections.map((s) => {
+              const count = open.filter((q) => q.section === s.key && s.part !== "handoff").length;
+              return (
+                <button key={s.key} role="tab" aria-selected={s.key === current?.key} onClick={() => go({ section: s.key })}>
+                  {s.title}
+                  {count ? <span className="count" title={`${count} open question${count === 1 ? "" : "s"}`}>{count}</span> : null}
+                </button>
+              );
+            })}
           </div>
         </div>
       </nav>
@@ -159,11 +201,17 @@ export function Spec() {
           {v.revision.number !== (v.approvedRevisionNumber ?? v.revision.number) ? (
             <p className="for-agent">You are looking at revision {v.revision.number}. The approved revision is {v.approvedRevisionNumber}.</p>
           ) : null}
-          {part === "readable" && v.document.waitingForMe && v.document.status === "in_review" && v.revision.state === "proposed" ? <Review view={v} /> : null}
-          {part === "handoff" ? <p className="for-agent">Detail for the agent that builds this. It is not part of the review; reviewers approve the readable part only.</p> : null}
+          {part !== "handoff" && v.document.waitingForMe && v.document.status === "in_review" && v.revision.state === "proposed" ? <Review view={v} /> : null}
+          {part === "handoff" ? <p className="for-agent">Detail for the agent that builds this. It is not part of the review; reviewers approve the Product and Implementation parts.</p> : null}
           {current ? (
             <section>
               <h2>{current.title}</h2>
+              {open.some((q) => q.section === current.key) ? (
+                <p className="open-note">
+                  {open.filter((q) => q.section === current.key).length} open: {open.filter((q) => q.section === current.key).map((q) => q.number || q.question).join(", ")}. Open questions keep this
+                  spec from being ready to build.
+                </p>
+              ) : null}
               <Markdown source={current.markdown} />
             </section>
           ) : (

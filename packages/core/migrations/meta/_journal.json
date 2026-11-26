@@ -15,6 +15,20 @@
       "when": 1795704363319,
       "tag": "0001_soft_darwin",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795708503272,
+      "tag": "0002_striped_inertia",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795709212389,
+      "tag": "0003_rename-readable-part",
+      "breakpoints": true
     }
   ]
 }

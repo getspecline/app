@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { boolean, customType, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 const tsvector = customType<{ data: string }>({ dataType: () => "tsvector" });
+const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({ dataType: () => "bytea" });
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 
 /** People in the workspace. `userId` links the Better Auth user once they have signed in. */
@@ -56,7 +57,7 @@ export const sections = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     revisionId: uuid("revision_id").notNull().references(() => revisions.id, { onDelete: "cascade" }),
-    part: text("part", { enum: ["readable", "handoff"] }).notNull(),
+    part: text("part", { enum: ["product", "implementation", "handoff"] }).notNull(),
     key: text("key").notNull(),
     title: text("title").notNull(),
     position: integer("position").notNull(),
@@ -96,3 +97,15 @@ export const events = pgTable(
   },
   (t) => [index("events_document_created_idx").on(t.documentId, t.createdAt)],
 );
+
+/** Images and other files a spec embeds, such as screenshots. Kept in Postgres for now; object storage later. */
+export const files = pgTable("files", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  filename: text("filename").notNull(),
+  contentType: text("content_type").notNull(),
+  size: integer("size").notNull(),
+  bytes: bytea("bytes").notNull(),
+  uploadedBy: uuid("uploaded_by").notNull().references(() => members.id),
+  viaAgent: boolean("via_agent").notNull(),
+  createdAt: createdAt(),
+});

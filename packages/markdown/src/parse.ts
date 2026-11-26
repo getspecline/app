@@ -3,7 +3,9 @@ import remarkParse from "remark-parse";
 import { unified } from "unified";
 import { parse as parseYaml } from "yaml";
 
-export type Part = "readable" | "handoff";
+/** Product and Implementation are read and reviewed by people; the agent handoff is detail for builders. */
+export type Part = "product" | "implementation" | "handoff";
+export const PARTS: readonly Part[] = ["product", "implementation", "handoff"];
 
 export interface Section {
   part: Part;
@@ -23,7 +25,9 @@ export interface SpecFile {
 
 export class SpecFileError extends Error {}
 
+export const IMPLEMENTATION_MARKER = "<!-- implementation -->";
 export const HANDOFF_MARKER = "<!-- agent-handoff -->";
+const MARKERS: Record<string, Part> = { [IMPLEMENTATION_MARKER]: "implementation", [HANDOFF_MARKER]: "handoff" };
 const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/;
 
 export function parseSpecFile(source: string): SpecFile {
@@ -32,7 +36,7 @@ export function parseSpecFile(source: string): SpecFile {
   const body = match ? source.slice(match[0].length) : source;
 
   const sections: Section[] = [];
-  let part: Part = "readable";
+  let part: Part = "product";
   let open: { part: Part; title: string; start: number } | null = null;
   /** Where text that belongs to no section would start: the top of the file, or just after the marker. */
   let from = 0;
@@ -58,9 +62,13 @@ export function parseSpecFile(source: string): SpecFile {
 
   for (const node of unified().use(remarkParse).parse(body).children) {
     const start = node.position!.start.offset!;
-    if (node.type === "html" && node.value.trim() === HANDOFF_MARKER) {
+    const marker = node.type === "html" ? MARKERS[node.value.trim()] : undefined;
+    if (marker) {
+      if (PARTS.indexOf(marker) <= PARTS.indexOf(part)) {
+        throw new SpecFileError(`The part markers are out of order. Use ${IMPLEMENTATION_MARKER} before ${HANDOFF_MARKER}, each once.`);
+      }
       close(start);
-      part = "handoff";
+      part = marker;
       from = node.position!.end.offset!;
     } else if (node.type === "heading" && node.depth === 1) {
       close(start);

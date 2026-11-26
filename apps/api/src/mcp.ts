@@ -6,6 +6,7 @@ import {
   getTree,
   listMembers,
   reportProgress,
+  saveFile,
   requestReview,
   searchDocuments,
   submitRevision,
@@ -62,10 +63,31 @@ export const makeMcpHandler = (db: Database) =>
     server.registerTool(
       "get_guide",
       {
-        description: "How to work in specline: the workflow, the spec file format, how to write the readable part and the agent handoff, and an example. Read it once before writing.",
+        description: "How to work in specline: the workflow, the spec file format, how to write the product, implementation and agent handoff parts, and an example. Read it once before writing.",
         annotations: { readOnlyHint: true },
       },
       async () => text(AGENT_GUIDE),
+    );
+
+    server.registerTool(
+      "upload_asset",
+      {
+        description:
+          "Upload a screenshot or photo (PNG, JPEG, WebP or GIF, up to 5 MB) to embed in a spec. Returns the Markdown to paste into the spec. Do not upload diagrams: write them as a mermaid code block.",
+        inputSchema: input(
+          Schema.Struct({
+            filename: Schema.String.annotate({ description: "For example team-desktop.png" }),
+            data_base64: Schema.String.annotate({ description: "The file's bytes, base64 encoded" }),
+            alt: Schema.optional(Schema.String.annotate({ description: "What the image shows, for people who cannot see it" })),
+          }),
+        ),
+      },
+      async (args) => {
+        const bytes = Uint8Array.from(atob(args.data_base64.replace(/\s/g, "")), (c) => c.charCodeAt(0));
+        return run(saveFile(actor!, { filename: args.filename, bytes }), (file) =>
+          text(`Uploaded. Embed it with:\n\n![${args.alt ?? args.filename}](${file.url} "Caption shown under the image")`),
+        );
+      },
     );
 
     server.registerTool(
@@ -90,7 +112,7 @@ export const makeMcpHandler = (db: Database) =>
             role: "user" as const,
             content: {
               type: "text" as const,
-              text: `Write a specline spec for: ${args.idea}\n\nFirst call get_guide and follow it: search for existing specs, pick a parent, write the readable part for people and the agent handoff for builders, create the draft, then request review. Ask me before you invent a decision; put anything unknown under Open questions.`,
+              text: `Write a specline spec for: ${args.idea}\n\nFirst call get_guide and follow it: search for existing specs, pick a parent, write the Product and Implementation parts for people to review and the agent handoff for builders, create the draft, then request review. Ask me before you invent a decision; put anything unknown as an Open row in the Questions tab.`,
             },
           },
         ],
@@ -120,12 +142,12 @@ export const makeMcpHandler = (db: Database) =>
       "get_document",
       {
         description:
-          "Read a document. By default the latest approved revision (or the latest when none is approved). Ask for part 'handoff' to get only the agent handoff, or one section by its key.",
+          "Read a document. By default the latest approved revision (or the latest when none is approved). Ask for part 'product', 'implementation' or 'handoff' to get only that part, e.g. 'handoff' for the agent handoff, or one section by its key.",
         inputSchema: input(
           Schema.Struct({
             document: Schema.String.annotate({ description: "Slug or id" }),
             revision: Schema.optional(Schema.Union([Schema.Literals(["approved", "latest"]), Schema.Number])),
-            part: Schema.optional(Schema.Literals(["readable", "handoff"])),
+            part: Schema.optional(Schema.Literals(["product", "implementation", "handoff"])),
             section: Schema.optional(Schema.String),
           }),
         ),
@@ -173,7 +195,7 @@ export const makeMcpHandler = (db: Database) =>
       "request_review",
       {
         description:
-          "Ask people to review the latest revision. Without reviewers it goes to the person you work for. Reviewers approve the readable part only. Agents can request review but never approve.",
+          "Ask people to review the latest revision. Without reviewers it goes to the person you work for. Reviewers approve the product and implementation parts only. Agents can request review but never approve.",
         inputSchema: input(
           Schema.Struct({
             document: Schema.String,
