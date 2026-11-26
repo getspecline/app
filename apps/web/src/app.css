@@ -15,3 +15,5 @@
 .review-box textarea { width: 100%; margin-top: 0.75rem; font: inherit; color: var(--ink); }
 .live { color: var(--green); }
 .tabs-bar .seg button[disabled] { opacity: 0.4; cursor: not-allowed; }
+.demo { display: grid; gap: 0.4rem; margin-top: 1.5rem; padding-bottom: 1.5rem; border-bottom: 1px solid var(--line); }
+.demo .btn { width: 100%; }

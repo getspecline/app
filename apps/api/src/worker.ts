@@ -65,6 +65,16 @@ const withStreamingConnection = async (url: string, use: (db: Database) => Promi
   return new Response(readable, response);
 };
 
+/** The demo account: an admin, so it can be asked to review. */
+export const DEMO_MEMBER = { email: "demo@specline.local", name: "Demo User", role: "admin" as const };
+
+/** The demo account's password, derived from the auth secret so it cannot be guessed or typed in. */
+const demoPassword = async (secret: string) => {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const mac = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode("specline-demo-user"));
+  return [...new Uint8Array(mac)].map((b) => b.toString(16).padStart(2, "0")).join("");
+};
+
 /** The member behind an OAuth access token, acting as an agent. */
 const agentActor = async (db: Database, claims: Record<string, unknown>): Promise<Actor | null> => {
   const run = <A, E>(effect: Effect.Effect<A, E, Db>) => Effect.runPromise(Effect.provideService(effect, Db, db));
@@ -87,6 +97,8 @@ export default Cloudflare.Worker(
       secret: Redacted.value(yield* Config.Redacted("BETTER_AUTH_SECRET")),
     };
     const databaseUrl = hyperdrive.connectionString.pipe(Effect.map(Redacted.value));
+    // One-click sign-in as a demo member. Local and demo deployments only; off unless set.
+    const demoSignIn = yield* Config.Boolean("DEMO_SIGN_IN").pipe(Config.withDefault(false));
 
     /** Runs a core effect for the signed-in person behind the current request. */
     const asMember = <A, E>(use: (actor: Actor) => Effect.Effect<A, E, Db>) =>
@@ -148,7 +160,21 @@ export default Cloudflare.Worker(
       return authHandler(new Request(request.url, { method: "POST", headers: request.headers, body: JSON.stringify(body) }), url);
     };
 
+    /** Signs the visitor in as the demo member, creating the member and account the first time. */
+    const demoHandler = (request: Request, url: string) =>
+      withConnection(url, async (db) => {
+        if (!demoSignIn) return Response.json({ message: "Demo sign-in is turned off." }, { status: 404 });
+        await db.insert(schema.members).values(DEMO_MEMBER).onConflictDoNothing();
+        const auth = makeAuth(db, settings);
+        const body = { email: DEMO_MEMBER.email, password: await demoPassword(settings.secret) };
+        const signedIn = await auth.api.signInEmail({ body, headers: request.headers, asResponse: true });
+        if (signedIn.ok) return signedIn;
+        return auth.api.signUpEmail({ body: { ...body, name: DEMO_MEMBER.name }, headers: request.headers, asResponse: true });
+      });
+
     const web = Layer.mergeAll(
+      webRoute("GET", "/api/demo", async () => Response.json({ enabled: demoSignIn })),
+      webRoute("POST", "/api/demo/sign-in", demoHandler),
       webRoute("POST", "/api/auth/oauth2/register", registerHandler),
       webRoute("*", "/api/auth/*", authHandler),
       // MCP clients look for discovery documents at the root. The plugin serves protected-resource

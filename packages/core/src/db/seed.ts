@@ -10,6 +10,8 @@ const people = [
   { email: "ilse@frontyr.example", name: "Ilse Brandt", role: "admin" as const },
   { email: "tomas@frontyr.example", name: "Tomás Reyes", role: "admin" as const },
   { email: "noor@frontyr.example", name: "Noor Haddad", role: "member" as const },
+  // The account behind "Continue as demo user" (DEMO_SIGN_IN). Same email as in apps/api/src/worker.ts.
+  { email: "demo@specline.local", name: "Demo User", role: "admin" as const },
 ];
 
 const doc = (front: Record<string, string>, readable: string, handoff = "") =>
@@ -89,7 +91,7 @@ const seed = Effect.gen(function* () {
 
   const approvals = yield* createDocument(ilseAgent, transferApprovals);
   yield* submitRevision(ilseAgent, approvals.id, transferApprovals.replace("in under a minute", "in under a minute, with one action"));
-  yield* requestReview(ilseAgent, approvals.id, ["tomas@frontyr.example", "noor@frontyr.example"]);
+  yield* requestReview(ilseAgent, approvals.id, ["tomas@frontyr.example", "noor@frontyr.example", "demo@specline.local"]);
 
   yield* createDocument(noorAgent, doc({ title: "Card controls in other banking apps", type: "research", parent: "frontyr", summary: "How six banking apps let people freeze cards and set limits." }, "# Findings\nFive of six apps let people freeze a card in two taps.\n\n# Sources\nApp store reviews and our own walkthroughs."));
   return "Sample documents created.";

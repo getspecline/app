@@ -39,7 +39,9 @@ pnpm --filter @specline/web build
 pnpm dev
 ```
 
-Open http://localhost:1337 and create an account with one of the seeded emails: `ilse@frontyr.example`, `tomas@frontyr.example` or `noor@frontyr.example`. Other emails are refused. Locally you sign in with email and password; Google replaces that when specline is deployed.
+Open http://localhost:1337 and click **Continue as demo user**: it signs you in as Demo User, an admin who has a spec waiting for review. The button shows only while `DEMO_SIGN_IN=true` is in `.env`; never turn that on for a real workspace.
+
+Or create an account with one of the seeded emails: `ilse@frontyr.example`, `tomas@frontyr.example` or `noor@frontyr.example`. Other emails are refused. Locally you sign in with email and password; Google replaces that when specline is deployed.
 
 After changing the web app, rebuild it and restart `pnpm dev`: the Worker reads the built files when it starts.
 
@@ -51,7 +53,7 @@ The MCP endpoint is http://localhost:1337/mcp. With Claude Code:
 claude mcp add --transport http specline http://localhost:1337/mcp
 ```
 
-The client opens the specline sign-in page, then asks you to allow it. It acts as you, marked "via agent", and cannot approve, request changes or delete.
+The client opens the specline sign-in page (the demo button works there too), then asks you to allow it. It acts as you, marked "via agent", and cannot approve, request changes or delete.
 
 `bun scripts/mcp-smoke.ts` runs the same flow from a script and calls every tool.
 
