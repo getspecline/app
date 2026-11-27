@@ -1,13 +1,13 @@
 import type { CommentThread, Quote } from "@specline/contract";
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createContext, type PointerEvent, type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { stackAround } from "./anchor";
-import { findRanges, hits, paint, quoteFromRange, reveal, type Selected, visible } from "./dom";
+import { findRanges, paint, quoteFromRange, reveal, type Selected, visible } from "./dom";
+import { hitTest, place } from "./overlay";
 import { Bubble, type CommentActions, Composer, QuoteLine, ThreadCard } from "./Thread";
 
-/** From this width threads sit in a column beside the text; below it they open in a sheet. */
-const WIDE = "(min-width: 1200px)";
-const GAP = 12;
+/** How long the pointer rests on a passage before its card opens, and how long the card waits after the pointer leaves. */
+const OPEN_DELAY = 120;
+const CLOSE_DELAY = 300;
 
 interface Draft {
   quote: Quote | null;
@@ -16,38 +16,14 @@ interface Draft {
 
 type Offer = Selected & { x: number; y: number };
 
-interface Tools {
-  commentOnSection: () => void;
-  resolved: number;
-  showResolved: boolean;
-  setShowResolved: (show: boolean) => void;
-}
+const ToolsContext = createContext<{ commentOnSection: () => void } | null>(null);
 
-const ToolsContext = createContext<Tools | null>(null);
-
-function useMedia(query: string) {
-  const [match, setMatch] = useState(() => typeof window !== "undefined" && window.matchMedia(query).matches);
-  useEffect(() => {
-    const list = window.matchMedia(query);
-    const update = () => setMatch(list.matches);
-    update();
-    list.addEventListener("change", update);
-    return () => list.removeEventListener("change", update);
-  }, [query]);
-  return match;
-}
-
-/** The section's quiet comment controls: comment on the whole section, and show resolved threads when there are any. */
+/** The section's quiet comment control: comment on the whole section. */
 export function CommentTools() {
   const tools = useContext(ToolsContext);
   if (!tools) return null;
   return (
     <div className="c-section-tools">
-      {tools.resolved ? (
-        <button type="button" aria-pressed={tools.showResolved} onClick={() => tools.setShowResolved(!tools.showResolved)}>
-          {tools.showResolved ? "Hide resolved" : `${tools.resolved} resolved`}
-        </button>
-      ) : null}
       <button type="button" onClick={tools.commentOnSection} title="Comment on this section">
         <Bubble /> Comment
       </button>
@@ -65,36 +41,38 @@ const inTextOrder = (threads: ReadonlyArray<CommentThread>, ranges: Map<string, 
     return ra.compareBoundaryPoints(Range.START_TO_START, rb);
   });
 
+/** Marks the overlays, so a click inside one does not count as a click elsewhere. */
+const OVERLAY = { "data-comment-overlay": "" };
+
 /**
- * Wraps a section's content with its comments. Selecting text offers "Comment"; quoted passages of open
- * threads are highlighted; threads sit beside the text on wide screens and in a sheet on narrow ones.
+ * Wraps a section's content with its comments, without taking any of its width. Quoted passages of
+ * open threads are highlighted; hovering one shows its thread as a card beside it, and clicking pins
+ * the card open. Selecting text offers "Comment". A button in the corner opens a panel with every
+ * thread of the tab, including those with no passage on screen and resolved ones.
  * The text to anchor to is the element marked `data-comment-root` inside the children.
  * With no threads, it adds nothing to the page but the selection offer.
  */
 export function Commentable({ threads, focused, onFocus, actions, children }: { threads: ReadonlyArray<CommentThread>; focused?: string; onFocus: (id: string | undefined) => void; actions: CommentActions; children: ReactNode }) {
-  const wide = useMedia(WIDE);
   const box = useRef<HTMLDivElement>(null);
-  const rail = useRef<HTMLElement>(null);
-  const slots = useRef(new Map<string, HTMLDivElement>());
-  const [showResolved, setShowResolved] = useState(false);
+  const pop = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [offer, setOffer] = useState<Offer | null>(null);
-  const [sheet, setSheet] = useState(false);
-  const [ranges, setRanges] = useState(() => new Map<string, Range>());
+  const [panel, setPanel] = useState(false);
+  const [hovered, setHovered] = useState<string | undefined>();
+  const [located, setLocated] = useState<{ key: string; ranges: Map<string, Range> } | null>(null);
   const [tick, setTick] = useState(0);
-  const [tops, setTops] = useState<Record<string, number>>({});
   const scrollTo = useRef<string | undefined>(focused);
+  const focusPop = useRef(false);
 
   const root = useCallback(() => box.current?.querySelector("[data-comment-root]") ?? box.current, []);
-  const shown = useMemo(() => inTextOrder(threads.filter((t) => showResolved || !t.resolved || t.id === focused), ranges), [threads, showResolved, focused, ranges]);
-  const resolved = threads.filter((t) => t.resolved).length;
 
   // Where each quote is. Recomputed when the quotes change or the rendered text does (diagrams, tabs in viewers).
   const quotes = threads.filter((t) => t.quote && !t.outdated).map((t) => ({ id: t.id, quote: t.quote! }));
   const quoteKey = JSON.stringify(quotes);
   useLayoutEffect(() => {
     const el = root();
-    if (el) setRanges(findRanges(el, JSON.parse(quoteKey) as typeof quotes));
+    if (el) setLocated({ key: quoteKey, ranges: findRanges(el, JSON.parse(quoteKey) as typeof quotes) });
   }, [quoteKey, tick, root]);
   useEffect(() => {
     const el = box.current;
@@ -117,19 +95,88 @@ export function Commentable({ threads, focused, onFocus, actions, children }: { 
     };
   }, []);
 
-  // Highlights: open threads' passages, the focused one stronger, and the passage being commented on.
+  // Until the quotes are located, no thread counts as having no passage (it would flash the panel open).
+  const ready = located?.key === quoteKey;
+  const ranges = useMemo(() => located?.ranges ?? new Map<string, Range>(), [located]);
+  /** A thread's passage when it is on screen: its card opens there. Threads without one open in the panel. */
+  const anchorOf = (id: string | undefined) => {
+    const range = id ? ranges.get(id) : undefined;
+    return range && visible(range) ? range : undefined;
+  };
+
+  const ordered = useMemo(() => inTextOrder(threads, ranges), [threads, ranges]);
+  const open = ordered.filter((t) => !t.resolved);
+  const resolved = ordered.filter((t) => t.resolved);
+  const focusedThread = focused ? threads.find((t) => t.id === focused) : undefined;
+  const pinned = focusedThread && anchorOf(focusedThread.id) ? focusedThread : undefined;
+  const panelOpen = panel || (draft !== null && draft.range === null) || (ready && focusedThread !== undefined && !pinned);
+
+  // The card beside the text: the passage being commented on, else the pinned thread, else the hovered one.
+  const popDraft = draft?.range && visible(draft.range) ? draft : null;
+  const hoverThread = !pinned && !draft && hovered && anchorOf(hovered) ? threads.find((t) => t.id === hovered && !t.resolved) : undefined;
+  const popThread = popDraft ? undefined : (pinned ?? hoverThread);
+  const popRange = popDraft ? popDraft.range : popThread ? ranges.get(popThread.id) : undefined;
+  const popKey = popDraft ? "draft" : popThread?.id;
+
+  // Highlights: open threads' passages, the one whose card is open (or that is focused) stronger, and the passage being commented on.
   useEffect(() => {
-    const open = threads.filter((t) => !t.resolved && t.id !== focused).flatMap((t) => (ranges.has(t.id) ? [ranges.get(t.id)!] : []));
-    const focus = focused && ranges.get(focused);
-    paint("comment", open);
-    paint("comment-focus", focus ? [focus] : []);
+    const strongId = popThread?.id ?? focused;
+    const strong = strongId ? ranges.get(strongId) : undefined;
+    paint("comment", open.filter((t) => t.id !== strongId && ranges.has(t.id)).map((t) => ranges.get(t.id)!));
+    paint("comment-focus", strong ? [strong] : []);
     paint("comment-draft", draft?.range ? [draft.range] : []);
-  }, [threads, ranges, focused, draft]);
+  });
   useEffect(() => () => ["comment", "comment-focus", "comment-draft"].forEach((n) => paint(n, [])), []);
+
+  /** The highlighted passage under a point: open threads, and the focused one even when resolved. */
+  const threadAt = (x: number, y: number) =>
+    hitTest(
+      threads.filter((t) => (!t.resolved || t.id === focused) && ranges.has(t.id)).map((t) => ({ id: t.id, rects: ranges.get(t.id)!.getClientRects() })),
+      x,
+      y,
+    );
+  const latest = useRef({ threadAt, focused });
+  latest.current = { threadAt, focused };
+
+  // Hovering: a card opens after the pointer rests on a passage, and closes a moment after it leaves both.
+  const timer = useRef(0);
+  const pending = useRef<{ id: string | undefined } | null>(null);
+  const want = (id: string | undefined) => {
+    if (id === hovered) {
+      clearTimeout(timer.current);
+      pending.current = null;
+      return;
+    }
+    if (pending.current && pending.current.id === id) return;
+    clearTimeout(timer.current);
+    pending.current = { id };
+    timer.current = window.setTimeout(() => {
+      pending.current = null;
+      setHovered(id);
+    }, id ? OPEN_DELAY : CLOSE_DELAY);
+  };
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  // Hit-testing every line box on each pointer move is too much: at most once a frame.
+  const frame = useRef(0);
+  const point = useRef({ x: 0, y: 0 });
+  useEffect(() => () => cancelAnimationFrame(frame.current), []);
+  const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === "touch" || !ranges.size) return;
+    point.current = { x: e.clientX, y: e.clientY };
+    if (frame.current) return;
+    const el = e.currentTarget;
+    frame.current = requestAnimationFrame(() => {
+      frame.current = 0;
+      const id = threadAt(point.current.x, point.current.y);
+      el.style.cursor = id ? "pointer" : "";
+      want(id);
+    });
+  };
 
   // Selecting text in the section offers to comment on it.
   useEffect(() => {
-    let timer = 0;
+    let wait = 0;
     const check = () => {
       const el = root();
       const selection = getSelection();
@@ -142,12 +189,12 @@ export function Commentable({ threads, focused, onFocus, actions, children }: { 
       setOffer({ ...selected, x: last.right + scrollX, y: last.bottom + scrollY });
     };
     const onChange = () => {
-      clearTimeout(timer);
-      timer = window.setTimeout(check, 200);
+      clearTimeout(wait);
+      wait = window.setTimeout(check, 200);
     };
     document.addEventListener("selectionchange", onChange);
     return () => {
-      clearTimeout(timer);
+      clearTimeout(wait);
       document.removeEventListener("selectionchange", onChange);
     };
   }, [root]);
@@ -158,46 +205,69 @@ export function Commentable({ threads, focused, onFocus, actions, children }: { 
       if (e.key !== "Escape") return;
       if (offer) setOffer(null);
       else if (draft) setDraft(null);
-      else if (sheet) setSheet(false);
+      else if (focused || hovered) {
+        // The pointer may still rest on the passage: close its card too, until it moves.
+        clearTimeout(timer.current);
+        pending.current = null;
+        setHovered(undefined);
+        if (focused) onFocus(undefined);
+      } else if (panel) setPanel(false);
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [offer, draft, sheet]);
+  }, [offer, draft, focused, hovered, panel, onFocus]);
+
+  // Clicking elsewhere closes the pinned card and the panel. Clicking another passage pins that one instead.
+  useEffect(() => {
+    if (!pinned && !panelOpen) return;
+    const onDown = (e: globalThis.PointerEvent) => {
+      const target = e.target as Element;
+      if (target.closest("[data-comment-overlay]")) return;
+      if (box.current?.contains(target) && latest.current.threadAt(e.clientX, e.clientY)) return;
+      setPanel(false);
+      if (latest.current.focused) onFocus(undefined);
+    };
+    document.addEventListener("pointerdown", onDown);
+    return () => document.removeEventListener("pointerdown", onDown);
+  }, [pinned, panelOpen, onFocus]);
 
   const startDraft = (next: Draft) => {
     setDraft(next);
+    focusPop.current = next.range !== null;
     setOffer(null);
+    setHovered(undefined);
     getSelection()?.removeAllRanges();
     onFocus(undefined);
-    if (!wide) setSheet(true);
   };
 
-  // Opening the column narrows the text, which can move the passage being commented on out of view.
-  useEffect(() => {
-    const range = draft?.range;
-    if (!range) return;
-    const frame = requestAnimationFrame(() => visible(range) && reveal(range, false));
-    return () => cancelAnimationFrame(frame);
-  }, [draft]);
-
-  const focus = (id: string, scroll: boolean) => {
-    if (scroll) scrollTo.current = id;
+  const pin = (id: string) => {
+    setHovered(undefined);
     onFocus(id);
   };
 
-  // Brings the focused thread's passage into view when asked to (a deep link, or picking a thread from the list).
+  /** Opens a thread from the panel: beside its passage when it has one on screen, else in the panel. */
+  const show = (id: string) => {
+    const range = anchorOf(id);
+    if (!range) return onFocus(id);
+    setPanel(false);
+    focusPop.current = true;
+    reveal(range, true);
+    pin(id);
+  };
+
+  const closePanel = () => {
+    setPanel(false);
+    if (focusedThread && !pinned) onFocus(undefined);
+  };
+
+  // A deep link brings the focused thread's passage into view; one without a passage opens in the panel.
   useEffect(() => {
     const id = scrollTo.current;
-    if (!id || id !== focused || !threads.some((t) => t.id === id)) return;
+    if (!id || id !== focused || !ready || !threads.some((t) => t.id === id)) return;
     scrollTo.current = undefined;
     const range = ranges.get(id);
     if (range && visible(range)) reveal(range, true);
-    else if (wide) {
-      slots.current.get(id)?.scrollIntoView({ block: "center", behavior: "smooth" });
-    } else {
-      setSheet(true);
-    }
-  }, [focused, ranges, threads, wide]);
+  }, [focused, ready, ranges, threads]);
 
   // The focused thread went away (deleted here or by someone else): stop pointing at it.
   const known = useRef(new Set<string>());
@@ -222,34 +292,41 @@ export function Commentable({ threads, focused, onFocus, actions, children }: { 
     if (range && Date.now() < linked.current && visible(range)) reveal(range, false);
   }, [focused, ranges]);
 
-  const threadAt = (x: number, y: number) => shown.find((t) => !t.resolved && ranges.has(t.id) && hits(ranges.get(t.id)!, x, y));
-
-  // The column beside the text: each card at its passage's height, never overlapping.
-  const railShown = wide && (shown.length > 0 || draft !== null);
-  const items = [...(draft ? [{ key: "draft", range: draft.range }] : []), ...shown.map((t) => ({ key: t.id, range: ranges.get(t.id) ?? null }))];
-  useLayoutEffect(() => {
-    if (!railShown || !rail.current) return;
-    const origin = rail.current.getBoundingClientRect().top;
-    const measured = items.map((item) => ({
-      top: item.range && visible(item.range) ? Math.max(0, item.range.getBoundingClientRect().top - origin - 4) : 0,
-      height: slots.current.get(item.key)?.offsetHeight ?? 0,
-    }));
-    const at = stackAround(measured, GAP, items.findIndex((i) => i.key === (draft ? "draft" : focused)));
-    const next = Object.fromEntries(items.map((item, i) => [item.key, Math.round(at[i]!)]));
-    if (JSON.stringify(next) !== JSON.stringify(tops)) setTops(next);
-  });
+  // The card floats over the page next to its passage, inside the viewport; placed again whenever it or the text changes size.
+  const popAt = useRef(popRange);
+  popAt.current = popRange;
+  const placePop = useCallback(() => {
+    const el = pop.current;
+    const rect = popAt.current?.getBoundingClientRect();
+    if (!el || !rect || (!rect.width && !rect.height)) return;
+    // Measured at its own height, not at what an earlier placement cut it to.
+    el.style.height = "";
+    const height = el.offsetHeight;
+    const at = place(rect, { width: el.offsetWidth, height }, { width: document.documentElement.clientWidth, height: innerHeight });
+    el.style.left = `${at.left + scrollX}px`;
+    el.style.top = `${at.top + scrollY}px`;
+    if (at.height < height) el.style.height = `${at.height}px`;
+    el.style.visibility = "visible";
+    // Focus waits for the card to be placed: a hidden card cannot take it, and an unplaced one would scroll the page.
+    if (focusPop.current) {
+      focusPop.current = false;
+      (el.querySelector<HTMLElement>(".c-draft textarea") ?? el).focus({ preventScroll: true });
+    }
+  }, []);
+  useLayoutEffect(placePop);
   useEffect(() => {
-    if (!railShown) return;
-    const sizes = new ResizeObserver(() => setTick((t) => t + 1));
-    for (const el of slots.current.values()) sizes.observe(el);
+    const el = pop.current;
+    if (!el) return;
+    const sizes = new ResizeObserver(placePop);
+    sizes.observe(el);
     return () => sizes.disconnect();
-  }, [railShown, items.length, focused]);
-  const railHeight = Math.max(0, ...items.map((i) => (tops[i.key] ?? 0) + (slots.current.get(i.key)?.offsetHeight ?? 0)));
+  }, [popKey, placePop]);
 
-  const slot = (key: string) => (el: HTMLDivElement | null) => {
-    if (el) slots.current.set(key, el);
-    else slots.current.delete(key);
-  };
+  // Opened from the button, the panel takes the focus (the button goes away), unless something in it already has it.
+  useEffect(() => {
+    const el = panelRef.current;
+    if (panelOpen && el && !el.contains(document.activeElement)) el.focus({ preventScroll: true });
+  }, [panelOpen]);
 
   const draftCard = draft ? (
     <section className="c-thread c-draft" aria-label="New comment">
@@ -269,69 +346,82 @@ export function Commentable({ threads, focused, onFocus, actions, children }: { 
     </section>
   ) : null;
 
-  const card = (t: CommentThread) => (
-    <ThreadCard
-      thread={t}
-      focused={t.id === focused}
-      actions={actions}
-      onFocus={() => focus(t.id, wide)}
-      onShowPassage={() => {
-        onFocus(t.id);
-        if (!wide) setSheet(false);
-        const range = ranges.get(t.id);
-        if (range && visible(range)) reveal(range, true);
-      }}
-    />
+  const listed = (t: CommentThread) => (
+    <ThreadCard key={t.id} thread={t} focused={t.id === focused && t !== pinned} actions={actions} onFocus={() => show(t.id)} onShowPassage={() => show(t.id)} />
   );
 
-  const tools: Tools = { commentOnSection: () => startDraft({ quote: null, range: null }), resolved, showResolved, setShowResolved };
-
   return (
-    <ToolsContext.Provider value={tools}>
-      <div className="c-layout" data-rail={railShown || undefined}>
-        <div
-          ref={box}
-          className="c-text"
-          onClick={(e) => {
-            if (!getSelection()?.isCollapsed) return;
-            const t = threadAt(e.clientX, e.clientY);
-            // Clicking elsewhere in the text folds the open thread.
-            if (!t) return focused && !(e.target as Element).closest("a, button") ? onFocus(undefined) : undefined;
-            onFocus(t.id);
-            if (!wide) setSheet(true);
-          }}
-          onMouseMove={(e) => {
-            const over = ranges.size > 0 && threadAt(e.clientX, e.clientY) !== undefined;
-            e.currentTarget.style.cursor = over ? "pointer" : "";
-          }}
-        >
-          {children}
-        </div>
-        {railShown ? (
-          <aside ref={rail} className="c-rail" aria-label="Comments" style={{ minHeight: railHeight }}>
-            {draft ? <div ref={slot("draft")} className="c-slot" style={{ top: tops.draft ?? 0 }}>{draftCard}</div> : null}
-            {shown.map((t) => (
-              <div key={t.id} ref={slot(t.id)} className="c-slot" style={{ top: tops[t.id] ?? 0 }}>{card(t)}</div>
-            ))}
-          </aside>
-        ) : null}
+    <ToolsContext.Provider value={{ commentOnSection: () => startDraft({ quote: null, range: null }) }}>
+      <div
+        ref={box}
+        onClick={(e) => {
+          if (!getSelection()?.isCollapsed) return;
+          const id = threadAt(e.clientX, e.clientY);
+          if (id) pin(id);
+        }}
+        onPointerMove={onPointerMove}
+        onPointerLeave={(e) => e.pointerType !== "touch" && want(undefined)}
+      >
+        {children}
       </div>
 
-      {!wide && shown.length && !sheet ? (
-        <button type="button" className="c-fab" onClick={() => setSheet(true)} aria-label={`${shown.length} comment${shown.length === 1 ? "" : "s"}`}>
-          <Bubble /> {shown.length}
+      {popKey
+        ? createPortal(
+            <div
+              key={popKey}
+              ref={pop}
+              {...OVERLAY}
+              className="c-pop"
+              tabIndex={-1}
+              style={{ visibility: "hidden" }}
+              onPointerEnter={() => want(hovered)}
+              onPointerLeave={(e) => e.pointerType !== "touch" && want(undefined)}
+            >
+              {popDraft ? (
+                draftCard
+              ) : (
+                <ThreadCard
+                  thread={popThread!}
+                  focused={popThread === pinned}
+                  actions={actions}
+                  onFocus={() => pin(popThread!.id)}
+                  onShowPassage={() => {
+                    pin(popThread!.id);
+                    if (popRange) reveal(popRange, true);
+                  }}
+                />
+              )}
+            </div>,
+            document.body,
+          )
+        : null}
+
+      {threads.length && !panelOpen ? (
+        <button
+          type="button"
+          {...OVERLAY}
+          className="c-fab"
+          onClick={() => {
+            if (pinned) onFocus(undefined);
+            setPanel(true);
+          }}
+          aria-label={`Comments: ${open.length} open, ${resolved.length} resolved`}
+        >
+          <Bubble /> {open.length || `${resolved.length} resolved`}
         </button>
       ) : null}
-      {!wide && sheet ? (
-        <div className="c-sheet" role="dialog" aria-label="Comments">
+      {panelOpen ? (
+        <div ref={panelRef} {...OVERLAY} className="c-panel" role="dialog" aria-label="Comments" tabIndex={-1}>
           <header>
             <h2>Comments</h2>
-            <button type="button" className="c-close" aria-label="Close" onClick={() => setSheet(false)}>×</button>
+            <button type="button" className="c-close" aria-label="Close" onClick={closePanel}>×</button>
           </header>
-          <div className="c-sheet-list">
-            {draftCard}
-            {shown.map((t) => <div key={t.id} ref={slot(t.id)}>{card(t)}</div>)}
-            {!draft && !shown.length ? <p className="c-empty">No comments here yet. Select text to comment on it.</p> : null}
+          <div className="c-panel-list">
+            {draft && !draft.range ? draftCard : null}
+            {open.map(listed)}
+            {resolved.length ? <h3 className="c-group">Resolved</h3> : null}
+            {resolved.map(listed)}
+            {!draft && !threads.length ? <p className="c-empty">No comments here yet. Select text to comment on it.</p> : null}
           </div>
         </div>
       ) : null}
@@ -339,10 +429,11 @@ export function Commentable({ threads, focused, onFocus, actions, children }: { 
       {offer
         ? createPortal(
             "error" in offer ? (
-              <p className="c-offer c-offer-error" role="alert" style={{ left: Math.max(8, Math.min(offer.x - 20, document.documentElement.clientWidth - 260)), top: offer.y + 8 }}>{offer.error}</p>
+              <p {...OVERLAY} className="c-offer c-offer-error" role="alert" style={{ left: Math.max(8, Math.min(offer.x - 20, document.documentElement.clientWidth - 260)), top: offer.y + 8 }}>{offer.error}</p>
             ) : (
               <button
                 type="button"
+                {...OVERLAY}
                 className="c-offer"
                 style={{ left: Math.max(8, Math.min(offer.x - 20, document.documentElement.clientWidth - 120)), top: offer.y + 8 }}
                 onMouseDown={(e) => e.preventDefault()}

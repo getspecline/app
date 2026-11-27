@@ -164,7 +164,7 @@ export function Spec() {
     <>
       <section className="wrap">
         <SpecHero
-          crumbs={<><Link to="/specs">specs</Link>{doc.path.map((p) => <span key={p}> / {p}</span>)}</>}
+          crumbs={<><Link to="/specs">documents</Link>{doc.path.map((p) => <span key={p}> / {p}</span>)}</>}
           title={doc.title}
           summary={doc.summary}
         />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { collapse, locate, positionOf, quoteAt, stack, stackAround } from "./anchor";
+import { collapse, locate, positionOf, quoteAt } from "./anchor";
 
 describe("collapse", () => {
   it("joins text nodes, makes block boundaries one space and collapses whitespace like the server", () => {
@@ -75,20 +75,5 @@ describe("locate", () => {
     expect(locate(text, { text: "Admins\n  edit", prefix: "", suffix: "" })?.start).toBe(32);
     expect(locate(text, { text: "Owners delete", prefix: "", suffix: "" })).toBeNull();
     expect(locate(text, { text: "  ", prefix: "", suffix: "" })).toBeNull();
-  });
-});
-
-describe("stack", () => {
-  it("keeps cards at their anchors and pushes overlapping ones down", () => {
-    expect(stack([{ top: 100, height: 50 }, { top: 0, height: 40 }, { top: 120, height: 30 }], 10)).toEqual([100, 0, 160]);
-  });
-  it("pulls cards above the focused one up so it sits at its anchor", () => {
-    const items = [{ top: 100, height: 80 }, { top: 120, height: 40 }];
-    expect(stack(items, 10)).toEqual([100, 190]);
-    expect(stackAround(items, 10, 1)).toEqual([30, 120]);
-  });
-  it("falls back to the plain stack rather than going above the top", () => {
-    const items = [{ top: 10, height: 80 }, { top: 20, height: 40 }];
-    expect(stackAround(items, 10, 1)).toEqual(stack(items, 10));
   });
 });

@@ -97,10 +97,6 @@ export function findRanges(root: Element, quotes: ReadonlyArray<{ id: string; qu
   return out;
 }
 
-/** Whether a point on screen falls on a range's text. */
-export const hits = (range: Range, x: number, y: number) =>
-  [...range.getClientRects()].some((r) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom);
-
 /** Draws ranges under a name with the CSS Custom Highlight API, where the browser has it. */
 export function paint(name: string, ranges: ReadonlyArray<Range>) {
   if (typeof CSS === "undefined" || !("highlights" in CSS)) return;
