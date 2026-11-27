@@ -1,15 +1,18 @@
-import type { DocumentView, Part } from "@specline/contract";
-import { ago, InstructionsView, Loading, openQuestions, PartsRow, Problem, ReviewBanner, SectionTabs, SectionView, SpecFooter, SpecHero, STATUS_LABEL } from "@specline/ui";
+import type { CommentThread, DocumentView, Part } from "@specline/contract";
+import { ago, CommentTools, Commentable, InstructionsView, Loading, openQuestions, PartsRow, Problem, ReviewBanner, SectionTabs, SectionView, SpecFooter, SpecHero, STATUS_LABEL } from "@specline/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
-import { useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { call } from "../api";
+import { useCommentActions, useThreads } from "../comments";
 import { useDocuments } from "../documents";
 
 interface SpecSearch {
   part?: Part;
   section?: string;
   revision?: string;
+  /** The focused comment thread, so a link can point at one. */
+  thread?: string;
 }
 
 const PART_LABEL: Record<Part, string> = { design: "Design", implementation: "Implementation", instructions: "Instructions" };
@@ -78,6 +81,12 @@ function About({ view }: { view: DocumentView }) {
   );
 }
 
+/** A tab's content with its comments; new threads go to `section` of the revision being read. */
+function Comments({ documentId, revision, part, section, threads, focused, onFocus, children }: { documentId: string; revision: number; part: Part; section: string; threads: ReadonlyArray<CommentThread>; focused?: string; onFocus: (id: string | undefined) => void; children: ReactNode }) {
+  const actions = useCommentActions(documentId, revision, part, section);
+  return <Commentable threads={threads} focused={focused} onFocus={onFocus} actions={actions}>{children}</Commentable>;
+}
+
 export function Spec() {
   const { slug } = useParams({ from: "/app/specs/$slug" });
   const search = useSearch({ from: "/app/specs/$slug" }) as SpecSearch;
@@ -92,6 +101,18 @@ export function Spec() {
     queryFn: () => call((api) => api.documents.get({ params: { id: slug }, query: { revision } })),
     enabled: !documents.isLoading,
   });
+  const threadsQuery = useThreads(view.data?.document.id, view.data?.revision.number);
+
+  // A link to a thread opens the part and tab it is on.
+  useEffect(() => {
+    const thread = search.thread ? threadsQuery.data?.find((t) => t.id === search.thread) : undefined;
+    const keys = view.data?.sections.filter((s) => s.part === thread?.part).map((s) => s.key) ?? [];
+    if (!thread || !keys.length) return;
+    const section = thread.part === "instructions" ? search.section : keys.includes(thread.section) ? thread.section : keys[0];
+    if (search.part !== thread.part || search.section !== section) {
+      void navigate({ to: "/specs/$slug", params: { slug }, search: { ...search, part: thread.part, section }, replace: true, resetScroll: false });
+    }
+  }, [search, threadsQuery.data, view.data, navigate, slug]);
 
   if (documents.isLoading || view.isLoading) return <Loading />;
   if (view.error) return <Problem error={view.error} />;
@@ -102,7 +123,27 @@ export function Spec() {
   const part: Part = search.part && parts.includes(search.part) ? search.part : (parts[0] ?? "design");
   const sections = v.sections.filter((s) => s.part === part);
   const current = sections.find((s) => s.key === search.section) ?? sections[0];
-  const go = (next: SpecSearch) => navigate({ to: "/specs/$slug", params: { slug }, search: { ...search, ...next } });
+  const go = (next: SpecSearch) => navigate({ to: "/specs/$slug", params: { slug }, search: { ...search, thread: undefined, ...next } });
+  const focusThread = (thread: string | undefined) => void navigate({ to: "/specs/$slug", params: { slug }, search: { ...search, thread }, replace: true, resetScroll: false });
+  // Threads of this part, each on its tab; one whose section is gone goes on the part's first tab.
+  const keys = new Set(sections.map((s) => s.key));
+  const partThreads = (threadsQuery.data ?? []).filter((t) => t.part === part);
+  const tabOf = (t: CommentThread) => (keys.has(t.section) ? t.section : sections[0]?.key);
+  const commentsIn = (key: string) => partThreads.filter((t) => !t.resolved && tabOf(t) === key).length;
+  const commented = (section: string, children: ReactNode) => (
+    <Comments
+      key={`${part}/${section}`}
+      documentId={doc.id}
+      revision={v.revision.number}
+      part={part}
+      section={section}
+      threads={part === "instructions" ? partThreads : partThreads.filter((t) => tabOf(t) === section)}
+      focused={search.thread}
+      onFocus={focusThread}
+    >
+      {children}
+    </Comments>
+  );
   const open = openQuestions(v.sections);
   const openIn = (key: string) => open.filter((q) => q.section === key).length;
   const approved = v.approvedRevisionNumber;
@@ -124,7 +165,7 @@ export function Spec() {
         />
       </section>
       {part !== "instructions" ? (
-        <SectionTabs sections={sections.map((s) => ({ key: s.key, title: s.title, open: openIn(s.key) }))} selected={current?.key ?? ""} onSelect={(key) => go({ section: key })} />
+        <SectionTabs sections={sections.map((s) => ({ key: s.key, title: s.title, open: openIn(s.key), comments: commentsIn(s.key) }))} selected={current?.key ?? ""} onSelect={(key) => go({ section: key })} />
       ) : null}
 
       <main className="wrap">
@@ -136,10 +177,11 @@ export function Spec() {
         ) : null}
         {part !== "instructions" && doc.waitingForMe && doc.status === "in_review" && v.revision.state === "proposed" ? <Review view={v} parts={parts} /> : null}
         <div className="content">
-          {part === "instructions" ? (
-            <InstructionsView markdown={sections.map((s) => s.markdown).join("\n\n")} />
+          {threadsQuery.error ? <p className="error-text" role="alert">Comments could not be loaded: {threadsQuery.error.message}</p> : null}
+          {part === "instructions" && current ? (
+            commented(current.key, <InstructionsView markdown={sections.map((s) => s.markdown).join("\n\n")} tools={<CommentTools />} />)
           ) : current ? (
-            <SectionView key={`${part}/${current.key}`} title={current.title} markdown={current.markdown} open={openIn(current.key)} />
+            commented(current.key, <SectionView key={`${part}/${current.key}`} title={current.title} markdown={current.markdown} open={openIn(current.key)} tools={<CommentTools />} />)
           ) : (
             <p className="empty">This part has no sections.</p>
           )}

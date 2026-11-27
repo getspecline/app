@@ -36,7 +36,7 @@ export function Stepper({ source }: { source: string }) {
       </ol>
       <div className="stepper-body">
         <h3>
-          <span className="stepper-of">Step {index + 1} of {steps.length}</span>
+          <span className="stepper-of" data-comment-skip="true">Step {index + 1} of {steps.length}</span>
           {step.title}
         </h3>
         <Markdown source={step.markdown} />

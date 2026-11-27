@@ -1,0 +1,83 @@
+/* ---------- comments: highlights, the column beside the text, the sheet on phones ---------- */
+::highlight(comment) { background-color: var(--butter); }
+::highlight(comment-focus) { background-color: #f7d977; }
+::highlight(comment-draft) { background-color: var(--sky); }
+
+/* the text and, when a tab has comments, a column beside it */
+.c-layout[data-rail] { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 40px; }
+.c-text { min-width: 0; }
+.c-rail { position: relative; padding-top: 4px; }
+.c-slot { position: absolute; left: 0; right: 0; transition: top .18s ease; }
+
+/* a section's quiet controls, beside its title */
+.sec-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
+.sec-head .sec-title { flex: 1; min-width: 0; }
+.c-section-tools { display: flex; gap: 4px; margin-bottom: 10px; flex-shrink: 0; }
+.c-section-tools button { display: inline-flex; align-items: center; gap: 6px; font: 600 13.5px/1 var(--font); color: var(--soft); background: none; border: 0; border-radius: 999px; padding: 8px 10px; cursor: pointer; }
+.c-section-tools button:hover { color: var(--ink); background: var(--fog); }
+.c-section-tools button[aria-pressed="true"] { color: var(--ink); }
+.instructions-bar .c-section-tools { margin: 0; }
+.instructions-bar .c-section-tools button { color: var(--lilac-ink); }
+.instructions-bar .c-section-tools button:hover { background: rgb(255 255 255 / .5); }
+.c-bubble { width: 14px; height: 14px; flex-shrink: 0; }
+
+/* the count on a tab: a bubble, apart from the square open-question count */
+.tab-comments { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 700; color: var(--lilac-ink); }
+.tab-comments .c-bubble { width: 12px; height: 12px; }
+.tabs button[aria-selected="true"] .tab-comments { color: var(--lilac); }
+
+/* "Comment" beside a selection */
+.c-offer { position: absolute; z-index: 40; display: inline-flex; align-items: center; gap: 6px; font: 700 14px/1 var(--font); padding: 9px 14px; border: 0; border-radius: 999px; background: var(--ink); color: var(--paper); cursor: pointer; box-shadow: 0 6px 20px rgb(0 0 0 / .16); }
+.c-offer-error { margin: 0; max-width: 250px; background: var(--peach); color: var(--peach-ink); line-height: 1.3; cursor: default; }
+
+/* a thread */
+.c-thread { background: var(--card); border-radius: 18px; padding: 14px 16px; display: grid; gap: 10px; font-size: 15px; line-height: 1.4; box-shadow: 0 0 0 1px transparent; cursor: pointer; }
+.c-thread[data-focused], .c-draft { cursor: auto; box-shadow: 0 0 0 1.5px var(--ink), 0 10px 30px rgb(0 0 0 / .06); }
+.c-thread[data-resolved] { background: var(--fog); }
+.c-where { display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; }
+.c-quote { margin: 0; padding: 0 0 0 10px; border: 0; border-left: 3px solid var(--butter); background: none; font: 500 13.5px/1.35 var(--font); color: var(--grey); text-align: left; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+button.c-quote { cursor: pointer; }
+button.c-quote:hover { color: var(--ink); }
+.c-thread[data-focused] .c-quote { border-left-color: #f7d977; }
+.c-on { margin: 0; font-weight: 600; font-size: 13px; color: var(--soft); }
+.c-outdated { flex-shrink: 0; }
+.c-thread:has(.c-outdated) .c-quote { text-decoration: line-through; text-decoration-color: var(--soft); }
+
+.c-comment { display: grid; gap: 6px; }
+.c-comment + .c-comment { padding-top: 10px; border-top: 1px solid var(--line); }
+.c-comment header { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; }
+.c-comment header .avatar { border-radius: 7px; }
+.c-comment header b { font-weight: 700; letter-spacing: -0.01em; }
+.c-comment time { color: var(--soft); font-size: 13px; font-weight: 600; }
+.c-via { background: var(--lilac); color: var(--lilac-ink); font-size: 11px; padding: 2px 8px 3px; }
+.c-body { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); }
+.c-body[data-clamp] { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.c-body code { font: 400 0.86em var(--mono); background: var(--fog); padding: 1px 5px; border-radius: 5px; }
+.c-deleted { color: var(--soft); font-style: italic; }
+
+.c-reactions { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.c-reaction { display: inline-flex; align-items: center; gap: 5px; font: 700 12.5px/1 var(--font); color: var(--grey); background: var(--fog); border: 1px solid transparent; border-radius: 999px; padding: 4px 9px; cursor: pointer; }
+.c-reaction[aria-pressed="true"] { background: var(--sky); color: var(--sky-ink); border-color: #b6cbe8; }
+.c-picker { display: inline-flex; gap: 2px; background: var(--fog); border-radius: 999px; padding: 2px 4px; }
+.c-picker button { font-size: 15px; line-height: 1; border: 0; background: none; padding: 4px 5px; border-radius: 999px; cursor: pointer; }
+.c-picker button:hover { background: var(--card); }
+.c-tools { display: flex; gap: 12px; }
+.c-tools button, .c-more { font: 600 13px/1 var(--font); color: var(--soft); background: none; border: 0; padding: 2px 0; cursor: pointer; justify-self: start; }
+.c-tools button:hover, .c-more:hover { color: var(--ink); }
+.c-confirm { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-weight: 600; font-size: 14px; }
+.c-resolved { margin: 0; font-size: 13px; font-weight: 600; color: var(--mint-ink); }
+
+.c-composer { display: grid; gap: 8px; }
+.c-composer textarea { resize: vertical; font-size: 15px; padding: 9px 12px; min-height: 40px; }
+.c-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.c-end { justify-content: flex-end; }
+.c-thread .error-text { margin: 0; font-size: 13.5px; }
+
+/* phones: a button with the count, and a sheet from the bottom */
+.c-fab { position: fixed; right: 16px; bottom: 16px; z-index: 30; display: inline-flex; align-items: center; gap: 7px; font: 700 15px/1 var(--font); padding: 12px 16px; border: 0; border-radius: 999px; background: var(--ink); color: var(--paper); box-shadow: 0 8px 24px rgb(0 0 0 / .18); cursor: pointer; }
+.c-sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; max-height: 72vh; display: flex; flex-direction: column; background: var(--paper); border-radius: 22px 22px 0 0; box-shadow: 0 -10px 40px rgb(0 0 0 / .14); }
+.c-sheet > header { display: flex; justify-content: space-between; align-items: center; padding: 14px 16px 8px; }
+.c-sheet h2 { margin: 0; font-weight: 800; font-size: 22px; letter-spacing: -0.035em; }
+.c-close { width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); background: var(--card); font-size: 20px; line-height: 1; cursor: pointer; }
+.c-sheet-list { overflow-y: auto; padding: 4px 16px 20px; display: grid; gap: 10px; align-content: start; }
+.c-empty { margin: 0; color: var(--grey); font-weight: 600; }

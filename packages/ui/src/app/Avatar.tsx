@@ -6,7 +6,7 @@ const PALETTES = [
   ["#fde0d2", "#9a3f1c"],
 ] as const;
 
-/** A pixel avatar: a mirrored 5×5 grid from a hash of the seed (an email), in one of the spec pastels. */
+/** A pixel avatar: a mirrored 5×5 grid from a hash of the seed (a member id, so the same person looks the same everywhere), in one of the spec pastels. */
 export function pixelAvatar(seed: string): { background: string; ink: string; cells: [number, number][] } {
   let h = 2166136261;
   for (const c of seed) {

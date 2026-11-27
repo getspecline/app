@@ -1,53 +1,97 @@
 import type { DocumentSummary } from "@specline/contract";
-import { Loading, PageHead, Problem } from "@specline/ui";
+import { CommentCount, Loading, PageHead, Problem } from "@specline/ui";
+import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Row, useDocuments } from "../documents";
-import { Onboarding } from "./Agents";
+import { useState } from "react";
+import { ConnectAgent } from "../ConnectAgent";
+import { Changed, DocRows, Owner, useAgents, useDocuments } from "../documents";
+import { useMe } from "./Layout";
 
-function List({ title, docs, empty, extra }: { title: string; docs: ReadonlyArray<DocumentSummary>; empty: string; extra?: React.ReactNode }) {
+/** A spec waiting for this person's decision, as a card that opens it. */
+function ReviewCard({ doc }: { doc: DocumentSummary }) {
   return (
-    <>
-      <h2 className="group-title">{title} {extra ?? <span>{docs.length}</span>}</h2>
-      {docs.length ? <ul className="rows">{docs.map((d) => <Row key={d.id} doc={d} />)}</ul> : <p className="empty">{empty}</p>}
-    </>
+    <li>
+      <Link className="review-card" to="/specs/$slug" params={{ slug: doc.slug }}>
+        {doc.path.length ? <small className="review-card-path">{doc.path.join(" / ")}</small> : null}
+        <h3>{doc.title}</h3>
+        {doc.summary ? <p>{doc.summary}</p> : null}
+        <div className="review-card-foot">
+          <Owner person={doc.owner} />
+          <span className="review-card-when"><Changed doc={doc} /></span>
+          <CommentCount count={doc.openThreads} />
+        </div>
+      </Link>
+    </li>
   );
 }
 
-export function Dashboard() {
-  const documents = useDocuments();
-  if (documents.isLoading) return <Loading />;
-  if (documents.error) return <Problem error={documents.error} />;
-  const all = documents.data ?? [];
+function Section({ title, extra, children }: { title: string; extra?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section className="dash-section" aria-label={title}>
+      <h2 className="group-title">{title}{extra}</h2>
+      {children}
+    </section>
+  );
+}
 
-  if (all.length === 0) {
-    return (
-      <>
-        <PageHead title="Dashboard" note="No specs yet. Connect your agent and it will write the first one." />
-        <div className="wrap">
-          <Onboarding />
-          <div className="list-end" />
-        </div>
-      </>
-    );
-  }
+const greeting = () => {
+  const hour = new Date().getHours();
+  return hour < 5 ? "Good evening" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+};
+
+export function Dashboard() {
+  const me = useMe();
+  const documents = useDocuments();
+  const agents = useAgents();
+  const queryClient = useQueryClient();
+  // Stays up through its last step even after the agent connects (which flips everConnected), until Done.
+  const [onboarding, setOnboarding] = useState<"unknown" | "show" | "hidden">("unknown");
+  if (onboarding === "unknown" && agents.data) setOnboarding(agents.data.everConnected ? "hidden" : "show");
+
+  const first = me.data?.name.split(" ")[0];
+  const head = <PageHead title={`${greeting()}${first ? `, ${first}` : ""}`} />;
+  if (documents.isLoading || agents.isLoading) return <>{head}<Loading /></>;
+  if (documents.error) return <>{head}<Problem error={documents.error} /></>;
+  const all = documents.data ?? [];
 
   const mine = all.filter((d) => d.waitingForMe);
   const progress = all.filter((d) => !d.waitingForMe && (d.activity || d.status === "in_progress" || d.status === "in_review"));
   const shown = new Set([...mine, ...progress].map((d) => d.id));
-  const recent = all.filter((d) => !shown.has(d.id)).slice(0, 6);
+  const recent = all.filter((d) => !shown.has(d.id)).slice(0, 8);
 
   return (
     <>
-      <PageHead title="Dashboard" />
-      <div className="wrap">
-        <List title="Waiting for your review" docs={mine} empty="Nothing is waiting for you." />
-        <List title="In progress" docs={progress} empty="No spec is being written or reviewed right now." />
-        <List
-          title="Other recent changes"
-          docs={recent}
-          empty="Nothing else has changed recently."
-          extra={<Link to="/specs">All specs</Link>}
-        />
+      {head}
+      <div className="wrap dash">
+        {onboarding === "show" ? (
+          <ConnectAgent
+            onDone={() => {
+              setOnboarding("hidden");
+              void queryClient.invalidateQueries({ queryKey: ["agents"] });
+            }}
+          />
+        ) : null}
+
+        {all.length === 0 && onboarding !== "show" ? (
+          <div className="dash-empty">
+            <h2>No specs yet</h2>
+            <p>Ask your agent to write the first one, for example: “Use specline to write a spec for &lt;your idea&gt;.” It shows up here, waiting for your review.</p>
+          </div>
+        ) : null}
+
+        {all.length > 0 ? (
+          <>
+            <Section title="Waiting for your review">
+              {mine.length ? <ul className="review-cards">{mine.map((d) => <ReviewCard key={d.id} doc={d} />)}</ul> : <p className="empty">Nothing is waiting for you.</p>}
+            </Section>
+            <Section title="In progress">
+              {progress.length ? <DocRows docs={progress} /> : <p className="empty">No spec is being written or reviewed right now.</p>}
+            </Section>
+            <Section title="Other recent changes" extra={<Link to="/specs">All specs →</Link>}>
+              {recent.length ? <DocRows docs={recent} /> : <p className="empty">Nothing else has changed recently.</p>}
+            </Section>
+          </>
+        ) : null}
         <div className="list-end" />
       </div>
     </>

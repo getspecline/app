@@ -12,7 +12,7 @@ export function Viewer({ labels, arrows = false, children }: { labels: string[];
         <Tabs variant="soft" label="Views" items={labels.map((label, i) => ({ key: String(i), label }))} selected={String(at)} onSelect={(k) => go(Number(k))} />
         {arrows && count > 1 ? (
           <div className="viewer-nav">
-            <span>{at + 1} / {count}</span>
+            <span data-comment-skip="true">{at + 1} / {count}</span>
             <button type="button" aria-label="Previous" disabled={at === 0} onClick={() => go(at - 1)}>←</button>
             <button type="button" aria-label="Next" disabled={at === count - 1} onClick={() => go(at + 1)}>→</button>
           </div>

@@ -51,12 +51,12 @@ function decisionCards(table: Element): Child[] | null {
     const not = cell(row, "not chosen");
     const facts = [["Blocks", cell(row, "blocks")], ["Until answered", cell(row, "until answered")]] as const;
     const card = el("article", { className: ["q"], dataS: status.toLowerCase() }, [
-      el("header", {}, [el("span", { className: ["qid"] }, cell(row, "#")), ...(open ? [el("span", { className: ["pill"], dataS: "open" }, [txt("Open")])] : [])]),
+      el("header", {}, [el("span", { className: ["qid"] }, cell(row, "#")), ...(open ? [el("span", { className: ["pill"], dataS: "open", dataCommentSkip: "true" }, [txt("Open")])] : [])]),
       el("h4", {}, cell(row, "question")),
       el("p", {}, cell(row, "decision")),
-      ...(not.length ? [el("p", { className: ["not"] }, [el("b", {}, [txt("Not chosen")]), ...not])] : []),
+      ...(not.length ? [el("p", { className: ["not"] }, [el("b", { dataCommentSkip: "true" }, [txt("Not chosen")]), ...not])] : []),
       ...(facts.some(([, v]) => v.length)
-        ? [el("dl", {}, facts.filter(([, v]) => v.length).map(([label, v]) => el("div", {}, [el("dt", {}, [txt(label)]), el("dd", {}, [...v])])))]
+        ? [el("dl", {}, facts.filter(([, v]) => v.length).map(([label, v]) => el("div", {}, [el("dt", { dataCommentSkip: "true" }, [txt(label)]), el("dd", {}, [...v])])))]
         : []),
     ]);
     return { area: cell(row, "area").map(textOf).join("").trim(), open, card };
@@ -64,7 +64,7 @@ function decisionCards(table: Element): Child[] | null {
   const groups = new Map<string, typeof cards>();
   for (const c of cards) groups.set(c.area, [...(groups.get(c.area) ?? []), c]);
   return [...groups].flatMap(([area, group]) => [
-    ...(area ? [el("h3", { className: ["q-area"] }, [txt(area), el("span", {}, [txt(String(group.length))])])] : []),
+    ...(area ? [el("h3", { className: ["q-area"] }, [txt(area), el("span", { dataCommentSkip: "true" }, [txt(String(group.length))])])] : []),
     el("div", { className: ["qgrid"], dataOpen: String(group.every((c) => c.open)) }, group.map((c) => c.card)),
   ]);
 }
@@ -125,8 +125,9 @@ function cardList(list: Element): Element | null {
       if (last?.type === "text") last.value = last.value.replace(/:\s*$/, "");
       const body = structuredClone(rest);
       const head = body[0];
-      if (head?.type === "text") head.value = head.value.replace(/^\s*:?\s*/, "").replace(/^./, (c) => c.toUpperCase());
-      return el("article", {}, [...(numbered ? [el("span", { className: ["num"] }, [txt(String(i + 1))])] : []), el("h4", {}, title), el("p", {}, body)]);
+      // The first letter is capitalised in CSS, so the text stays as written and quotes of it match the Markdown.
+      if (head?.type === "text") head.value = head.value.replace(/^\s*:?\s*/, "");
+      return el("article", {}, [...(numbered ? [el("span", { className: ["num"], dataCommentSkip: "true" }, [txt(String(i + 1))])] : []), el("h4", {}, title), el("p", {}, body)]);
     }),
   );
 }

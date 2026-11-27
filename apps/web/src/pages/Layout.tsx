@@ -27,13 +27,12 @@ export function Layout() {
           <>
             <Link to="/" activeOptions={{ exact: true }} activeProps={{ "aria-current": "page" }}>dashboard</Link>
             <Link to="/specs" activeProps={{ "aria-current": "page" }}>specs</Link>
-            <Link to="/agents" activeProps={{ "aria-current": "page" }}>agents</Link>
           </>
         }
-        person={{ name: me.data!.name, email: me.data!.email }}
+        person={{ id: me.data!.id, name: me.data!.name }}
         menu={
           <>
-            <Link role="menuitem" to="/settings">Settings</Link>
+            <Link role="menuitem" to="/settings/team">Settings</Link>
             <button
               type="button"
               role="menuitem"

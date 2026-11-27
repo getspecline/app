@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from "react";
 import { Button, type DocStatus, StatusPill } from "../app/primitives";
 import { Tabs } from "../app/Tabs";
+import { Bubble } from "../comments/Thread";
 import { Markdown } from "./Markdown";
 import { slug } from "./rehype-specline";
 
@@ -31,8 +32,8 @@ export function PartsRow<P extends string>({ parts, selected, onSelect, status, 
   );
 }
 
-/** The sticky row of tabs: one per `#` heading of the part, with its count of open questions. */
-export function SectionTabs({ sections, selected, onSelect }: { sections: ReadonlyArray<{ key: string; title: string; open: number }>; selected: string; onSelect: (key: string) => void }) {
+/** The sticky row of tabs: one per `#` heading of the part, with its counts of open comments and open questions. */
+export function SectionTabs({ sections, selected, onSelect }: { sections: ReadonlyArray<{ key: string; title: string; open: number; comments?: number }>; selected: string; onSelect: (key: string) => void }) {
   if (!sections.length) return null;
   return (
     <nav className="tabs-bar" aria-label="Sections">
@@ -41,7 +42,22 @@ export function SectionTabs({ sections, selected, onSelect }: { sections: Readon
         label="Sections"
         selected={selected}
         onSelect={onSelect}
-        items={sections.map((s) => ({ key: s.key, label: s.title, count: s.open, countTitle: `${s.open} open question${s.open === 1 ? "" : "s"}` }))}
+        items={sections.map((s) => ({
+          key: s.key,
+          label: s.comments ? (
+            <>
+              {s.title}
+              <span className="tab-comments" title={`${s.comments} open comment${s.comments === 1 ? "" : "s"}`}>
+                <Bubble />
+                {s.comments}
+              </span>
+            </>
+          ) : (
+            s.title
+          ),
+          count: s.open,
+          countTitle: `${s.open} open question${s.open === 1 ? "" : "s"}`,
+        }))}
       />
     </nav>
   );
@@ -107,12 +123,22 @@ const subheadings = (markdown: string) => {
   return out;
 };
 
-/** One tab: its title, how many questions are still open, jump links when it is long, then its Markdown. */
-export function SectionView({ title, markdown, open }: { title: string; markdown: string; open: number }) {
+/**
+ * One tab: its title, how many questions are still open, jump links when it is long, then its Markdown.
+ * `tools` sit beside the title (the comment controls); the Markdown is what comments anchor to.
+ */
+export function SectionView({ title, markdown, open, tools }: { title: string; markdown: string; open: number; tools?: ReactNode }) {
   const heads = subheadings(markdown);
   return (
     <section>
-      <h2 className="sec-title">{title}</h2>
+      {tools ? (
+        <div className="sec-head">
+          <h2 className="sec-title">{title}</h2>
+          {tools}
+        </div>
+      ) : (
+        <h2 className="sec-title">{title}</h2>
+      )}
       {open ? <p className="open-note">{open} open question{open === 1 ? "" : "s"} keep{open === 1 ? "s" : ""} this spec from being ready to build</p> : null}
       {heads.length >= 3 ? (
         <nav className="onpage" aria-label="On this page">
@@ -124,19 +150,22 @@ export function SectionView({ title, markdown, open }: { title: string; markdown
           ))}
         </nav>
       ) : null}
-      <Markdown source={markdown} />
+      <div data-comment-root>
+        <Markdown source={markdown} />
+      </div>
     </section>
   );
 }
 
-/** The Instructions part: one Markdown document for the agent, shown exactly as it receives it. */
-export function InstructionsView({ markdown }: { markdown: string }) {
+/** The Instructions part: one Markdown document for the agent, shown exactly as it receives it. `tools` go in its bar. */
+export function InstructionsView({ markdown, tools }: { markdown: string; tools?: ReactNode }) {
   const [copied, setCopied] = useState(false);
   return (
     <section className="instructions" aria-label="Instructions">
       <div className="instructions-bar">
         <span>Input for the agent that builds this, exactly as it receives it. Not reviewed.</span>
         <div className="actions">
+          {tools}
           <Button
             onClick={async () => {
               await navigator.clipboard.writeText(markdown);
@@ -148,7 +177,7 @@ export function InstructionsView({ markdown }: { markdown: string }) {
           </Button>
         </div>
       </div>
-      <pre>{markdown}</pre>
+      <pre data-comment-root>{markdown}</pre>
     </section>
   );
 }

@@ -10,9 +10,9 @@ describe("Markdown", () => {
   it("draws a questions-and-decisions table as cards, open ones first and grouped by area", () => {
     const out = html(example("decisions"));
     expect(out).toContain('<article class="q" data-s="open">');
-    expect(out).toContain("<dt>Until answered</dt>");
-    expect(out).toContain('<h3 class="q-area">Roles<span>2</span></h3>');
-    expect(out).toContain('<p class="not"><b>Not chosen</b>Role versions.</p>');
+    expect(out).toContain('<dt data-comment-skip="true">Until answered</dt>');
+    expect(out).toContain('<h3 class="q-area">Roles<span data-comment-skip="true">2</span></h3>');
+    expect(out).toContain('<p class="not"><b data-comment-skip="true">Not chosen</b>Role versions.</p>');
     expect(out).not.toContain("<table");
   });
 
@@ -24,8 +24,8 @@ describe("Markdown", () => {
 
   it("draws a list of bold leads as cards, numbered when the list is", () => {
     const out = html(example("cards"));
-    expect(out).toContain('<div class="cards" data-cols="3"><article><h4>Granular roles</h4><p>A role holds');
-    expect(out).toContain('<span class="num">1</span><h4>Create a role</h4>');
+    expect(out).toContain('<div class="cards" data-cols="3"><article><h4>Granular roles</h4><p>a role holds');
+    expect(out).toContain('<span class="num" data-comment-skip="true">1</span><h4>Create a role</h4>');
   });
 
   it("labels status words, scrolls tables and turns long grouped tables into tabs", () => {

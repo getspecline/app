@@ -14,8 +14,8 @@ export function StatusPill({ status, title }: { status: DocStatus; title?: strin
   return <span className="status" data-s={status} title={title}>{STATUS_LABEL[status]}</span>;
 }
 
-/** A pill-shaped button: outlined, or filled for the main action. */
-export function Button({ variant, small, className, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "fill"; small?: boolean }) {
+/** A pill-shaped button: outlined, filled for the main action, or red for one that removes something. */
+export function Button({ variant, small, className, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "fill" | "danger"; small?: boolean }) {
   return <button type="button" className={["btn", variant, small ? "small" : null, className].filter(Boolean).join(" ")} {...props} />;
 }
 
@@ -37,12 +37,25 @@ export function PageHead({ title, crumbs, tools, note }: { title: ReactNode; cru
   );
 }
 
-export function Loading({ label = "Loading…" }: { label?: string }) {
-  return <div className="wrap state" role="status">{label}</div>;
+/** A page or section that is loading: soft blocks breathe where the content will be. */
+export function Loading({ label = "Loading…", inline }: { label?: string; inline?: boolean }) {
+  const state = (
+    <div className="state" role="status">
+      <span className="visually-hidden">{label}</span>
+      <div className="skeleton" aria-hidden="true"><i /><i /><i /></div>
+    </div>
+  );
+  return inline ? state : <div className="wrap">{state}</div>;
 }
 
-export function Problem({ error }: { error: unknown }) {
-  return <div className="wrap state" data-kind="problem" role="alert">{error instanceof Error ? error.message : String(error)}</div>;
+/** Something failed: says so in peach, with the server's message. */
+export function Problem({ error, inline }: { error: unknown; inline?: boolean }) {
+  const state = (
+    <div className="state" data-kind="problem" role="alert">
+      <b>Something went wrong.</b> {error instanceof Error ? error.message : String(error)}
+    </div>
+  );
+  return inline ? state : <div className="wrap">{state}</div>;
 }
 
 export function Empty({ children }: { children: ReactNode }) {
@@ -60,4 +73,62 @@ export function ago(iso: string): string {
   if (days === 1) return "Yesterday";
   if (days < 7) return `${days} days ago`;
   return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+}
+
+/** A small pastel label: "Research", "You", "Invited, not joined yet". */
+export function Tag({ tone, children, title }: { tone?: "mint" | "butter" | "lilac" | "sky" | "peach"; children: ReactNode; title?: string }) {
+  return <span className="pill" data-tone={tone} title={title}>{children}</span>;
+}
+
+/** What an agent says it is doing right now, with a pulsing dot. */
+export function LiveActivity({ children }: { children: ReactNode }) {
+  return <span className="live"><i aria-hidden="true" />{children}</span>;
+}
+
+/** Open comment threads on a document; nothing when there are none. */
+export function CommentCount({ count }: { count: number }) {
+  if (count <= 0) return null;
+  const label = `${count} open comment${count === 1 ? "" : "s"}`;
+  return (
+    <span className="comment-count" title={label} aria-label={label}>
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2.5h10a1.5 1.5 0 0 1 1.5 1.5v6a1.5 1.5 0 0 1-1.5 1.5H8l-3.5 2.5V11.5H3A1.5 1.5 0 0 1 1.5 10V4A1.5 1.5 0 0 1 3 2.5z" /></svg>
+      {count}
+    </span>
+  );
+}
+
+/** A choice of a few options as one rounded control. */
+export function Segmented<T extends string>({ label, options, value, onChange }: { label: string; options: ReadonlyArray<{ value: T; label: ReactNode }>; value: T; onChange: (value: T) => void }) {
+  return (
+    <div className="seg" role="group" aria-label={label}>
+      {options.map((o) => (
+        <button key={o.value} type="button" aria-pressed={o.value === value} onClick={() => onChange(o.value)}>{o.label}</button>
+      ))}
+    </div>
+  );
+}
+
+/** A labelled form control with an optional hint under it. */
+export function Field({ label, hint, children }: { label: ReactNode; hint?: ReactNode; children: ReactNode }) {
+  return (
+    <label className="field">
+      <span>{label}</span>
+      {children}
+      {hint ? <small>{hint}</small> : null}
+    </label>
+  );
+}
+
+/** "27 Nov 2026". */
+export function formatDate(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+}
+
+/** The small lilac tile that stands for an agent next to its name. */
+export function AgentMark() {
+  return (
+    <span className="agent-mark" aria-hidden="true">
+      <svg viewBox="0 0 16 16"><path d="M8 2l1.5 4.5L14 8l-4.5 1.5L8 14l-1.5-4.5L2 8l4.5-1.5z" /></svg>
+    </span>
+  );
 }

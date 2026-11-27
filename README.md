@@ -47,7 +47,7 @@ After changing the web app, rebuild it and restart `pnpm dev`: the Worker reads 
 
 ## Connect an agent
 
-The **Agents** page has the steps. With Claude Code:
+The dashboard walks you through it until your first agent connects; afterwards it is under **Settings → Agents → Connect another agent**. With Claude Code:
 
 ```bash
 claude mcp add --transport http specline http://localhost:1337/mcp
@@ -63,7 +63,7 @@ What agents are told lives in `packages/contract/src/guide.ts`: a short version 
 
 A spec is Markdown in three parts. Design has the tabs Summary, Behaviour, Decisions, Requirements and Use Cases; Implementation has Architecture, Data, Behaviour, Edge Cases and Security; Instructions is one document for the agent that builds it. On top of GitHub-flavoured Markdown, specline draws diagrams (steps, concept, system, sequence and data templates, marked with `:::new`, `:::changed`, `:::separate` and `:::unchanged`), cards, before-and-after rows, question and decision cards, grouped tables as tabs, screen viewers, callouts and status labels.
 
-Every element, with the Markdown that makes it, is listed once in `packages/contract/src/elements.ts`. The agent guide (`packages/contract/src/guide.ts`, read through `get_guide` and on the Agents page) is built from it, and the unlinked page `/_components` draws each one.
+Every element, with the Markdown that makes it, is listed once in `packages/contract/src/elements.ts`. The agent guide (`packages/contract/src/guide.ts`, read through `get_guide` and in Settings → Agents) is built from it, and the unlinked page `/_components` draws each one.
 
 ## Layout
 
@@ -71,7 +71,7 @@ Every element, with the Markdown that makes it, is listed once in `packages/cont
 | --- | --- |
 | `alchemy.run.ts` | Infrastructure: the Worker and a Hyperdrive connection (local Postgres for now) |
 | `apps/api` | The Worker: typed JSON API (Effect), Better Auth, MCP endpoint |
-| `apps/web` | React app: routes, pages and data fetching for the dashboard, specs, spec page with review, sign-in, consent |
+| `apps/web` | React app: routes, pages and data fetching for the dashboard (with connecting an agent), specs, spec page with review, settings (team and agents), sign-in, consent |
 | `packages/contract` | Effect schemas, errors and the HTTP API definition shared by API and web |
 | `packages/core` | Product rules and database (Drizzle, Postgres), with tests against real Postgres |
 | `packages/markdown` | Splits a spec file into its Design, Implementation and Instructions sections |

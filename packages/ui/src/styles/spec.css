@@ -104,6 +104,7 @@ td:first-child { font-weight: 700; }
 .cards .num { font-weight: 800; font-size: 40px; line-height: .9; letter-spacing: -0.06em; color: var(--soft); margin-bottom: 14px; }
 .cards h4 { margin: 0 0 6px; font-weight: 800; font-size: 18px; letter-spacing: -0.025em; line-height: 1.15; }
 .md .cards p { margin: 0; font-size: 15px; line-height: 1.4; color: var(--text); max-width: none; }
+.cards article p::first-letter { text-transform: uppercase; }
 
 /* a three-column table with an empty first heading becomes before → after */
 .compare { margin: 16px 0 26px; display: grid; gap: 8px; }
