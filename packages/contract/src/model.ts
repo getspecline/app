@@ -58,6 +58,8 @@ export const DocumentSummary = Schema.Struct({
   activity: Schema.NullOr(Schema.String),
   /** True when the current member has a pending review on it. */
   waitingForMe: Schema.Boolean,
+  /** Comment threads not yet resolved, across all revisions. */
+  openThreads: Schema.Number,
 });
 export type DocumentSummary = typeof DocumentSummary.Type;
 
@@ -118,3 +120,86 @@ export const SearchHit = Schema.Struct({
   snippet: Schema.String,
 });
 export type SearchHit = typeof SearchHit.Type;
+
+// ---------- Comments ----------
+
+/** The reactions a comment can get. A small fixed set, so they stay meaningful. */
+export const REACTIONS = ["👍", "❤️", "🎉", "👀", "✅", "❓"] as const;
+export const ReactionEmoji = Schema.Literals(REACTIONS);
+export type ReactionEmoji = typeof ReactionEmoji.Type;
+
+/**
+ * Selected text a thread is anchored to, with about 32 characters before and after it so the
+ * reader can find the same spot again. Compared as rendered text, whitespace collapsed.
+ */
+export const Quote = Schema.Struct({
+  text: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(2000)),
+  prefix: Schema.String.check(Schema.isMaxLength(200)),
+  suffix: Schema.String.check(Schema.isMaxLength(200)),
+});
+export type Quote = typeof Quote.Type;
+
+export const Reaction = Schema.Struct({
+  emoji: ReactionEmoji,
+  /** Who reacted, earliest first. */
+  people: Schema.Array(Person),
+  /** True when the current member is among them. */
+  mine: Schema.Boolean,
+});
+export type Reaction = typeof Reaction.Type;
+
+export const Comment = Schema.Struct({
+  id: Schema.String,
+  author: Person,
+  viaAgent: Schema.Boolean,
+  clientName: Schema.NullOr(Schema.String),
+  /** Empty when deleted. */
+  body: Schema.String,
+  /** A deleted first comment of a thread that has replies; shown as "deleted". */
+  deleted: Schema.Boolean,
+  /** True when the current member wrote it, so they may delete it. */
+  mine: Schema.Boolean,
+  createdAt: Schema.String,
+  reactions: Schema.Array(Reaction),
+});
+export type Comment = typeof Comment.Type;
+
+export const Resolution = Schema.Struct({ by: Person, at: Schema.String });
+export type Resolution = typeof Resolution.Type;
+
+/** A thread of comments anchored to a section, and optionally to a quote in it. */
+export const CommentThread = Schema.Struct({
+  id: Schema.String,
+  documentId: Schema.String,
+  /** The revision the thread was started on. */
+  revisionNumber: Schema.Number,
+  part: Part,
+  /** The section's key within its part. */
+  section: Schema.String,
+  /** The section's title in the revision asked for, or null when that revision no longer has it. */
+  sectionTitle: Schema.NullOr(Schema.String),
+  /** Null when the thread is about the whole section. */
+  quote: Schema.NullOr(Quote),
+  /** The section is gone, or the quote no longer occurs in it, in the revision asked for. */
+  outdated: Schema.Boolean,
+  resolved: Schema.NullOr(Resolution),
+  /** True when the current member may resolve it: its author, the document owner or an admin. */
+  canResolve: Schema.Boolean,
+  createdAt: Schema.String,
+  /** The first comment, then replies, oldest first. */
+  comments: Schema.Array(Comment),
+});
+export type CommentThread = typeof CommentThread.Type;
+
+// ---------- Team ----------
+
+export const TeamMember = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  email: Schema.String,
+  role: Role,
+  invitedAt: Schema.String,
+  /** When they created their account; null until they have signed in. */
+  joinedAt: Schema.NullOr(Schema.String),
+});
+export type TeamMember = typeof TeamMember.Type;

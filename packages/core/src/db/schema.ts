@@ -13,6 +13,8 @@ export const members = pgTable("members", {
   role: text("role", { enum: ["admin", "member"] }).notNull().default("member"),
   userId: text("user_id").unique(),
   createdAt: createdAt(),
+  /** Set when an admin removes them. The row stays so their past work keeps a name. */
+  removedAt: timestamp("removed_at", { withTimezone: true }),
 });
 
 export const documents = pgTable(
@@ -109,3 +111,54 @@ export const files = pgTable("files", {
   viaAgent: boolean("via_agent").notNull(),
   createdAt: createdAt(),
 });
+
+/**
+ * A comment thread, anchored to a section (part + key) of the revision it was written on, and
+ * optionally to quoted text in it. Threads follow the document across revisions.
+ */
+export const commentThreads = pgTable(
+  "comment_threads",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    documentId: uuid("document_id").notNull().references(() => documents.id, { onDelete: "cascade" }),
+    revisionId: uuid("revision_id").notNull().references(() => revisions.id, { onDelete: "cascade" }),
+    part: text("part", { enum: ["design", "implementation", "instructions"] }).notNull(),
+    sectionKey: text("section_key").notNull(),
+    quote: text("quote"),
+    quotePrefix: text("quote_prefix"),
+    quoteSuffix: text("quote_suffix"),
+    authorId: uuid("author_id").notNull().references(() => members.id),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    resolvedBy: uuid("resolved_by").references(() => members.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index("comment_threads_document_idx").on(t.documentId)],
+);
+
+export const comments = pgTable(
+  "comments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    threadId: uuid("thread_id").notNull().references(() => commentThreads.id, { onDelete: "cascade" }),
+    authorId: uuid("author_id").notNull().references(() => members.id),
+    viaAgent: boolean("via_agent").notNull(),
+    clientName: text("client_name"),
+    body: text("body").notNull(),
+    /** Only a thread's first comment is kept when deleted, and only while it has replies. */
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("comments_thread_created_idx").on(t.threadId, t.createdAt)],
+);
+
+export const commentReactions = pgTable(
+  "comment_reactions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    commentId: uuid("comment_id").notNull().references(() => comments.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id").notNull().references(() => members.id),
+    emoji: text("emoji").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("comment_reactions_comment_member_emoji_idx").on(t.commentId, t.memberId, t.emoji)],
+);

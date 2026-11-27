@@ -16,12 +16,12 @@ import {
   WrongStatus,
 } from "@specline/contract";
 import { type SpecFile, parseSpecFile, SpecFileError } from "@specline/markdown";
-import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { type Database, Db, query, schema, transaction } from "./db/index.ts";
 
-const { documents, revisions, sections, reviews, events, members } = schema;
+const { documents, revisions, sections, reviews, events, members, commentThreads } = schema;
 
 /** How many approvals a revision needs. One for now; a workspace setting later. */
 export const REQUIRED_APPROVALS = 1;
@@ -216,9 +216,12 @@ export const requestReview = (actor: Actor, idOrSlug: string, named: ReadonlyArr
           .select()
           .from(members)
           .where(
-            or(
-              inArray(members.email, reviewers.map((r) => r.toLowerCase())),
-              inArray(members.id, reviewers.filter((r) => UUID.test(r))),
+            and(
+              isNull(members.removedAt),
+              or(
+                inArray(members.email, reviewers.map((r) => r.toLowerCase())),
+                inArray(members.id, reviewers.filter((r) => UUID.test(r))),
+              ),
             ),
           ),
       );
@@ -302,7 +305,7 @@ export const listDocuments = (actor: Actor | null) =>
   Effect.gen(function* () {
     const db = yield* Db;
     // One connection runs one query at a time, so these run in sequence.
-    const { docs, people, lastEvents, progress, pending } = yield* Effect.promise(async () => {
+    const { docs, people, lastEvents, progress, pending, open } = yield* Effect.promise(async () => {
       const docs = await db.select().from(documents);
       const people = await db.select({ id: members.id, name: members.name }).from(members);
       const lastEvents = await db
@@ -320,13 +323,19 @@ export const listDocuments = (actor: Actor | null) =>
             .from(reviews)
             .where(and(eq(reviews.reviewerId, actor.memberId), eq(reviews.decision, "pending")))
         : [];
-      return { docs, people, lastEvents, progress, pending };
+      const open = await db
+        .select({ documentId: commentThreads.documentId, count: sql<number>`count(*)::int` })
+        .from(commentThreads)
+        .where(isNull(commentThreads.resolvedAt))
+        .groupBy(commentThreads.documentId);
+      return { docs, people, lastEvents, progress, pending, open };
     });
     const byId = new Map(docs.map((d) => [d.id, d]));
     const names = new Map(people.map((p) => [p.id, p.name]));
     const changed = new Map(lastEvents.map((e) => [e.documentId, e]));
     const activity = new Map(progress.map((e) => [e.documentId, e.detail]));
     const waiting = new Set(pending.map((p) => p.revisionId));
+    const openThreads = new Map(open.map((o) => [o.documentId, o.count]));
 
     const path = (doc: DocumentRow): string[] => {
       const titles: string[] = [];
@@ -354,6 +363,7 @@ export const listDocuments = (actor: Actor | null) =>
           changedViaAgent: changed.get(doc.id)?.viaAgent ?? false,
           activity: activity.get(doc.id) ?? null,
           waitingForMe: doc.status === "in_review" && !!doc.latestRevisionId && waiting.has(doc.latestRevisionId),
+          openThreads: openThreads.get(doc.id) ?? 0,
         }),
       )
       .sort((a, b) => b.changedAt.localeCompare(a.changedAt));

@@ -1,6 +1,7 @@
 // End-to-end check against the local stack: signs in as a seeded member, runs the OAuth flow an MCP
 // client runs (discovery, registration, consent, token), then calls the tools. Run: bun scripts/mcp-smoke.ts
-// Needs DEMO_SIGN_IN=true: it signs in as the demo user. Creates an "Account nicknames" spec.
+// Needs DEMO_SIGN_IN=true: it signs in as the demo user. Creates an "Account nicknames" spec with a few comments,
+// then disconnects the agent it connected.
 const BASE = "http://localhost:1337";
 const REDIRECT = "http://127.0.0.1:9999/callback";
 const cookies = new Map<string, string>();
@@ -59,9 +60,29 @@ const tools = await mcp("tools/list");
 step("tools", tools.tools?.map((t: { name: string }) => t.name) ?? tools);
 step("get_guide", (await call("get_guide", {})).split("\n")[0]);
 step("list_members", await call("list_members", {}));
-step("create_document", await call("create_document", { markdown: `---\ntitle: Account nicknames\nsummary: Let people name their accounts.\n---\n\n# Overview\nPeople give each account a short name that shows everywhere instead of the account number.\n\n# Behaviour\nA nickname is up to 30 characters. Clearing it shows the account number again.\n\n<!-- instructions -->\n\n# Data\nAdd \`account.nickname\` (text, nullable, max 30).\n\n# Acceptance checks\n- A 31-character nickname is refused.\n` }));
-step("report_progress", await call("report_progress", { document: "account-nicknames", text: "Writing Behaviour" }));
-step("request_review", await call("request_review", { document: "account-nicknames" }));
+const created = await call("create_document", { markdown: `---\ntitle: Account nicknames\nsummary: Let people name their accounts.\n---\n\n# Overview\nPeople give each account a short name that shows everywhere instead of the account number.\n\n# Behaviour\nA nickname is up to 30 characters. Clearing it shows the account number again.\n\n<!-- instructions -->\n\n# Data\nAdd \`account.nickname\` (text, nullable, max 30).\n\n# Acceptance checks\n- A 31-character nickname is refused.\n` });
+step("create_document", created);
+const slug = created.match(/Created "([^"]+)"/)![1]!;
+step("add_comment", await call("add_comment", { document: slug, part: "design", section: "behaviour", quote: "up to 30 characters", body: "Is 30 enough for business names?" }));
+step("add_comment, quote not in section", await call("add_comment", { document: slug, part: "design", section: "behaviour", quote: "up to 40 characters", body: "?" }));
+step("add_comment, unknown section", await call("add_comment", { document: slug, part: "design", section: "nope", body: "?" }));
+const threadId = (await call("list_comments", { document: slug })).match(/### Thread ([0-9a-f-]{36})/)![1]!;
+step("reply_to_comment", await call("reply_to_comment", { thread: threadId, body: "Kept 30: it fits the account header on mobile." }));
+step("list_comments", await call("list_comments", { document: slug }));
+// The same threads over the web app's API, as the person.
+const api = async (method: string, path: string, body?: unknown) => { const res = await req(path, { method, headers: { "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) }); return `${res.status} ${await res.text()}`; };
+const threads = JSON.parse((await api("GET", `/api/documents/${slug}/threads?revision=latest`)).slice(4)) as Array<{ id: string; outdated: boolean; comments: Array<{ id: string; viaAgent: boolean }> }>;
+step("HTTP list threads", threads.map((t) => ({ outdated: t.outdated, comments: t.comments.length, viaAgent: t.comments[0]!.viaAgent })));
+step("HTTP react", await api("POST", `/api/comments/${threads[0]!.comments[0]!.id}/reactions`, { emoji: "👍" }));
+step("HTTP resolve", await api("POST", `/api/threads/${threads[0]!.id}/resolution`, { resolved: true }));
+step("list_comments after resolve", await call("list_comments", { document: slug }));
+step("report_progress", await call("report_progress", { document: slug, text: "Writing Behaviour" }));
+step("request_review", await call("request_review", { document: slug }));
 step("search_documents", await call("search_documents", { query: "nickname" }));
 step("get_tree", await call("get_tree", {}));
 step("bad input", await call("create_document", { markdown: "no frontmatter" }));
+
+// Disconnecting the agent stops its token at once.
+step("HTTP disconnect agent", await api("DELETE", `/api/agents/${client.client_id}`));
+const after = await fetch(BASE + "/mcp", { method: "POST", headers: { authorization: `Bearer ${token.access_token}`, "content-type": "application/json", accept: "application/json, text/event-stream" }, body: JSON.stringify({ jsonrpc: "2.0", id: ++id, method: "tools/list" }) });
+step("MCP after disconnect", `${after.status} ${after.headers.get("www-authenticate")}`);

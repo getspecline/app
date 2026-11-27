@@ -4,7 +4,7 @@ import * as HttpApiError from "effect/http-api/HttpApiError";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as Schema from "effect/Schema";
 import { AlreadyDecided, InvalidInput, NotAllowed, NotFound, WrongStatus } from "./errors.ts";
-import { Decision, DocumentSummary, DocumentView, Role, Status } from "./model.ts";
+import { Comment, CommentThread, Decision, DocumentSummary, DocumentView, Part, Quote, Reaction, ReactionEmoji, Resolution, Role, Status, TeamMember } from "./model.ts";
 
 export const Me = Schema.Struct({ id: Schema.String, name: Schema.String, email: Schema.String, role: Role });
 export type Me = typeof Me.Type;
@@ -32,7 +32,12 @@ export const Decide = HttpApiEndpoint.post("decide", "/api/documents/:id/decisio
   error: Schema.Union([HttpApiError.Unauthorized, NotFound, NotAllowed, AlreadyDecided, WrongStatus, InvalidInput]),
 });
 
-export const ConnectedAgent = Schema.Struct({ name: Schema.String, connectedAt: Schema.String });
+export const ConnectedAgent = Schema.Struct({
+  name: Schema.String,
+  connectedAt: Schema.String,
+  /** The OAuth client id; pass it to disconnectAgent. */
+  clientId: Schema.String,
+});
 export type ConnectedAgent = typeof ConnectedAgent.Type;
 
 /** What the onboarding needs: where agents connect, and which ones this person has connected. */
@@ -43,5 +48,123 @@ export const ListAgents = HttpApiEndpoint.get("agents", "/api/agents", {
 
 export class DocumentsGroup extends HttpApiGroup.make("documents").add(GetMe).add(ListDocuments).add(GetDocument).add(Decide).add(ListAgents) {}
 
+// ---------- Comments ----------
+
+const CommentBody = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(10_000));
+
+/** Every thread on a document, with the outdated flag computed against one revision (as for `get`). */
+export const ListThreads = HttpApiEndpoint.get("listThreads", "/api/documents/:id/threads", {
+  params: IdParams,
+  query: Schema.Struct({
+    /** "approved" (default, falling back to latest), "latest" or a revision number. */
+    revision: Schema.optional(Schema.String),
+    /** "all" (default) or "open". */
+    status: Schema.optional(Schema.Literals(["open", "all"])),
+  }),
+  success: Schema.Array(CommentThread),
+  error: Schema.Union([HttpApiError.Unauthorized, NotFound]),
+});
+
+export const StartThread = HttpApiEndpoint.post("startThread", "/api/documents/:id/threads", {
+  params: IdParams,
+  payload: Schema.Struct({
+    /** The revision number being read; defaults to the latest. */
+    revision: Schema.optional(Schema.Number),
+    part: Part,
+    /** The section's key within the part. */
+    section: Schema.String,
+    /** Leave out to comment on the whole section. */
+    quote: Schema.optional(Quote),
+    body: CommentBody,
+  }),
+  success: CommentThread,
+  error: Schema.Union([HttpApiError.Unauthorized, NotFound, InvalidInput]),
+});
+
+export const Reply = HttpApiEndpoint.post("reply", "/api/threads/:id/comments", {
+  params: IdParams,
+  payload: Schema.Struct({ body: CommentBody }),
+  success: Comment,
+  error: Schema.Union([HttpApiError.Unauthorized, NotFound, InvalidInput]),
+});
+
+/** Resolves (author, document owner or admin) or reopens (anyone). Setting the current state again is a no-op. */
+export const SetResolved = HttpApiEndpoint.post("setResolved", "/api/threads/:id/resolution", {
+  params: IdParams,
+  payload: Schema.Struct({ resolved: Schema.Boolean }),
+  success: Schema.Struct({ id: Schema.String, resolved: Schema.NullOr(Resolution) }),
+  error: Schema.Union([HttpApiError.Unauthorized, NotFound, NotAllowed]),
+});
+
+/** Adds the emoji for the current member, or takes it away if they already reacted with it. */
+export const ToggleReaction = HttpApiEndpoint.post("toggleReaction", "/api/comments/:id/reactions", {
+  params: IdParams,
+  payload: Schema.Struct({ emoji: ReactionEmoji }),
+  success: Schema.Struct({ reactions: Schema.Array(Reaction) }),
+  error: Schema.Union([HttpApiError.Unauthorized, NotFound, NotAllowed, InvalidInput]),
+});
+
+/** Deletes one's own comment. `threadDeleted` is true when the whole thread went with it. */
+export const DeleteComment = HttpApiEndpoint.delete("deleteComment", "/api/comments/:id", {
+  params: IdParams,
+  success: Schema.Struct({ threadDeleted: Schema.Boolean }),
+  error: Schema.Union([HttpApiError.Unauthorized, NotFound, NotAllowed]),
+});
+
+export class CommentsGroup extends HttpApiGroup.make("comments")
+  .add(ListThreads)
+  .add(StartThread)
+  .add(Reply)
+  .add(SetResolved)
+  .add(ToggleReaction)
+  .add(DeleteComment) {}
+
+// ---------- Settings: team and agents ----------
+
+export const ListTeam = HttpApiEndpoint.get("listTeam", "/api/team", {
+  success: Schema.Array(TeamMember),
+  error: HttpApiError.Unauthorized,
+});
+
+/** Admins only. Inviting someone lets them create an account with that email. */
+export const InviteMember = HttpApiEndpoint.post("inviteMember", "/api/team", {
+  payload: Schema.Struct({
+    email: Schema.String.check(Schema.isPattern(/^[^\s@]+@[^\s@]+$/)),
+    name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
+    role: Role,
+  }),
+  success: TeamMember,
+  error: Schema.Union([HttpApiError.Unauthorized, NotAllowed, InvalidInput]),
+});
+
+/** Admins only; the workspace always keeps at least one admin. */
+export const ChangeRole = HttpApiEndpoint.post("changeRole", "/api/team/:id/role", {
+  params: IdParams,
+  payload: Schema.Struct({ role: Role }),
+  success: TeamMember,
+  error: Schema.Union([HttpApiError.Unauthorized, NotFound, NotAllowed]),
+});
+
+/** Admins only; the last admin cannot be removed. Their past work keeps their name. */
+export const RemoveMember = HttpApiEndpoint.delete("removeMember", "/api/team/:id", {
+  params: IdParams,
+  success: Schema.Struct({ id: Schema.String }),
+  error: Schema.Union([HttpApiError.Unauthorized, NotFound, NotAllowed]),
+});
+
+/** Revokes an agent the signed-in person connected: its tokens stop working at once. */
+export const DisconnectAgent = HttpApiEndpoint.delete("disconnectAgent", "/api/agents/:clientId", {
+  params: Schema.Struct({ clientId: Schema.String }),
+  success: Schema.Struct({ clientId: Schema.String }),
+  error: Schema.Union([HttpApiError.Unauthorized, NotFound]),
+});
+
+export class SettingsGroup extends HttpApiGroup.make("settings")
+  .add(ListTeam)
+  .add(InviteMember)
+  .add(ChangeRole)
+  .add(RemoveMember)
+  .add(DisconnectAgent) {}
+
 /** The JSON API the web app calls. The Worker implements it; the web app derives a typed client from it. */
-export class Api extends HttpApi.make("specline").add(DocumentsGroup) {}
+export class Api extends HttpApi.make("specline").add(DocumentsGroup).add(CommentsGroup).add(SettingsGroup) {}

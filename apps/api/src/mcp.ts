@@ -1,8 +1,11 @@
 import { createMcpHandler, McpServer, type StandardSchemaWithJSON } from "@modelcontextprotocol/server";
-import { type Actor, type DocumentView, AGENT_GUIDE, AGENT_INSTRUCTIONS, SPEC_FORMAT, lintDiagrams } from "@specline/contract";
+import { type Actor, type CommentThread, type DocumentView, AGENT_GUIDE, AGENT_INSTRUCTIONS, SPEC_FORMAT, lintDiagrams } from "@specline/contract";
 import {
   createDocument,
   getDocument,
+  listThreads,
+  reply,
+  startThread,
   getTree,
   listMembers,
   reportProgress,
@@ -40,12 +43,32 @@ const describeView = (view: DocumentView) => {
       (view.approvedRevisionNumber ? ` · approved revision: ${view.approvedRevisionNumber}` : " · never approved"),
     d.path.length ? `path: ${d.path.join(" / ")}` : null,
     d.summary ? `summary: ${d.summary}` : null,
+    d.openThreads ? `open comments: ${d.openThreads} (read them with list_comments)` : null,
     view.reviews.length
       ? `reviews: ${view.reviews.map((r) => `${r.reviewer.name} ${r.decision}${r.reason ? ` ("${r.reason}")` : ""}`).join("; ")}`
       : null,
   ].filter(Boolean);
   const body = view.sections.map((s) => `## [${s.part}] ${s.title}\n\n${s.markdown}`).join("\n\n");
   return `${header.join("\n")}\n\n${body}`;
+};
+
+/** Added to the guide's short instructions: how agents take part in comment threads. */
+export const COMMENT_INSTRUCTIONS =
+  "People comment on specs in the web app, anchored to a section and often to quoted text. Before you revise a document, call list_comments and take every open thread into account. After submitting the revision, reply_to_comment on each thread you acted on, saying in one or two sentences what you changed (or why you did not). Do not try to resolve threads: the person who started a thread, the document owner or an admin resolves it. Use add_comment to ask reviewers a question about a specific passage instead of guessing.";
+
+const describeThreads = (slug: string, threads: ReadonlyArray<CommentThread>, open: boolean) => {
+  if (threads.length === 0) return open ? `No open comments on "${slug}".` : `No comments on "${slug}".`;
+  const blocks = threads.map((t) => {
+    const where = `[${t.part}] ${t.sectionTitle ?? `${t.section} (section no longer in the latest revision)`}`;
+    const state = t.resolved ? `resolved by ${t.resolved.by.name}` : "open";
+    const anchor = t.quote ? `On: "${t.quote.text}"${t.outdated ? " (outdated: this text is no longer in the latest revision)" : ""}` : `On the whole section${t.outdated ? " (outdated)" : ""}`;
+    const comments = t.comments.map((c, i) => {
+      const who = `${c.author.name}${c.viaAgent ? ` via ${c.clientName ?? "agent"}` : ""}`;
+      return `${i === 0 ? "-" : "  - reply:"} ${who}: ${c.deleted ? "(deleted)" : c.body}`;
+    });
+    return [`### Thread ${t.id} · ${state} · ${where} · written on revision ${t.revisionNumber}`, anchor, ...comments].join("\n");
+  });
+  return `${threads.length} ${open ? "open " : ""}comment thread${threads.length === 1 ? "" : "s"} on "${slug}", checked against the latest revision:\n\n${blocks.join("\n\n")}`;
 };
 
 /**
@@ -56,7 +79,7 @@ export const makeMcpHandler = (db: Database) =>
   createMcpHandler(
   (context) => {
     const actor = context.authInfo?.extra?.actor as Actor | undefined;
-    const server = new McpServer({ name: "specline", version: "0.1.0" }, { instructions: AGENT_INSTRUCTIONS });
+    const server = new McpServer({ name: "specline", version: "0.1.0" }, { instructions: `${AGENT_INSTRUCTIONS}\n\n${COMMENT_INSTRUCTIONS}` });
 
     /** Runs a core effect as the agent's member; failures become readable tool errors. */
     const run = async <A, E>(effect: Effect.Effect<A, E, Db>, render: (value: A) => ReturnType<typeof text>) => {
@@ -192,7 +215,7 @@ export const makeMcpHandler = (db: Database) =>
       "submit_revision",
       {
         description:
-          "Save a new revision of a document from the full Markdown file. Once a document is approved, a new revision is a proposal: the approved one stays live until the proposal passes review.",
+          "Save a new revision of a document from the full Markdown file. Once a document is approved, a new revision is a proposal: the approved one stays live until the proposal passes review. Read open comments with list_comments first, and afterwards reply_to_comment on each one you addressed.",
         inputSchema: input(Schema.Struct({ document: Schema.String, markdown: Schema.String })),
       },
       async (args) =>
@@ -215,6 +238,67 @@ export const makeMcpHandler = (db: Database) =>
       },
       async (args) =>
         run(requestReview(actor!, args.document, args.reviewers ?? []), (done) => text(`In review with ${done.reviewers.join(", ")}.`)),
+    );
+
+    server.registerTool(
+      "list_comments",
+      {
+        description:
+          "Comment threads people left on a document, each anchored to a section and often to quoted text, with replies. Open threads only unless you ask for all. 'outdated' means the quoted text or the section is no longer in the latest revision. Read these before revising a document.",
+        inputSchema: input(
+          Schema.Struct({
+            document: Schema.String.annotate({ description: "Slug or id" }),
+            status: Schema.optional(Schema.Literals(["open", "all"]).annotate({ description: "'open' (default) or 'all', including resolved threads" })),
+          }),
+        ),
+        annotations: { readOnlyHint: true },
+      },
+      async (args) => {
+        const status = args.status ?? "open";
+        return run(listThreads(actor!, args.document, { revision: "latest", status }), (threads) => text(describeThreads(args.document, threads, status === "open")));
+      },
+    );
+
+    server.registerTool(
+      "add_comment",
+      {
+        description:
+          "Start a comment thread on a section of the latest revision, for example to ask reviewers a question about a passage. Give the part and the section's key (get_document lists them as '## [part] Title'; the key is the title in lower case with dashes, e.g. 'behaviour'). Optionally quote the exact words the comment is about; the quote must occur in that section.",
+        inputSchema: input(
+          Schema.Struct({
+            document: Schema.String.annotate({ description: "Slug or id" }),
+            part: Schema.Literals(["design", "implementation", "instructions"]),
+            section: Schema.String.annotate({ description: "The section's key, e.g. 'behaviour'. The instructions part has one section, 'instructions'." }),
+            quote: Schema.optional(Schema.String.annotate({ description: "Exact words from the section. Leave out to comment on the whole section." })),
+            body: Schema.String.annotate({ description: "The comment, in Markdown" }),
+          }),
+        ),
+      },
+      async (args) =>
+        run(
+          startThread(actor!, args.document, {
+            part: args.part,
+            section: args.section,
+            quote: args.quote === undefined ? undefined : { text: args.quote, prefix: "", suffix: "" },
+            body: args.body,
+          }),
+          (thread) => text(`Started thread ${thread.id} on [${thread.part}] ${thread.sectionTitle}.`),
+        ),
+    );
+
+    server.registerTool(
+      "reply_to_comment",
+      {
+        description:
+          "Reply to a comment thread, for example to say how you addressed it in a new revision. You cannot resolve threads; the person who started it, the document owner or an admin does.",
+        inputSchema: input(
+          Schema.Struct({
+            thread: Schema.String.annotate({ description: "The thread id from list_comments" }),
+            body: Schema.String.annotate({ description: "The reply, in Markdown" }),
+          }),
+        ),
+      },
+      async (args) => run(reply(actor!, args.thread, args.body), () => text("Replied.")),
     );
 
     server.registerTool(

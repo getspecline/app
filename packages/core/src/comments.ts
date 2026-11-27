@@ -1,0 +1,346 @@
+import {
+  type Actor,
+  type Comment,
+  type CommentThread,
+  type Part,
+  type Quote,
+  type Reaction,
+  type ReactionEmoji,
+  InvalidInput,
+  NotAllowed,
+  NotFound,
+  REACTIONS,
+} from "@specline/contract";
+import { findQuote } from "@specline/markdown";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import * as Effect from "effect/Effect";
+import { query, schema, transaction } from "./db/index.ts";
+import { findDocument } from "./documents.ts";
+
+const { commentThreads, comments, commentReactions, members, revisions, sections } = schema;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MAX_BODY = 10_000;
+
+type DocumentRow = Effect.Success<ReturnType<typeof findDocument>>;
+type ThreadRow = typeof commentThreads.$inferSelect;
+type CommentRow = typeof comments.$inferSelect;
+
+/** Which revision to read: as for getDocument, "approved" falls back to the latest when nothing is approved. */
+export type RevisionChoice = "approved" | "latest" | number;
+
+// ---------- Lookups ----------
+
+const findRevision = (document: DocumentRow, want: RevisionChoice) =>
+  Effect.gen(function* () {
+    const rows = yield* query((db) =>
+      db
+        .select({ id: revisions.id, number: revisions.number })
+        .from(revisions)
+        .where(
+          typeof want === "number"
+            ? and(eq(revisions.documentId, document.id), eq(revisions.number, want))
+            : eq(revisions.id, (want === "approved" ? document.approvedRevisionId : null) ?? document.latestRevisionId!),
+        ),
+    );
+    return rows[0] ?? (yield* new NotFound({ what: "revision", id: `${document.slug}@${String(want)}` }));
+  });
+
+const findThread = (id: string) =>
+  Effect.gen(function* () {
+    const rows = UUID.test(id) ? yield* query((db) => db.select().from(commentThreads).where(eq(commentThreads.id, id))) : [];
+    return rows[0] ?? (yield* new NotFound({ what: "comment thread", id }));
+  });
+
+const findComment = (id: string) =>
+  Effect.gen(function* () {
+    const rows = UUID.test(id) ? yield* query((db) => db.select().from(comments).where(eq(comments.id, id))) : [];
+    const row = rows[0];
+    return row && !row.deletedAt ? row : yield* new NotFound({ what: "comment", id });
+  });
+
+const checkBody = (body: string) =>
+  Effect.gen(function* () {
+    const text = body.trim();
+    if (!text) return yield* new InvalidInput({ reason: "Write something in the comment." });
+    if (text.length > MAX_BODY) return yield* new InvalidInput({ reason: `A comment can be at most ${MAX_BODY} characters.` });
+    return text;
+  });
+
+const notAgent = (actor: Actor, what: string) =>
+  actor.viaAgent ? Effect.fail(new NotAllowed({ reason: `Agents cannot ${what}. A person has to do that.` })) : Effect.void;
+
+/** The thread's author, the document's owner or an admin may resolve. Agents never. */
+const mayResolve = (actor: Actor, thread: ThreadRow, document: DocumentRow) =>
+  !actor.viaAgent && (thread.authorId === actor.memberId || document.ownerId === actor.memberId || actor.role === "admin");
+
+// ---------- Building the views ----------
+
+const names = query((db) => db.select({ id: members.id, name: members.name }).from(members)).pipe(
+  Effect.map((rows) => new Map(rows.map((r) => [r.id, r.name]))),
+);
+
+const reactionsFor = (actor: Actor, commentIds: ReadonlyArray<string>) =>
+  Effect.gen(function* () {
+    if (commentIds.length === 0) return new Map<string, Reaction[]>();
+    const rows = yield* query((db) =>
+      db
+        .select({ commentId: commentReactions.commentId, emoji: commentReactions.emoji, id: members.id, name: members.name })
+        .from(commentReactions)
+        .innerJoin(members, eq(members.id, commentReactions.memberId))
+        .where(inArray(commentReactions.commentId, [...commentIds]))
+        .orderBy(asc(commentReactions.createdAt), asc(commentReactions.id)),
+    );
+    const out = new Map<string, Array<{ emoji: ReactionEmoji; people: Array<{ id: string; name: string }>; mine: boolean }>>();
+    for (const row of rows) {
+      const list = out.get(row.commentId) ?? [];
+      let reaction = list.find((r) => r.emoji === row.emoji);
+      if (!reaction) list.push((reaction = { emoji: row.emoji as ReactionEmoji, people: [], mine: false }));
+      reaction.people.push({ id: row.id, name: row.name });
+      reaction.mine ||= row.id === actor.memberId;
+      out.set(row.commentId, list);
+    }
+    // Emojis in the contract's order, so the UI does not jump around.
+    for (const list of out.values()) list.sort((a, b) => REACTIONS.indexOf(a.emoji) - REACTIONS.indexOf(b.emoji));
+    return out as Map<string, Reaction[]>;
+  });
+
+const commentView = (actor: Actor, row: CommentRow, people: Map<string, string>, reactions: Reaction[]): Comment => ({
+  id: row.id,
+  author: { id: row.authorId, name: people.get(row.authorId) ?? "Unknown" },
+  viaAgent: row.viaAgent,
+  clientName: row.clientName,
+  body: row.deletedAt ? "" : row.body,
+  deleted: row.deletedAt !== null,
+  mine: row.authorId === actor.memberId,
+  createdAt: row.createdAt.toISOString(),
+  reactions: row.deletedAt ? [] : reactions,
+});
+
+/** Threads with their comments, the outdated flag computed against one revision's sections. */
+const threadViews = (actor: Actor, document: DocumentRow, revisionId: string, threads: ReadonlyArray<ThreadRow>) =>
+  Effect.gen(function* () {
+    if (threads.length === 0) return [] as CommentThread[];
+    const threadIds = threads.map((t) => t.id);
+    const [sectionRows, commentRows, numbers, people] = yield* Effect.all([
+      query((db) =>
+        db.select({ part: sections.part, key: sections.key, title: sections.title, markdown: sections.markdown }).from(sections).where(eq(sections.revisionId, revisionId)),
+      ),
+      query((db) => db.select().from(comments).where(inArray(comments.threadId, threadIds)).orderBy(asc(comments.createdAt), asc(comments.id))),
+      query((db) => db.select({ id: revisions.id, number: revisions.number }).from(revisions).where(eq(revisions.documentId, document.id))),
+      names,
+    ]);
+    const reactions = yield* reactionsFor(actor, commentRows.map((c) => c.id));
+    const revisionNumber = new Map(numbers.map((r) => [r.id, r.number]));
+
+    return threads.map((thread): CommentThread => {
+      const section = sectionRows.find((s) => s.part === thread.part && s.key === thread.sectionKey);
+      const outdated = !section || (thread.quote !== null && findQuote(section.markdown, thread.quote) === null);
+      return {
+        id: thread.id,
+        documentId: thread.documentId,
+        revisionNumber: revisionNumber.get(thread.revisionId) ?? 0,
+        part: thread.part,
+        section: thread.sectionKey,
+        sectionTitle: section?.title ?? null,
+        quote: thread.quote === null ? null : { text: thread.quote, prefix: thread.quotePrefix ?? "", suffix: thread.quoteSuffix ?? "" },
+        outdated,
+        resolved:
+          thread.resolvedAt && thread.resolvedBy
+            ? { by: { id: thread.resolvedBy, name: people.get(thread.resolvedBy) ?? "Unknown" }, at: thread.resolvedAt.toISOString() }
+            : null,
+        canResolve: mayResolve(actor, thread, document),
+        createdAt: thread.createdAt.toISOString(),
+        comments: commentRows.filter((c) => c.threadId === thread.id).map((c) => commentView(actor, c, people, reactions.get(c.id) ?? [])),
+      };
+    });
+  });
+
+// ---------- Reading ----------
+
+export interface ListThreadsOptions {
+  /** The revision the outdated flag is computed against. Defaults to "approved", like getDocument. */
+  revision?: RevisionChoice;
+  /** "all" (the default) or only threads not yet resolved. */
+  status?: "open" | "all";
+}
+
+/** Every thread on a document, oldest first, with whether its anchor still holds in the revision read. */
+export const listThreads = (actor: Actor, idOrSlug: string, options: ListThreadsOptions = {}) =>
+  Effect.gen(function* () {
+    const document = yield* findDocument(idOrSlug);
+    const revision = yield* findRevision(document, options.revision ?? "approved");
+    const threads = yield* query((db) =>
+      db
+        .select()
+        .from(commentThreads)
+        .where(and(eq(commentThreads.documentId, document.id), options.status === "open" ? isNull(commentThreads.resolvedAt) : undefined))
+        .orderBy(asc(commentThreads.createdAt), asc(commentThreads.id)),
+    );
+    return yield* threadViews(actor, document, revision.id, threads);
+  });
+
+// ---------- Writing ----------
+
+export interface StartThreadInput {
+  /** The revision number being read; defaults to the latest. */
+  revision?: number;
+  part: Part;
+  /** The section's key within the part. */
+  section: string;
+  quote?: Quote;
+  body: string;
+}
+
+/**
+ * Starts a thread on a section, optionally on quoted text in it. An agent's quote must occur in the
+ * section; its context is then taken from the section. A person's selection is stored as the UI sent it.
+ */
+export const startThread = (actor: Actor, idOrSlug: string, input: StartThreadInput) =>
+  transaction(
+    Effect.gen(function* () {
+      const body = yield* checkBody(input.body);
+      const document = yield* findDocument(idOrSlug);
+      const revision = yield* findRevision(document, input.revision ?? "latest");
+      const inPart = yield* query((db) =>
+        db
+          .select({ key: sections.key, title: sections.title, markdown: sections.markdown })
+          .from(sections)
+          .where(and(eq(sections.revisionId, revision.id), eq(sections.part, input.part)))
+          .orderBy(asc(sections.position)),
+      );
+      const section = inPart.find((s) => s.key === input.section);
+      if (!section) {
+        return yield* new InvalidInput({
+          reason: inPart.length
+            ? `There is no section "${input.section}" in the ${input.part} part of revision ${revision.number}. Its sections are: ${inPart.map((s) => s.key).join(", ")}.`
+            : `Revision ${revision.number} has no ${input.part} part.`,
+        });
+      }
+
+      let quote: Quote | null = null;
+      if (input.quote) {
+        const text = input.quote.text.trim();
+        if (!text) return yield* new InvalidInput({ reason: "The quote is empty. Leave it out to comment on the whole section." });
+        const found = findQuote(section.markdown, text);
+        if (actor.viaAgent) {
+          if (!found) {
+            return yield* new InvalidInput({
+              reason: `The quote "${text.slice(0, 80)}" does not occur in the "${section.title}" section (${input.part}, revision ${revision.number}). Quote the exact words from that section (get_document with part and section shows it), or leave quote out to comment on the whole section.`,
+            });
+          }
+          quote = found;
+        } else {
+          quote = { text, prefix: input.quote.prefix, suffix: input.quote.suffix };
+        }
+      }
+
+      const [thread] = yield* query((db) =>
+        db
+          .insert(commentThreads)
+          .values({
+            documentId: document.id,
+            revisionId: revision.id,
+            part: input.part,
+            sectionKey: section.key,
+            quote: quote?.text ?? null,
+            quotePrefix: quote?.prefix ?? null,
+            quoteSuffix: quote?.suffix ?? null,
+            authorId: actor.memberId,
+          })
+          .returning(),
+      );
+      yield* query((db) =>
+        db.insert(comments).values({ threadId: thread!.id, authorId: actor.memberId, viaAgent: actor.viaAgent, clientName: actor.clientName, body }),
+      );
+      const [view] = yield* threadViews(actor, document, revision.id, [thread!]);
+      return view!;
+    }),
+  );
+
+/** Replies to a thread. Replies are flat; replying does not change whether the thread is resolved. */
+export const reply = (actor: Actor, threadId: string, body: string) =>
+  Effect.gen(function* () {
+    const text = yield* checkBody(body);
+    const thread = yield* findThread(threadId);
+    const [row] = yield* query((db) =>
+      db
+        .insert(comments)
+        .values({ threadId: thread.id, authorId: actor.memberId, viaAgent: actor.viaAgent, clientName: actor.clientName, body: text })
+        .returning(),
+    );
+    return commentView(actor, row!, yield* names, []);
+  });
+
+/** Resolves (the thread's author, the document owner or an admin) or reopens (anyone) a thread. People only. */
+export const setResolved = (actor: Actor, threadId: string, resolved: boolean) =>
+  Effect.gen(function* () {
+    yield* notAgent(actor, resolved ? "resolve comments; reply saying how you addressed it" : "reopen comments");
+    const thread = yield* findThread(threadId);
+    const document = yield* findDocument(thread.documentId);
+    if (resolved && !mayResolve(actor, thread, document)) {
+      return yield* new NotAllowed({ reason: "Only whoever started the thread, the document's owner or an admin can resolve it." });
+    }
+    let { resolvedAt, resolvedBy } = thread;
+    if (resolved !== (resolvedAt !== null)) {
+      resolvedAt = resolved ? new Date() : null;
+      resolvedBy = resolved ? actor.memberId : null;
+      yield* query((db) => db.update(commentThreads).set({ resolvedAt, resolvedBy }).where(eq(commentThreads.id, thread.id)));
+    }
+    const people = yield* names;
+    return {
+      id: thread.id,
+      resolved: resolvedAt && resolvedBy ? { by: { id: resolvedBy, name: people.get(resolvedBy) ?? "Unknown" }, at: resolvedAt.toISOString() } : null,
+    };
+  });
+
+/** Adds the member's emoji to a comment, or takes it away if it is already there. People only. */
+export const toggleReaction = (actor: Actor, commentId: string, emoji: string) =>
+  transaction(
+    Effect.gen(function* () {
+      yield* notAgent(actor, "react to comments");
+      if (!(REACTIONS as ReadonlyArray<string>).includes(emoji)) {
+        return yield* new InvalidInput({ reason: `Use one of ${REACTIONS.join(" ")}.` });
+      }
+      const comment = yield* findComment(commentId);
+      const mine = and(eq(commentReactions.commentId, comment.id), eq(commentReactions.memberId, actor.memberId), eq(commentReactions.emoji, emoji));
+      const removed = yield* query((db) => db.delete(commentReactions).where(mine).returning({ id: commentReactions.id }));
+      if (removed.length === 0) {
+        yield* query((db) => db.insert(commentReactions).values({ commentId: comment.id, memberId: actor.memberId, emoji }).onConflictDoNothing());
+      }
+      const reactions = yield* reactionsFor(actor, [comment.id]);
+      return { reactions: reactions.get(comment.id) ?? [] };
+    }),
+  );
+
+/**
+ * Deletes one's own comment. A thread's first comment takes the thread with it when nothing else is
+ * left; while it has replies it stays, shown as deleted. People only.
+ */
+export const deleteComment = (actor: Actor, commentId: string) =>
+  transaction(
+    Effect.gen(function* () {
+      yield* notAgent(actor, "delete comments");
+      const comment = yield* findComment(commentId);
+      if (comment.authorId !== actor.memberId) return yield* new NotAllowed({ reason: "You can only delete your own comments." });
+
+      const all = yield* query((db) =>
+        db.select().from(comments).where(eq(comments.threadId, comment.threadId)).orderBy(asc(comments.createdAt), asc(comments.id)),
+      );
+      const [first, ...replies] = all;
+      const remainingReplies = replies.filter((r) => r.id !== comment.id);
+      const firstGone = first!.id === comment.id || first!.deletedAt !== null;
+
+      if (firstGone && remainingReplies.length === 0) {
+        yield* query((db) => db.delete(commentThreads).where(eq(commentThreads.id, comment.threadId)));
+        return { threadDeleted: true };
+      }
+      if (first!.id === comment.id) {
+        yield* query((db) => db.update(comments).set({ body: "", deletedAt: new Date() }).where(eq(comments.id, comment.id)));
+        yield* query((db) => db.delete(commentReactions).where(eq(commentReactions.commentId, comment.id)));
+      } else {
+        yield* query((db) => db.delete(comments).where(eq(comments.id, comment.id)));
+      }
+      return { threadDeleted: false };
+    }),
+  );

@@ -1,6 +1,25 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import { Api, type Actor, type Me } from "@specline/contract";
-import { connectedAgents, decide, getDocument, getFile, listDocuments, memberByUserId } from "@specline/core";
+import {
+  agentConnected,
+  changeRole,
+  connectedAgents,
+  decide,
+  deleteComment,
+  disconnectAgent,
+  getDocument,
+  getFile,
+  inviteMember,
+  listDocuments,
+  listTeam,
+  listThreads,
+  memberByUserId,
+  removeMember,
+  reply,
+  setResolved,
+  startThread,
+  toggleReaction,
+} from "@specline/core";
 import { type Database, Db, layer as dbLayer, schema } from "@specline/core/db";
 import { oauthClient } from "@specline/core/auth-schema";
 import { drizzle } from "drizzle-orm/node-postgres";
@@ -75,12 +94,20 @@ const demoPassword = async (secret: string) => {
   return [...new Uint8Array(mac)].map((b) => b.toString(16).padStart(2, "0")).join("");
 };
 
-/** The member behind an OAuth access token, acting as an agent. */
-const agentActor = async (db: Database, claims: Record<string, unknown>): Promise<Actor | null> => {
+/** "approved", "latest" or a revision number, as the `revision` query parameter carries it. */
+const revisionParam = (value: string | undefined) =>
+  value === undefined ? undefined : value === "latest" || value === "approved" ? value : Number(value);
+
+/**
+ * The member behind an OAuth access token, acting as an agent. "disconnected" when the member has
+ * since revoked the agent: its JWT is still valid, but the consent behind it is gone.
+ */
+const agentActor = async (db: Database, claims: Record<string, unknown>): Promise<Actor | "disconnected" | null> => {
   const run = <A, E>(effect: Effect.Effect<A, E, Db>) => Effect.runPromise(Effect.provideService(effect, Db, db));
   const member = typeof claims.sub === "string" ? await run(memberByUserId(claims.sub)) : null;
   if (!member) return null;
   const clientId = typeof claims.azp === "string" ? claims.azp : typeof claims.client_id === "string" ? claims.client_id : null;
+  if (!clientId || !(await run(agentConnected(member.userId!, clientId)))) return "disconnected";
   const [client] = clientId
     ? await db.select({ name: oauthClient.name }).from(oauthClient).where(eq(oauthClient.clientId, clientId))
     : [];
@@ -128,10 +155,7 @@ export default Cloudflare.Worker(
         )
         .handle("list", () => asMember((actor) => listDocuments(actor)))
         .handle("get", ({ params, query }) =>
-          asMember((actor) => {
-            const revision = query.revision === undefined ? undefined : query.revision === "latest" || query.revision === "approved" ? query.revision : Number(query.revision);
-            return getDocument(params.id, { revision, actor });
-          }),
+          asMember((actor) => getDocument(params.id, { revision: revisionParam(query.revision), actor })),
         )
         .handle("agents", () =>
           asMember((actor) =>
@@ -141,6 +165,27 @@ export default Cloudflare.Worker(
         .handle("decide", ({ params, payload }) =>
           asMember((actor) => decide(actor, params.id, payload.decision, payload.reason).pipe(Effect.map(({ status }) => ({ status })))),
         ),
+    );
+
+    const comments = HttpApiBuilder.group(Api, "comments", (handlers) =>
+      handlers
+        .handle("listThreads", ({ params, query }) =>
+          asMember((actor) => listThreads(actor, params.id, { revision: revisionParam(query.revision), status: query.status })),
+        )
+        .handle("startThread", ({ params, payload }) => asMember((actor) => startThread(actor, params.id, payload)))
+        .handle("reply", ({ params, payload }) => asMember((actor) => reply(actor, params.id, payload.body)))
+        .handle("setResolved", ({ params, payload }) => asMember((actor) => setResolved(actor, params.id, payload.resolved)))
+        .handle("toggleReaction", ({ params, payload }) => asMember((actor) => toggleReaction(actor, params.id, payload.emoji)))
+        .handle("deleteComment", ({ params }) => asMember((actor) => deleteComment(actor, params.id))),
+    );
+
+    const settingsGroup = HttpApiBuilder.group(Api, "settings", (handlers) =>
+      handlers
+        .handle("listTeam", () => asMember(() => listTeam))
+        .handle("inviteMember", ({ payload }) => asMember((actor) => inviteMember(actor, payload)))
+        .handle("changeRole", ({ params, payload }) => asMember((actor) => changeRole(actor, params.id, payload.role)))
+        .handle("removeMember", ({ params }) => asMember((actor) => removeMember(actor, params.id)))
+        .handle("disconnectAgent", ({ params }) => asMember((actor) => disconnectAgent(actor.memberId, params.clientId))),
     );
 
     // Plain web handlers beside the typed API: Better Auth and the MCP endpoint.
@@ -217,6 +262,18 @@ export default Cloudflare.Worker(
           const auth = makeAuth(db, settings);
           return requireMcpAuth(auth, async (req, claims) => {
             const actor = await agentActor(db, claims as Record<string, unknown>);
+            if (actor === "disconnected") {
+              // Ask the client to sign in again, as for an expired token.
+              return Response.json(
+                { jsonrpc: "2.0", error: { code: -32000, message: "This agent was disconnected. Connect it again to continue." }, id: null },
+                {
+                  status: 401,
+                  headers: {
+                    "www-authenticate": `Bearer error="invalid_token", error_description="The agent was disconnected", resource_metadata="${settings.baseURL}/.well-known/oauth-protected-resource/mcp"`,
+                  },
+                },
+              );
+            }
             if (!actor) return new Response("This token does not belong to a workspace member.", { status: 403 });
             return makeMcpHandler(db).fetch(req, { authInfo: { token: "", clientId: actor.clientName ?? "", scopes: [], extra: { actor } } });
           }, { resource: `${settings.baseURL}/mcp` })(request);
@@ -226,7 +283,7 @@ export default Cloudflare.Worker(
 
     return {
       fetch: HttpApiBuilder.layer(Api).pipe(
-        Layer.provide(documents),
+        Layer.provide([documents, comments, settingsGroup]),
         Layer.merge(web),
         Layer.provide([Etag.layer, HttpPlatformStub, Path.layer]),
         HttpRouter.toHttpEffect,
