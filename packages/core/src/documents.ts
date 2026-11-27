@@ -20,6 +20,7 @@ import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { type Database, Db, query, schema, transaction } from "./db/index.ts";
+import { notify } from "./notifications.ts";
 
 const { documents, revisions, sections, reviews, events, members, commentThreads, comments } = schema;
 
@@ -233,6 +234,14 @@ export const requestReview = (actor: Actor, idOrSlug: string, named: ReadonlyArr
       yield* query((db) => db.update(revisions).set({ state: "proposed" }).where(eq(revisions.id, revisionId)));
       yield* query((db) => db.update(documents).set({ status: "in_review", updatedAt: new Date() }).where(eq(documents.id, document.id)));
       yield* record(actor, document.id, "review_requested", found.map((m) => m.name).join(", "));
+      // Whoever the revision now waits for, as the dashboard's "waiting for your review" decides it.
+      const waiting = yield* query((db) =>
+        db
+          .select({ reviewerId: reviews.reviewerId })
+          .from(reviews)
+          .where(and(eq(reviews.revisionId, revisionId), eq(reviews.decision, "pending"), inArray(reviews.reviewerId, found.map((m) => m.id)))),
+      );
+      yield* notify(actor, waiting.map((r) => r.reviewerId), { kind: "review_requested", documentId: document.id });
       return { id: document.id, status: "in_review" as const, reviewers: found.map((m) => m.name) };
     }),
   );
@@ -312,6 +321,7 @@ export const decide = (actor: Actor, idOrSlug: string, decision: Decision, reaso
           .where(eq(documents.id, document.id)),
       );
       yield* record(actor, document.id, decision, note);
+      yield* notify(actor, [document.ownerId], { kind: decision, documentId: document.id, threadId });
       return { id: document.id, status, threadId };
     }),
   );

@@ -4,6 +4,7 @@ import { Link, Outlet } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { ApiError, call } from "../api";
 import { authClient } from "../auth";
+import { NotificationsBell } from "../notifications";
 
 export const useMe = () => useQuery({ queryKey: ["me"], queryFn: () => call((api) => api.documents.me()), retry: false });
 
@@ -30,6 +31,7 @@ export function Layout() {
           </>
         }
         person={{ id: me.data!.id, name: me.data!.name }}
+        inbox={<NotificationsBell />}
         menu={
           <>
             <Link role="menuitem" to="/settings/team">Settings</Link>

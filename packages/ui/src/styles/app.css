@@ -19,6 +19,26 @@
 .menu-list [role="menuitem"]:hover, .menu-list [role="menuitem"]:focus-visible { background: var(--fog); outline: none; }
 .menu-list .menu-who { padding: 8px 12px 10px; font-size: 13px; font-weight: 600; color: var(--grey); border-bottom: 1px solid var(--line); margin-bottom: 4px; }
 
+/* ---------- inbox: the bell and its popup ---------- */
+.top-end { position: relative; display: flex; gap: 6px; align-items: center; }
+/* The popup lines up with the right edge of the bar's end, so it fits at phone width too. */
+.inbox { position: static; }
+.inbox .menu-button { position: relative; width: 38px; height: 38px; padding: 0; justify-content: center; }
+.inbox-bell { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.inbox-count { position: absolute; top: 2px; right: 1px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px; background: var(--peach-ink); color: #fff; font-size: 10.5px; font-weight: 800; line-height: 17px; text-align: center; box-shadow: 0 0 0 2px var(--paper); }
+.inbox .menu-list { width: min(380px, calc(100vw - 32px)); max-height: min(520px, calc(100vh - 120px)); overflow-y: auto; }
+.inbox .menu-list .menu-who { font-size: 13px; color: var(--ink); font-weight: 800; }
+.menu-list .inbox-item { display: grid; grid-template-columns: auto minmax(0, 1fr) 8px; gap: 10px; align-items: start; }
+.inbox-text { font-weight: 500; font-size: 14px; line-height: 1.35; color: var(--text); }
+.inbox-text b { font-weight: 700; color: var(--ink); }
+.inbox-text small { display: block; margin-top: 3px; font-size: 12.5px; font-weight: 600; color: var(--grey); }
+.inbox-item[data-read] .inbox-text { color: var(--grey); }
+.inbox-item[data-read] .inbox-text b { color: var(--text); }
+.inbox-dot { width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: var(--sky-ink); }
+.inbox-empty { margin: 0; padding: 18px 12px 20px; font-size: 14px; font-weight: 600; color: var(--grey); }
+.menu-list .inbox-all { margin-top: 4px; border-top: 1px solid var(--line); border-radius: 0 0 10px 10px; font-size: 14px; color: var(--grey); }
+.menu-list .inbox-all:hover, .menu-list .inbox-all:focus-visible { color: var(--ink); }
+
 /* ---------- buttons, pills, small controls ---------- */
 .btn { font: 700 15px/1 var(--font); padding: 13px 20px; border: 1.5px solid var(--ink); border-radius: 999px; background: none; color: var(--ink); cursor: pointer; text-decoration: none; display: inline-block; text-align: center; transition: background-color .15s, transform .15s; }
 .btn:hover { background: rgb(255 255 255 / .5); }

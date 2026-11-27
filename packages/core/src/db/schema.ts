@@ -192,3 +192,26 @@ export const agentUsage = pgTable(
   },
   (t) => [primaryKey({ columns: [t.memberId, t.clientId] })],
 );
+
+/**
+ * Tells a member something needs them: a review, a decision on their spec, a comment, a reply or a
+ * resolved thread. Written in the same transaction as the action. Never for one's own actions.
+ */
+export const notifications = pgTable(
+  "notifications",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    recipientId: uuid("recipient_id").notNull().references(() => members.id),
+    kind: text("kind", { enum: ["review_requested", "approved", "changes_requested", "thread_started", "replied", "resolved"] }).notNull(),
+    documentId: uuid("document_id").notNull().references(() => documents.id, { onDelete: "cascade" }),
+    threadId: uuid("thread_id").references(() => commentThreads.id, { onDelete: "set null" }),
+    commentId: uuid("comment_id").references(() => comments.id, { onDelete: "set null" }),
+    /** The person who acted, and the agent when one acted for them. */
+    actorId: uuid("actor_id").notNull().references(() => members.id),
+    viaAgent: boolean("via_agent").notNull(),
+    clientName: text("client_name"),
+    createdAt: createdAt(),
+    readAt: timestamp("read_at", { withTimezone: true }),
+  },
+  (t) => [index("notifications_recipient_created_idx").on(t.recipientId, t.createdAt)],
+);

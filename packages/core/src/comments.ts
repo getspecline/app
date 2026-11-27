@@ -16,6 +16,7 @@ import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import { query, schema, transaction } from "./db/index.ts";
 import { findDocument } from "./documents.ts";
+import { notify } from "./notifications.ts";
 
 const { commentThreads, comments, commentReactions, members, revisions, sections } = schema;
 
@@ -252,9 +253,13 @@ export const startThread = (actor: Actor, idOrSlug: string, input: StartThreadIn
           })
           .returning(),
       );
-      yield* query((db) =>
-        db.insert(comments).values({ threadId: thread!.id, authorId: actor.memberId, viaAgent: actor.viaAgent, clientName: actor.clientName, body }),
+      const [first] = yield* query((db) =>
+        db
+          .insert(comments)
+          .values({ threadId: thread!.id, authorId: actor.memberId, viaAgent: actor.viaAgent, clientName: actor.clientName, body })
+          .returning({ id: comments.id }),
       );
+      yield* notify(actor, [document.ownerId], { kind: "thread_started", documentId: document.id, threadId: thread!.id, commentId: first!.id });
       const [view] = yield* threadViews(actor, document, revision.id, [thread!]);
       return view!;
     }),
@@ -262,39 +267,52 @@ export const startThread = (actor: Actor, idOrSlug: string, input: StartThreadIn
 
 /** Replies to a thread. Replies are flat; replying does not change whether the thread is resolved. */
 export const reply = (actor: Actor, threadId: string, body: string) =>
-  Effect.gen(function* () {
-    const text = yield* checkBody(body);
-    const thread = yield* findThread(threadId);
-    const [row] = yield* query((db) =>
-      db
-        .insert(comments)
-        .values({ threadId: thread.id, authorId: actor.memberId, viaAgent: actor.viaAgent, clientName: actor.clientName, body: text })
-        .returning(),
-    );
-    return commentView(actor, row!, yield* names, []);
-  });
+  transaction(
+    Effect.gen(function* () {
+      const text = yield* checkBody(body);
+      const thread = yield* findThread(threadId);
+      // Everyone who started or replied in the thread so far hears about the reply.
+      const before = yield* query((db) => db.selectDistinct({ authorId: comments.authorId }).from(comments).where(eq(comments.threadId, thread.id)));
+      const [row] = yield* query((db) =>
+        db
+          .insert(comments)
+          .values({ threadId: thread.id, authorId: actor.memberId, viaAgent: actor.viaAgent, clientName: actor.clientName, body: text })
+          .returning(),
+      );
+      yield* notify(actor, [thread.authorId, ...before.map((c) => c.authorId)], {
+        kind: "replied",
+        documentId: thread.documentId,
+        threadId: thread.id,
+        commentId: row!.id,
+      });
+      return commentView(actor, row!, yield* names, []);
+    }),
+  );
 
 /** Resolves (the thread's author, the document owner or an admin) or reopens (anyone) a thread. People only. */
 export const setResolved = (actor: Actor, threadId: string, resolved: boolean) =>
-  Effect.gen(function* () {
-    yield* notAgent(actor, resolved ? "resolve comments; reply saying how you addressed it" : "reopen comments");
-    const thread = yield* findThread(threadId);
-    const document = yield* findDocument(thread.documentId);
-    if (resolved && !mayResolve(actor, thread, document)) {
-      return yield* new NotAllowed({ reason: "Only whoever started the thread, the document's owner or an admin can resolve it." });
-    }
-    let { resolvedAt, resolvedBy } = thread;
-    if (resolved !== (resolvedAt !== null)) {
-      resolvedAt = resolved ? new Date() : null;
-      resolvedBy = resolved ? actor.memberId : null;
-      yield* query((db) => db.update(commentThreads).set({ resolvedAt, resolvedBy }).where(eq(commentThreads.id, thread.id)));
-    }
-    const people = yield* names;
-    return {
-      id: thread.id,
-      resolved: resolvedAt && resolvedBy ? { by: { id: resolvedBy, name: people.get(resolvedBy) ?? "Unknown" }, at: resolvedAt.toISOString() } : null,
-    };
-  });
+  transaction(
+    Effect.gen(function* () {
+      yield* notAgent(actor, resolved ? "resolve comments; reply saying how you addressed it" : "reopen comments");
+      const thread = yield* findThread(threadId);
+      const document = yield* findDocument(thread.documentId);
+      if (resolved && !mayResolve(actor, thread, document)) {
+        return yield* new NotAllowed({ reason: "Only whoever started the thread, the document's owner or an admin can resolve it." });
+      }
+      let { resolvedAt, resolvedBy } = thread;
+      if (resolved !== (resolvedAt !== null)) {
+        resolvedAt = resolved ? new Date() : null;
+        resolvedBy = resolved ? actor.memberId : null;
+        yield* query((db) => db.update(commentThreads).set({ resolvedAt, resolvedBy }).where(eq(commentThreads.id, thread.id)));
+        if (resolved) yield* notify(actor, [thread.authorId], { kind: "resolved", documentId: document.id, threadId: thread.id });
+      }
+      const people = yield* names;
+      return {
+        id: thread.id,
+        resolved: resolvedAt && resolvedBy ? { by: { id: resolvedBy, name: people.get(resolvedBy) ?? "Unknown" }, at: resolvedAt.toISOString() } : null,
+      };
+    }),
+  );
 
 /** Adds the member's emoji to a comment, or takes it away if it is already there. People only. */
 export const toggleReaction = (actor: Actor, commentId: string, emoji: string) =>

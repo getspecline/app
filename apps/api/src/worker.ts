@@ -14,7 +14,10 @@ import {
   inviteMember,
   listDocuments,
   listTeam,
+  listNotifications,
   listThreads,
+  markAllNotificationsRead,
+  markNotificationRead,
   memberByUserId,
   removeMember,
   renameAgent,
@@ -199,6 +202,13 @@ export default Cloudflare.Worker(
         .handle("disconnectMemberAgent", ({ params }) => asMember((actor) => disconnectMemberAgent(actor, params.id, params.clientId))),
     );
 
+    const notificationsGroup = HttpApiBuilder.group(Api, "notifications", (handlers) =>
+      handlers
+        .handle("listNotifications", () => asMember((actor) => listNotifications(actor)))
+        .handle("markNotificationRead", ({ params }) => asMember((actor) => markNotificationRead(actor, params.id)))
+        .handle("markAllNotificationsRead", () => asMember((actor) => markAllNotificationsRead(actor))),
+    );
+
     // Plain web handlers beside the typed API: Better Auth and the MCP endpoint.
     const webRoute = (method: "GET" | "POST" | "*", path: HttpRouter.PathInput, handle: (request: Request, url: string) => Promise<Response>) =>
       HttpRouter.add(
@@ -294,7 +304,7 @@ export default Cloudflare.Worker(
 
     return {
       fetch: HttpApiBuilder.layer(Api).pipe(
-        Layer.provide([documents, comments, settingsGroup]),
+        Layer.provide([documents, comments, settingsGroup, notificationsGroup]),
         Layer.merge(web),
         Layer.provide([Etag.layer, HttpPlatformStub, Path.layer]),
         HttpRouter.toHttpEffect,

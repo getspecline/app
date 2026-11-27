@@ -4,7 +4,7 @@ import * as HttpApiError from "effect/http-api/HttpApiError";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as Schema from "effect/Schema";
 import { AlreadyDecided, InvalidInput, NotAllowed, NotFound, WrongStatus } from "./errors.ts";
-import { Comment, CommentThread, ConnectedAgent, Decision, DocumentSummary, DocumentView, Part, Quote, Reaction, ReactionEmoji, Resolution, Role, Status, TeamMember } from "./model.ts";
+import { Comment, CommentThread, ConnectedAgent, Decision, DocumentSummary, DocumentView, Inbox, Part, Quote, Reaction, ReactionEmoji, Resolution, Role, Status, TeamMember } from "./model.ts";
 
 export const Me = Schema.Struct({ id: Schema.String, name: Schema.String, email: Schema.String, role: Role });
 export type Me = typeof Me.Type;
@@ -178,5 +178,30 @@ export class SettingsGroup extends HttpApiGroup.make("settings")
   .add(RenameAgent)
   .add(DisconnectMemberAgent) {}
 
+// ---------- Notifications ----------
+
+/** The signed-in member's newest notifications, newest first, with the unread count. */
+export const ListNotifications = HttpApiEndpoint.get("listNotifications", "/api/notifications", {
+  success: Inbox,
+  error: HttpApiError.Unauthorized,
+});
+
+/** Marks one of the member's own notifications read. Answers with what is still unread. */
+export const MarkNotificationRead = HttpApiEndpoint.post("markNotificationRead", "/api/notifications/:id/read", {
+  params: IdParams,
+  success: Schema.Struct({ unread: Schema.Number }),
+  error: [HttpApiError.Unauthorized, NotFound],
+});
+
+export const MarkAllNotificationsRead = HttpApiEndpoint.post("markAllNotificationsRead", "/api/notifications/read", {
+  success: Schema.Struct({ unread: Schema.Number }),
+  error: HttpApiError.Unauthorized,
+});
+
+export class NotificationsGroup extends HttpApiGroup.make("notifications")
+  .add(ListNotifications)
+  .add(MarkNotificationRead)
+  .add(MarkAllNotificationsRead) {}
+
 /** The JSON API the web app calls. The Worker implements it; the web app derives a typed client from it. */
-export class Api extends HttpApi.make("specline").add(DocumentsGroup).add(CommentsGroup).add(SettingsGroup) {}
+export class Api extends HttpApi.make("specline").add(DocumentsGroup).add(CommentsGroup).add(SettingsGroup).add(NotificationsGroup) {}

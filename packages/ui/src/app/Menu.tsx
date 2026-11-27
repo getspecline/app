@@ -4,7 +4,7 @@ import { type ReactNode, useEffect, useId, useRef, useState } from "react";
  * A button that opens a popup menu. Closes on Escape (focus returns to the button), on a click
  * outside and after choosing an item. Arrow keys move between items.
  */
-export function Menu({ button, label, children, header }: { button: ReactNode; label: string; children: ReactNode; header?: ReactNode }) {
+export function Menu({ button, label, children, header, className }: { button: ReactNode; label: string; children: ReactNode; header?: ReactNode; className?: string }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -23,7 +23,7 @@ export function Menu({ button, label, children, header }: { button: ReactNode; l
 
   return (
     <div
-      className="menu"
+      className={className ? `menu ${className}` : "menu"}
       ref={root}
       onKeyDown={(e) => {
         if (!open) return;

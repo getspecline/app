@@ -1,5 +1,6 @@
 // App primitives
 export { Avatar, pixelAvatar } from "./app/Avatar";
+export { Inbox, NotificationItem, notificationText } from "./app/Inbox";
 export { Menu } from "./app/Menu";
 export { AgentMark, ago, Button, CommentCount, type DocStatus, Empty, Field, formatDate, LiveActivity, Loading, Mark, PageHead, Problem, Segmented, STATUS_LABEL, StatusPill, Tag, usedAgo } from "./app/primitives";
 export { type TabItem, Tabs } from "./app/Tabs";

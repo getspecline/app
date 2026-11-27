@@ -224,3 +224,33 @@ export const TeamMember = Schema.Struct({
   agents: Schema.Array(ConnectedAgent),
 });
 export type TeamMember = typeof TeamMember.Type;
+
+// ---------- Notifications ----------
+
+/**
+ * Why a member is told: a spec waits for their review; their spec was approved or had changes
+ * requested; someone started a thread on their spec; someone replied in a thread they took part in;
+ * someone else resolved a thread they started.
+ */
+export const NotificationKind = Schema.Literals(["review_requested", "approved", "changes_requested", "thread_started", "replied", "resolved"]);
+export type NotificationKind = typeof NotificationKind.Type;
+
+export const Notification = Schema.Struct({
+  id: Schema.String,
+  kind: NotificationKind,
+  document: Schema.Struct({ id: Schema.String, slug: Schema.String, title: Schema.String }),
+  /** The thread to open, when there is one (a comment, a reply, a resolved thread, a reviewer's note). */
+  threadId: Schema.NullOr(Schema.String),
+  commentId: Schema.NullOr(Schema.String),
+  /** The person who acted; with `viaAgent`, their agent did it for them. */
+  actor: Person,
+  viaAgent: Schema.Boolean,
+  clientName: Schema.NullOr(Schema.String),
+  createdAt: Schema.String,
+  readAt: Schema.NullOr(Schema.String),
+});
+export type Notification = typeof Notification.Type;
+
+/** The newest notifications (at most 50) and how many of all of them are unread. */
+export const Inbox = Schema.Struct({ notifications: Schema.Array(Notification), unread: Schema.Number });
+export type Inbox = typeof Inbox.Type;
