@@ -22,14 +22,14 @@ export const GetDocument = HttpApiEndpoint.get("get", "/api/documents/:id", {
   params: IdParams,
   query: Schema.Struct({ revision: Schema.optional(Schema.String) }),
   success: DocumentView,
-  error: Schema.Union([HttpApiError.Unauthorized, NotFound]),
+  error: [HttpApiError.Unauthorized, NotFound],
 });
 
 export const Decide = HttpApiEndpoint.post("decide", "/api/documents/:id/decision", {
   params: IdParams,
   payload: Schema.Struct({ decision: Decision, reason: Schema.optional(Schema.String) }),
   success: Schema.Struct({ status: Status }),
-  error: Schema.Union([HttpApiError.Unauthorized, NotFound, NotAllowed, AlreadyDecided, WrongStatus, InvalidInput]),
+  error: [HttpApiError.Unauthorized, NotFound, NotAllowed, AlreadyDecided, WrongStatus, InvalidInput],
 });
 
 /**
@@ -57,7 +57,7 @@ export const ListThreads = HttpApiEndpoint.get("listThreads", "/api/documents/:i
     status: Schema.optional(Schema.Literals(["open", "all"])),
   }),
   success: Schema.Array(CommentThread),
-  error: Schema.Union([HttpApiError.Unauthorized, NotFound]),
+  error: [HttpApiError.Unauthorized, NotFound],
 });
 
 export const StartThread = HttpApiEndpoint.post("startThread", "/api/documents/:id/threads", {
@@ -73,14 +73,14 @@ export const StartThread = HttpApiEndpoint.post("startThread", "/api/documents/:
     body: CommentBody,
   }),
   success: CommentThread,
-  error: Schema.Union([HttpApiError.Unauthorized, NotFound, InvalidInput]),
+  error: [HttpApiError.Unauthorized, NotFound, InvalidInput],
 });
 
 export const Reply = HttpApiEndpoint.post("reply", "/api/threads/:id/comments", {
   params: IdParams,
   payload: Schema.Struct({ body: CommentBody }),
   success: Comment,
-  error: Schema.Union([HttpApiError.Unauthorized, NotFound, InvalidInput]),
+  error: [HttpApiError.Unauthorized, NotFound, InvalidInput],
 });
 
 /** Resolves (author, document owner or admin) or reopens (anyone). Setting the current state again is a no-op. */
@@ -88,7 +88,7 @@ export const SetResolved = HttpApiEndpoint.post("setResolved", "/api/threads/:id
   params: IdParams,
   payload: Schema.Struct({ resolved: Schema.Boolean }),
   success: Schema.Struct({ id: Schema.String, resolved: Schema.NullOr(Resolution) }),
-  error: Schema.Union([HttpApiError.Unauthorized, NotFound, NotAllowed]),
+  error: [HttpApiError.Unauthorized, NotFound, NotAllowed],
 });
 
 /** Adds the emoji for the current member, or takes it away if they already reacted with it. */
@@ -96,14 +96,14 @@ export const ToggleReaction = HttpApiEndpoint.post("toggleReaction", "/api/comme
   params: IdParams,
   payload: Schema.Struct({ emoji: ReactionEmoji }),
   success: Schema.Struct({ reactions: Schema.Array(Reaction) }),
-  error: Schema.Union([HttpApiError.Unauthorized, NotFound, NotAllowed, InvalidInput]),
+  error: [HttpApiError.Unauthorized, NotFound, NotAllowed, InvalidInput],
 });
 
 /** Deletes one's own comment. `threadDeleted` is true when the whole thread went with it. */
 export const DeleteComment = HttpApiEndpoint.delete("deleteComment", "/api/comments/:id", {
   params: IdParams,
   success: Schema.Struct({ threadDeleted: Schema.Boolean }),
-  error: Schema.Union([HttpApiError.Unauthorized, NotFound, NotAllowed]),
+  error: [HttpApiError.Unauthorized, NotFound, NotAllowed],
 });
 
 export class CommentsGroup extends HttpApiGroup.make("comments")
@@ -129,7 +129,7 @@ export const InviteMember = HttpApiEndpoint.post("inviteMember", "/api/team", {
     role: Role,
   }),
   success: TeamMember,
-  error: Schema.Union([HttpApiError.Unauthorized, NotAllowed, InvalidInput]),
+  error: [HttpApiError.Unauthorized, NotAllowed, InvalidInput],
 });
 
 /** Admins only; the workspace always keeps at least one admin. */
@@ -137,21 +137,21 @@ export const ChangeRole = HttpApiEndpoint.post("changeRole", "/api/team/:id/role
   params: IdParams,
   payload: Schema.Struct({ role: Role }),
   success: TeamMember,
-  error: Schema.Union([HttpApiError.Unauthorized, NotFound, NotAllowed]),
+  error: [HttpApiError.Unauthorized, NotFound, NotAllowed],
 });
 
 /** Admins only; the last admin cannot be removed. Their past work keeps their name. */
 export const RemoveMember = HttpApiEndpoint.delete("removeMember", "/api/team/:id", {
   params: IdParams,
   success: Schema.Struct({ id: Schema.String }),
-  error: Schema.Union([HttpApiError.Unauthorized, NotFound, NotAllowed]),
+  error: [HttpApiError.Unauthorized, NotFound, NotAllowed],
 });
 
 /** Revokes an agent the signed-in person connected: its tokens stop working at once. */
 export const DisconnectAgent = HttpApiEndpoint.delete("disconnectAgent", "/api/agents/:clientId", {
   params: Schema.Struct({ clientId: Schema.String }),
   success: Schema.Struct({ clientId: Schema.String }),
-  error: Schema.Union([HttpApiError.Unauthorized, NotFound]),
+  error: [HttpApiError.Unauthorized, NotFound],
 });
 
 /** Names an agent the signed-in person connected (trimmed, 1–60 characters); null goes back to the client name. */
@@ -159,14 +159,14 @@ export const RenameAgent = HttpApiEndpoint.post("renameAgent", "/api/agents/:cli
   params: Schema.Struct({ clientId: Schema.String }),
   payload: Schema.Struct({ name: Schema.NullOr(Schema.String) }),
   success: ConnectedAgent,
-  error: Schema.Union([HttpApiError.Unauthorized, NotFound, InvalidInput]),
+  error: [HttpApiError.Unauthorized, NotFound, InvalidInput],
 });
 
 /** Revokes a team member's agent. Admins for anyone; members only for themselves. */
 export const DisconnectMemberAgent = HttpApiEndpoint.delete("disconnectMemberAgent", "/api/team/:id/agents/:clientId", {
   params: Schema.Struct({ id: Schema.String, clientId: Schema.String }),
   success: Schema.Struct({ clientId: Schema.String }),
-  error: Schema.Union([HttpApiError.Unauthorized, NotFound, NotAllowed]),
+  error: [HttpApiError.Unauthorized, NotFound, NotAllowed],
 });
 
 export class SettingsGroup extends HttpApiGroup.make("settings")
