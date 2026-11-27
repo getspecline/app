@@ -16,6 +16,28 @@ const CLASSES = {
   ],
 };
 
+/** Fills for sequence-diagram boxes, chosen by the box label's first word: `box New: BusinessAccess`. */
+const BOXES = {
+  light: { New: "rgba(31,122,69,0.07)", Changed: "rgba(168,112,26,0.07)", Separate: "rgba(120,120,120,0.06)", Unchanged: "rgba(0,0,0,0.02)" },
+  dark: { New: "rgba(79,178,122,0.08)", Changed: "rgba(214,160,60,0.06)", Separate: "rgba(160,160,160,0.05)", Unchanged: "rgba(255,255,255,0.02)" },
+};
+
+/** The diagram type, after an optional `---` config block. */
+const kindOf = (source: string) => /^\s*(?:---[\s\S]*?---\s*)?(\w[\w-]*)/.exec(source)?.[1] ?? "";
+
+/**
+ * Adds specline's marking to a definition so authors never write colours: the new / changed /
+ * separate / unchanged classes for flowcharts and data models, and box fills for sequence diagrams.
+ */
+export function prepare(source: string, mode: "light" | "dark"): string {
+  const kind = kindOf(source);
+  if (kind === "flowchart" || kind === "graph" || kind === "erDiagram") return `${source}\n${CLASSES[mode].join("\n")}`;
+  if (kind === "sequenceDiagram") {
+    return source.replace(/^(\s*)box\s+(New|Changed|Separate|Unchanged)\b/gm, (_, indent: string, word: keyof (typeof BOXES)["light"]) => `${indent}box ${BOXES[mode][word]} ${word}`);
+  }
+  return source;
+}
+
 let ready: Promise<typeof import("mermaid").default> | null = null;
 let scheme: "light" | "dark" | null = null;
 
@@ -69,8 +91,7 @@ export function Mermaid({ source }: { source: string }) {
   useEffect(() => {
     let cancelled = false;
     const mode = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-    const flowchart = /^\s*(flowchart|graph)\b/.test(source);
-    const text = flowchart ? `${source}\n${CLASSES[mode].join("\n")}` : source;
+    const text = prepare(source, mode);
     load(mode)
       .then((mermaid) => mermaid.render(id, text))
       .then(({ svg }) => {

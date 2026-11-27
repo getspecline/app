@@ -67,10 +67,10 @@ export const RICH_CONTENT = `## What a spec can contain
 
 specline renders GitHub-flavoured Markdown plus the following. Use them instead of long prose: a diagram or a table is easier to review than a paragraph.
 
-**Diagrams.** Every diagram is a \`mermaid\` code block: a definition in the spec that specline draws, never an uploaded picture. Use:
+**Diagrams.** Every diagram is a \`mermaid\` code block: a definition in the spec that specline draws, never an uploaded picture. specline lays out flowcharts and data models with ELK; start those definitions with a config block (\`---\`, \`config:\`, \`  layout: elk\`, \`---\`) so they look the same wherever they are drawn. Never write colours yourself: use the classes and box labels below. Use:
 - \`flowchart LR\` or \`flowchart TB\` for architecture and request paths, with \`subgraph\` for each app or area. Mark every box with one of the built-in classes: \`:::new\` (this spec adds it), \`:::changed\` (this spec changes it), \`:::separate\` (owned by another feature or not built yet) or \`:::unchanged\`. Label arrows with what is passed (\`A -->|"pays bill"| B\`). Quote labels that contain spaces or punctuation.
-- \`sequenceDiagram\` for flows over time. Use \`alt\`, \`opt\` and \`else\` frames for branches, and \`Note over\` for rules.
-- \`erDiagram\` for tables and how they relate. Put the change per column (New, Changed, Removed) in a table under it.
+- \`sequenceDiagram\` for flows over time. Start with \`autonumber\` so reviewers can refer to a step. Group participants by owner in boxes whose label starts with the same words: \`box New in this feature\`, \`box Changed by this feature\`, \`box Separate: <other feature>\` or \`box Unchanged\`, each closed with \`end\`; specline colours them. Use \`alt\`, \`opt\` and \`else\` frames for branches, and \`Note over\` for rules.
+- \`erDiagram\` for tables and how they relate. Colour each table by its change with lines such as \`class accounts_link new\`, \`class accounts changed\` and \`class users unchanged\` (several tables separated by commas). Put the change per column (New, Changed, Removed) in a table under it.
 - \`stateDiagram-v2\` for statuses and transitions.
 
 **Screenshots.** Upload them with \`upload_asset\` (PNG, JPEG, WebP or GIF), then embed them as \`![What it shows](/files/<id> "Caption: screen, state, desktop or mobile, existing or proposed")\`. The title becomes the caption, and people can open the full size. Put a desktop and a mobile capture of the same screen on consecutive lines of one paragraph: they are shown side by side.
