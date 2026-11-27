@@ -1,28 +1,77 @@
-import { NotFound } from "@specline/contract";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { type Actor, type ConnectedAgent, InvalidInput, NotAllowed, NotFound } from "@specline/contract";
+import { type SQL, and, desc, eq, isNull, sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import { oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken } from "./db/auth-schema.ts";
 import { query, schema, transaction } from "./db/index.ts";
 
+const { agentNames, members } = schema;
+
 const userIdOf = (memberId: string) =>
-  query((db) => db.select({ userId: schema.members.userId }).from(schema.members).where(eq(schema.members.id, memberId))).pipe(
+  query((db) => db.select({ userId: members.userId }).from(members).where(eq(members.id, memberId))).pipe(
     Effect.map((rows) => rows[0]?.userId ?? null),
+  );
+
+/** Connected agents with the member they act for, newest first. */
+const agentRows = (where: SQL | undefined) =>
+  query((db) =>
+    db
+      .select({
+        memberId: members.id,
+        clientId: oauthClient.clientId,
+        clientName: oauthClient.name,
+        customName: agentNames.name,
+        connectedAt: oauthConsent.createdAt,
+      })
+      .from(oauthConsent)
+      .innerJoin(oauthClient, eq(oauthClient.clientId, oauthConsent.clientId))
+      .innerJoin(members, eq(members.userId, oauthConsent.userId))
+      .leftJoin(agentNames, and(eq(agentNames.memberId, members.id), eq(agentNames.clientId, oauthConsent.clientId)))
+      .where(where)
+      .orderBy(desc(oauthConsent.createdAt)),
+  ).pipe(
+    Effect.map((rows) =>
+      rows.map((r) => {
+        const clientName = r.clientName ?? r.clientId;
+        const agent: ConnectedAgent = { name: r.customName ?? clientName, clientName, clientId: r.clientId, connectedAt: r.connectedAt.toISOString() };
+        return { memberId: r.memberId, agent };
+      }),
+    ),
   );
 
 /** The MCP clients a member has allowed to act for them, newest first. */
 export const connectedAgents = (memberId: string) =>
+  Effect.map(agentRows(eq(members.id, memberId)), (rows) => rows.map((r) => r.agent));
+
+/** Every member's connected agents, by member id. Members without agents are absent. */
+export const agentsByMember = Effect.map(agentRows(isNull(members.removedAt)), (rows) => {
+  const byMember = new Map<string, ConnectedAgent[]>();
+  for (const { memberId, agent } of rows) byMember.set(memberId, [...(byMember.get(memberId) ?? []), agent]);
+  return byMember;
+});
+
+/**
+ * Whether the member has ever connected an agent, even if they have since disconnected it. Revoked
+ * refresh tokens stay behind, and work done via an agent leaves events.
+ */
+export const everConnectedAgent = (memberId: string) =>
   Effect.gen(function* () {
     const userId = yield* userIdOf(memberId);
-    if (!userId) return [];
-    const rows = yield* query((db) =>
+    if (!userId) return false;
+    const found = yield* query((db) =>
       db
-        .select({ name: oauthClient.name, clientId: oauthClient.clientId, connectedAt: oauthConsent.createdAt })
+        .select({ one: sql`1` })
         .from(oauthConsent)
-        .innerJoin(oauthClient, eq(oauthClient.clientId, oauthConsent.clientId))
         .where(eq(oauthConsent.userId, userId))
-        .orderBy(desc(oauthConsent.createdAt)),
+        .union(db.select({ one: sql`1` }).from(oauthRefreshToken).where(eq(oauthRefreshToken.userId, userId)))
+        .union(
+          db
+            .select({ one: sql`1` })
+            .from(schema.events)
+            .where(and(eq(schema.events.actorId, memberId), eq(schema.events.viaAgent, true))),
+        )
+        .limit(1),
     );
-    return rows.map((r) => ({ name: r.name ?? r.clientId, clientId: r.clientId, connectedAt: r.connectedAt.toISOString() }));
+    return found.length > 0;
   });
 
 /**
@@ -34,7 +83,38 @@ export const agentConnected = (userId: string, clientId: string) =>
     db.select({ id: oauthConsent.id }).from(oauthConsent).where(and(eq(oauthConsent.userId, userId), eq(oauthConsent.clientId, clientId))).limit(1),
   ).pipe(Effect.map((rows) => rows.length > 0));
 
-/** Disconnects an agent: removes the member's consent and revokes the tokens issued to it for them. */
+const MAX_NAME = 60;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Names an agent the actor connected, e.g. "Claude Code on my laptop". Null goes back to the client
+ * name. Past work keeps the client name it was attributed with.
+ */
+export const renameAgent = (actor: Actor, clientId: string, name: string | null) =>
+  transaction(
+    Effect.gen(function* () {
+      const trimmed = name?.trim() ?? null;
+      if (trimmed !== null && (trimmed.length === 0 || trimmed.length > MAX_NAME)) {
+        return yield* new InvalidInput({ reason: `Give the agent a name of 1 to ${MAX_NAME} characters.` });
+      }
+      const [current] = yield* connectedAgents(actor.memberId).pipe(Effect.map((agents) => agents.filter((a) => a.clientId === clientId)));
+      if (!current) return yield* new NotFound({ what: "connected agent", id: clientId });
+      const key = and(eq(agentNames.memberId, actor.memberId), eq(agentNames.clientId, clientId));
+      if (trimmed === null) {
+        yield* query((db) => db.delete(agentNames).where(key));
+      } else {
+        yield* query((db) =>
+          db
+            .insert(agentNames)
+            .values({ memberId: actor.memberId, clientId, name: trimmed })
+            .onConflictDoUpdate({ target: [agentNames.memberId, agentNames.clientId], set: { name: trimmed, updatedAt: new Date() } }),
+        );
+      }
+      return { ...current, name: trimmed ?? current.clientName } satisfies ConnectedAgent;
+    }),
+  );
+
+/** Disconnects an agent: removes the member's consent, its name, and revokes the tokens issued to it for them. */
 export const disconnectAgent = (memberId: string, clientId: string) =>
   transaction(
     Effect.gen(function* () {
@@ -45,6 +125,7 @@ export const disconnectAgent = (memberId: string, clientId: string) =>
           )
         : [];
       if (removed.length === 0) return yield* new NotFound({ what: "connected agent", id: clientId });
+      yield* query((db) => db.delete(agentNames).where(and(eq(agentNames.memberId, memberId), eq(agentNames.clientId, clientId))));
       const revoked = new Date();
       for (const table of [oauthRefreshToken, oauthAccessToken]) {
         yield* query((db) =>
@@ -54,3 +135,13 @@ export const disconnectAgent = (memberId: string, clientId: string) =>
       return { clientId };
     }),
   );
+
+/** Disconnects a team member's agent. Anyone may disconnect their own; only an admin someone else's. */
+export const disconnectMemberAgent = (actor: Actor, memberId: string, clientId: string) =>
+  Effect.gen(function* () {
+    if (memberId !== actor.memberId && (actor.viaAgent || actor.role !== "admin")) {
+      return yield* new NotAllowed({ reason: "Only an admin can disconnect someone else's agent." });
+    }
+    if (!UUID.test(memberId)) return yield* new NotFound({ what: "connected agent", id: clientId });
+    return yield* disconnectAgent(memberId, clientId);
+  });

@@ -4,7 +4,7 @@ import * as HttpApiError from "effect/http-api/HttpApiError";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as Schema from "effect/Schema";
 import { AlreadyDecided, InvalidInput, NotAllowed, NotFound, WrongStatus } from "./errors.ts";
-import { Comment, CommentThread, Decision, DocumentSummary, DocumentView, Part, Quote, Reaction, ReactionEmoji, Resolution, Role, Status, TeamMember } from "./model.ts";
+import { Comment, CommentThread, ConnectedAgent, Decision, DocumentSummary, DocumentView, Part, Quote, Reaction, ReactionEmoji, Resolution, Role, Status, TeamMember } from "./model.ts";
 
 export const Me = Schema.Struct({ id: Schema.String, name: Schema.String, email: Schema.String, role: Role });
 export type Me = typeof Me.Type;
@@ -32,17 +32,12 @@ export const Decide = HttpApiEndpoint.post("decide", "/api/documents/:id/decisio
   error: Schema.Union([HttpApiError.Unauthorized, NotFound, NotAllowed, AlreadyDecided, WrongStatus, InvalidInput]),
 });
 
-export const ConnectedAgent = Schema.Struct({
-  name: Schema.String,
-  connectedAt: Schema.String,
-  /** The OAuth client id; pass it to disconnectAgent. */
-  clientId: Schema.String,
-});
-export type ConnectedAgent = typeof ConnectedAgent.Type;
-
-/** What the onboarding needs: where agents connect, and which ones this person has connected. */
+/**
+ * What the onboarding needs: where agents connect, which ones this person has connected, and whether
+ * they ever connected one (true even after disconnecting them all).
+ */
 export const ListAgents = HttpApiEndpoint.get("agents", "/api/agents", {
-  success: Schema.Struct({ mcpUrl: Schema.String, agents: Schema.Array(ConnectedAgent) }),
+  success: Schema.Struct({ mcpUrl: Schema.String, agents: Schema.Array(ConnectedAgent), everConnected: Schema.Boolean }),
   error: HttpApiError.Unauthorized,
 });
 
@@ -159,12 +154,29 @@ export const DisconnectAgent = HttpApiEndpoint.delete("disconnectAgent", "/api/a
   error: Schema.Union([HttpApiError.Unauthorized, NotFound]),
 });
 
+/** Names an agent the signed-in person connected (trimmed, 1–60 characters); null goes back to the client name. */
+export const RenameAgent = HttpApiEndpoint.post("renameAgent", "/api/agents/:clientId/name", {
+  params: Schema.Struct({ clientId: Schema.String }),
+  payload: Schema.Struct({ name: Schema.NullOr(Schema.String) }),
+  success: ConnectedAgent,
+  error: Schema.Union([HttpApiError.Unauthorized, NotFound, InvalidInput]),
+});
+
+/** Revokes a team member's agent. Admins for anyone; members only for themselves. */
+export const DisconnectMemberAgent = HttpApiEndpoint.delete("disconnectMemberAgent", "/api/team/:id/agents/:clientId", {
+  params: Schema.Struct({ id: Schema.String, clientId: Schema.String }),
+  success: Schema.Struct({ clientId: Schema.String }),
+  error: Schema.Union([HttpApiError.Unauthorized, NotFound, NotAllowed]),
+});
+
 export class SettingsGroup extends HttpApiGroup.make("settings")
   .add(ListTeam)
   .add(InviteMember)
   .add(ChangeRole)
   .add(RemoveMember)
-  .add(DisconnectAgent) {}
+  .add(DisconnectAgent)
+  .add(RenameAgent)
+  .add(DisconnectMemberAgent) {}
 
 /** The JSON API the web app calls. The Worker implements it; the web app derives a typed client from it. */
 export class Api extends HttpApi.make("specline").add(DocumentsGroup).add(CommentsGroup).add(SettingsGroup) {}

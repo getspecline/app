@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
-import { boolean, customType, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, customType, index, integer, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { oauthClient } from "./auth-schema.ts";
 
 const tsvector = customType<{ data: string }>({ dataType: () => "tsvector" });
 const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({ dataType: () => "bytea" });
@@ -161,4 +162,19 @@ export const commentReactions = pgTable(
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("comment_reactions_comment_member_emoji_idx").on(t.commentId, t.memberId, t.emoji)],
+);
+
+/**
+ * The name a member gave an agent they connected, e.g. "Claude Code on my laptop". Without one the
+ * agent shows its OAuth client name. Attribution on past work keeps the client name it was stored with.
+ */
+export const agentNames = pgTable(
+  "agent_names",
+  {
+    memberId: uuid("member_id").notNull().references(() => members.id),
+    clientId: text("client_id").notNull().references(() => oauthClient.clientId, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.memberId, t.clientId] })],
 );

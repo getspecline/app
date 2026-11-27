@@ -1,6 +1,7 @@
-import { type Actor, type Role, type TeamMember, InvalidInput, NotAllowed, NotFound } from "@specline/contract";
+import { type Actor, type ConnectedAgent, type Role, type TeamMember, InvalidInput, NotAllowed, NotFound } from "@specline/contract";
 import { and, eq, isNull, ne } from "drizzle-orm";
 import * as Effect from "effect/Effect";
+import { agentsByMember } from "./agents.ts";
 import { session, user } from "./db/auth-schema.ts";
 import { query, schema, transaction } from "./db/index.ts";
 
@@ -36,25 +37,30 @@ export const listMembers = query((db) => db.select().from(members).where(active)
 
 // ---------- Team settings ----------
 
-const teamQuery = query((db) =>
-  db
-    .select({ member: members, joinedAt: user.createdAt })
-    .from(members)
-    .leftJoin(user, eq(user.id, members.userId))
-    .where(active)
-    .orderBy(members.name),
-);
+const teamQuery = Effect.gen(function* () {
+  const rows = yield* query((db) =>
+    db
+      .select({ member: members, joinedAt: user.createdAt })
+      .from(members)
+      .leftJoin(user, eq(user.id, members.userId))
+      .where(active)
+      .orderBy(members.name),
+  );
+  const agents = yield* agentsByMember;
+  return rows.map((row) => ({ ...row, agents: agents.get(row.member.id) ?? [] }));
+});
 
-const toTeamMember = (row: { member: Member; joinedAt: Date | null }): TeamMember => ({
+const toTeamMember = (row: { member: Member; joinedAt: Date | null; agents: ReadonlyArray<ConnectedAgent> }): TeamMember => ({
   id: row.member.id,
   name: row.member.name,
   email: row.member.email,
   role: row.member.role,
   invitedAt: row.member.createdAt.toISOString(),
   joinedAt: row.joinedAt?.toISOString() ?? null,
+  agents: row.agents,
 });
 
-/** The team as the Settings page shows it: everyone active, with whether they have signed in yet. */
+/** The team as the Settings page shows it: everyone active, whether they have signed in yet, and their agents. */
 export const listTeam = Effect.map(teamQuery, (rows) => rows.map(toTeamMember));
 
 const teamMember = (id: string) =>

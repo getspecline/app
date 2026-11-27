@@ -193,6 +193,17 @@ export type CommentThread = typeof CommentThread.Type;
 
 // ---------- Team ----------
 
+export const ConnectedAgent = Schema.Struct({
+  /** What to show: the name its member gave it, else the OAuth client name. */
+  name: Schema.String,
+  /** The name the client registered with, e.g. "Claude Code". Past work is attributed with this. */
+  clientName: Schema.String,
+  connectedAt: Schema.String,
+  /** The OAuth client id; pass it to disconnectAgent or renameAgent. */
+  clientId: Schema.String,
+});
+export type ConnectedAgent = typeof ConnectedAgent.Type;
+
 export const TeamMember = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
@@ -201,5 +212,7 @@ export const TeamMember = Schema.Struct({
   invitedAt: Schema.String,
   /** When they created their account; null until they have signed in. */
   joinedAt: Schema.NullOr(Schema.String),
+  /** The agents they have connected, newest first. */
+  agents: Schema.Array(ConnectedAgent),
 });
 export type TeamMember = typeof TeamMember.Type;

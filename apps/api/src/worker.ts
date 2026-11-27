@@ -7,6 +7,8 @@ import {
   decide,
   deleteComment,
   disconnectAgent,
+  disconnectMemberAgent,
+  everConnectedAgent,
   getDocument,
   getFile,
   inviteMember,
@@ -15,6 +17,7 @@ import {
   listThreads,
   memberByUserId,
   removeMember,
+  renameAgent,
   reply,
   setResolved,
   startThread,
@@ -159,7 +162,9 @@ export default Cloudflare.Worker(
         )
         .handle("agents", () =>
           asMember((actor) =>
-            connectedAgents(actor.memberId).pipe(Effect.map((agents) => ({ mcpUrl: `${settings.baseURL}/mcp`, agents }))),
+            Effect.all({ agents: connectedAgents(actor.memberId), everConnected: everConnectedAgent(actor.memberId) }).pipe(
+              Effect.map(({ agents, everConnected }) => ({ mcpUrl: `${settings.baseURL}/mcp`, agents, everConnected })),
+            ),
           ),
         )
         .handle("decide", ({ params, payload }) =>
@@ -185,7 +190,9 @@ export default Cloudflare.Worker(
         .handle("inviteMember", ({ payload }) => asMember((actor) => inviteMember(actor, payload)))
         .handle("changeRole", ({ params, payload }) => asMember((actor) => changeRole(actor, params.id, payload.role)))
         .handle("removeMember", ({ params }) => asMember((actor) => removeMember(actor, params.id)))
-        .handle("disconnectAgent", ({ params }) => asMember((actor) => disconnectAgent(actor.memberId, params.clientId))),
+        .handle("disconnectAgent", ({ params }) => asMember((actor) => disconnectAgent(actor.memberId, params.clientId)))
+        .handle("renameAgent", ({ params, payload }) => asMember((actor) => renameAgent(actor, params.clientId, payload.name)))
+        .handle("disconnectMemberAgent", ({ params }) => asMember((actor) => disconnectMemberAgent(actor, params.id, params.clientId))),
     );
 
     // Plain web handlers beside the typed API: Better Auth and the MCP endpoint.
