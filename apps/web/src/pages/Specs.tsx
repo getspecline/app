@@ -68,7 +68,7 @@ export function Specs() {
 
   const head = (
     <PageHead
-      title="Specs"
+      title="Documents"
       tools={<Segmented label="Arrange documents" options={VIEWS} value={view} onChange={(v) => void navigate({ to: "/specs", search: v === "tree" ? {} : { view: v }, replace: true })} />}
     />
   );

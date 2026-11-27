@@ -27,14 +27,14 @@ export function Layout() {
         nav={
           <>
             <Link to="/" activeOptions={{ exact: true }} activeProps={{ "aria-current": "page" }}>dashboard</Link>
-            <Link to="/specs" activeProps={{ "aria-current": "page" }}>specs</Link>
+            <Link to="/specs" activeProps={{ "aria-current": "page" }}>documents</Link>
+            <Link to="/settings" activeProps={{ "aria-current": "page" }}>settings</Link>
           </>
         }
         person={{ id: me.data!.id, name: me.data!.name }}
         inbox={<NotificationsBell />}
         menu={
           <>
-            <Link role="menuitem" to="/settings/team">Settings</Link>
             <button
               type="button"
               role="menuitem"
