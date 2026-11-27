@@ -13,6 +13,10 @@ describe("prepare", () => {
     expect(out).toContain("box Lobby");
   });
 
+  it("finds the diagram type after a config block and %% comment lines", () => {
+    expect(prepare("---\nconfig:\n  layout: elk\n---\n%% template: system\nflowchart LR\n  a", "light")).toContain("classDef new");
+  });
+
   it("leaves other diagram types unchanged", () => {
     expect(prepare("stateDiagram-v2\n  [*] --> a", "light")).toBe("stateDiagram-v2\n  [*] --> a");
   });

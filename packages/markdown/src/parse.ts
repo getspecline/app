@@ -76,12 +76,20 @@ export function parseSpecFile(source: string): SpecFile {
       close(start);
       part = marker;
       from = node.position!.end.offset!;
+    } else if (part === "instructions") {
+      // The instructions are one Markdown document for agents: their headings do not split them.
+      continue;
     } else if (node.type === "heading" && node.depth === 1) {
       close(start);
       open = { part, title: toString(node), start: node.position!.end.offset! };
     }
   }
-  close(body.length);
+  if (part === "instructions") {
+    const markdown = body.slice(from).trim();
+    if (markdown) sections.push({ part, key: "instructions", title: "Instructions", position: 0, markdown });
+  } else {
+    close(body.length);
+  }
 
   if (sections.length === 0) throw new SpecFileError("The file has no sections. Start each section with a top-level heading.");
   return { frontmatter, sections };

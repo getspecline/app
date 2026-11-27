@@ -37,8 +37,10 @@ a:hover { text-decoration-color: currentColor; }
 .muted { color: var(--muted); }
 
 /* ---------- Frame: top bar and page column ---------- */
-.wrap { max-width: 68rem; margin: 0 auto; padding: 0 1.5rem; }
-.wrap.wide { max-width: 96rem; }
+/* Fills a Mac screen (a 1728 px MacBook Pro fully, a 1920 px display almost), capped so lines stay
+   readable on very wide monitors. */
+.wrap { max-width: 116rem; margin: 0 auto; padding: 0 clamp(1.5rem, 3vw, 3rem); }
+.wrap.wide { max-width: 116rem; }
 .top { position: sticky; top: 0; z-index: 10; background: color-mix(in srgb, var(--bg) 85%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
 .top-inner { display: flex; align-items: center; gap: 1.5rem; padding-top: 0.7rem; padding-bottom: 0.7rem; }
 .brand { display: inline-flex; align-items: center; gap: 0.45rem; font-weight: 600; letter-spacing: -0.01em; text-decoration: none; }

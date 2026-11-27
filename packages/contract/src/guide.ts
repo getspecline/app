@@ -1,3 +1,5 @@
+import { DIAGRAM_TEMPLATES } from "./diagrams.ts";
+
 /**
  * What agents are told about specline. The MCP server sends the short version as its instructions and
  * returns the full guide from `get_guide`; the web app's Agents page shows the same text to people.
@@ -8,8 +10,8 @@ export const SPEC_FORMAT = `A spec is one Markdown file in up to three parts:
 - YAML frontmatter with \`title\` (required) and optionally \`summary\` (one line), \`type\` (\`spec\` or \`research\`) and \`parent\` (the slug of the document it belongs under).
 - **Design** comes first: what it does and why, for anyone on the team. People review it.
 - **Implementation** starts after the line \`<!-- implementation -->\`: how it will be built, for engineers. People review it too.
-- **Instructions** start after the line \`<!-- instructions -->\`: everything whoever builds it, person or agent, needs that a reviewer does not. Nobody approves them.
-- Every top-level heading (\`# Overview\`) starts a section, shown as a tab. Lower headings (\`##\`) stay inside their section. A part with no sections is simply not shown.
+- **Instructions** start after the line \`<!-- instructions -->\`: one Markdown document that is the input for the agent that builds it, with everything it needs that a reviewer does not. It is not split into tabs and nobody approves it.
+- In Design and Implementation, every top-level heading (\`# Overview\`) starts a section, shown as a tab. Lower headings (\`##\`) stay inside their section. In Instructions, headings are just structure inside the one document. A part with no content is simply not shown.
 - No text outside a section.`;
 
 export const EXAMPLE_SPEC = `---
@@ -68,7 +70,7 @@ export const RICH_CONTENT = `## What a spec can contain
 specline renders GitHub-flavoured Markdown plus the following. Use them instead of long prose: a diagram or a table is easier to review than a paragraph.
 
 **Diagrams.** Every diagram is a \`mermaid\` code block: a definition in the spec that specline draws, never an uploaded picture. specline lays out flowcharts and data models with ELK; start those definitions with a config block (\`---\`, \`config:\`, \`  layout: elk\`, \`---\`) so they look the same wherever they are drawn. Never write colours yourself: use the classes and box labels below. Use:
-- \`flowchart LR\` or \`flowchart TB\` for architecture and request paths, with \`subgraph\` for each app or area. Mark every box with one of the built-in classes: \`:::new\` (this spec adds it), \`:::changed\` (this spec changes it), \`:::separate\` (owned by another feature or not built yet) or \`:::unchanged\`. Label arrows with what is passed (\`A -->|"pays bill"| B\`). Quote labels that contain spaces or punctuation.
+- \`flowchart LR\` for a short process (the steps template) or for architecture and request paths (the system template), with \`subgraph\` for each app or area. Mark every box with one of the built-in classes: \`:::new\` (this spec adds it), \`:::changed\` (this spec changes it), \`:::separate\` (owned by another feature or not built yet) or \`:::unchanged\`. Label arrows with what is passed (\`A -->|"pays bill"| B\`). Quote labels that contain spaces or punctuation.
 - \`sequenceDiagram\` for flows over time. Start with \`autonumber\` so reviewers can refer to a step. Group participants by owner in boxes whose label starts with the same words: \`box New in this feature\`, \`box Changed by this feature\`, \`box Separate: <other feature>\` or \`box Unchanged\`, each closed with \`end\`; specline colours them. Use \`alt\`, \`opt\` and \`else\` frames for branches, and \`Note over\` for rules.
 - \`erDiagram\` for tables and how they relate. Colour each table by its change with lines such as \`class accounts_link new\`, \`class accounts changed\` and \`class users unchanged\` (several tables separated by commas). Put the change per column (New, Changed, Removed) in a table under it.
 - \`stateDiagram-v2\` for statuses and transitions.
@@ -98,6 +100,20 @@ specline renders GitHub-flavoured Markdown plus the following. Use them instead 
 
 Do not use custom HTML, CSS, inline SVG or brand colours: specline styles every document the same way. Wide tables scroll sideways, so keep their columns.`;
 
+/** The diagram templates and their naming rules, written out from the shared template config. */
+export const DIAGRAM_GUIDE = `## Diagram templates
+
+Every diagram is drawn with a template that fixes its layout and box sizes, so names decide whether it is readable. Pick the template on the first line of the definition with \`%% template: steps\` or \`%% template: system\`; sequence diagrams and data models choose theirs. specline checks the names when you save and tells you which to shorten.
+
+${Object.entries(DIAGRAM_TEMPLATES)
+  .map(
+    ([name, t]) =>
+      `- **${name}**: ${t.purpose} Titles up to ${t.title.chars} characters and ${t.title.words} word${t.title.words === 1 ? "" : "s"}${t.detail.chars ? `, details up to ${t.detail.chars}` : ""}, arrow labels up to ${t.arrow.chars}, at most ${t.maxBoxes} boxes. ${t.naming}`,
+  )
+  .join("\n")}
+
+Name the same thing the same way in every diagram and in the text. Prefer the name people use in the product or the code to a description of it.`;
+
 /** The structure every feature spec follows. */
 export const FEATURE_SPEC_TEMPLATE = `## A feature spec
 
@@ -117,7 +133,7 @@ Use these sections, in this order. Each top-level heading is one tab. Leave a ta
 3. **Data.** An \`erDiagram\` of every table the feature touches, then a table of columns with New, Changed or Removed. Say plainly when nothing is removed. This is a proposal, not a migration.
 4. **Changes.** A "What changes where" table (area, real repository path, what changes, New or Changed), then the delivery order as a numbered list naming the open question that blocks a step.
 
-**Instructions** (not reviewed), after \`<!-- instructions -->\`: Read first; What exists today (real paths); Rules (citing D-numbers); Catalogs and seed data in full; Data changes and migration; Backend work; API contract; Frontend work; Delivery order; Acceptance checks (numbered, one behaviour each); Verification commands; Open questions and what each blocks. Regenerate them from the Design and Implementation parts after every change, and never put a rule in them that the Questions table does not support.
+**Instructions** (not reviewed), after \`<!-- instructions -->\`: one long Markdown document written as the prompt for the agent that will build the feature, not for people. Use headings inside it for: Read first; What exists today (real paths); Rules (citing D-numbers); Catalogs and seed data in full; Data changes and migration; Backend work; API contract; Frontend work; Delivery order; Acceptance checks (numbered, one behaviour each); Verification commands; Open questions and what each blocks. Regenerate them from the Design and Implementation parts after every change, and never put a rule in them that the Questions table does not support.
 
 Whenever something has more than two parts or steps, draw it. Reviewers asked for fewer paragraphs and more diagrams.`;
 
@@ -179,6 +195,8 @@ These are for the agent or developer who builds it. Reviewers do not approve the
 - Stay consistent with the reviewed parts. If they disagree, the reviewed parts win: fix the Instructions.
 
 ${RICH_CONTENT}
+
+${DIAGRAM_GUIDE}
 
 ${FEATURE_SPEC_TEMPLATE}
 

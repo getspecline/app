@@ -101,3 +101,187 @@
 @media (max-width: 760px) {
   .figures[data-count="2"], .figures[data-count="3"] { grid-template-columns: 1fr; }
 }
+
+/* ---------- Flow diagrams (React Flow + ELK) ---------- */
+.fd {
+  --edge: color-mix(in srgb, var(--muted) 70%, transparent);
+  position: relative; margin: 0.75rem 0 1.5rem; border: 1px solid var(--line); border-radius: 16px; overflow: hidden;
+  background-color: var(--paper);
+  background-image: radial-gradient(color-mix(in srgb, var(--muted) 22%, transparent) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+.fd:fullscreen { border-radius: 0; background-color: var(--bg); }
+.fd-loading { display: grid; place-items: center; height: 100%; color: var(--muted); font-size: 0.9rem; }
+.fd .react-flow__renderer, .fd .react-flow__pane { cursor: grab; }
+
+.fd-card {
+  position: relative; box-sizing: border-box; padding: 10px 14px 12px 16px; border-radius: 12px;
+  background: var(--paper); border: 1px solid var(--line);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.06), 0 6px 18px -8px rgb(0 0 0 / 0.18);
+  animation: fd-in 460ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  font-family: var(--font);
+}
+.fd-card::before { content: ""; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 0 3px 3px 0; background: var(--line); }
+.fd-card[data-status="new"]::before { background: var(--green); }
+.fd-card[data-status="changed"]::before { background: var(--amber); }
+.fd-card[data-status="separate"] { background: transparent; border-style: dashed; box-shadow: none; }
+.fd-card[data-status="separate"]::before { display: none; }
+.fd-card[data-status="separate"] .fd-title { color: var(--muted); }
+.fd-card[data-shape="database"] { border-radius: 12px 12px 16px 16px; border-top-width: 3px; }
+.fd-card-head { display: flex; align-items: flex-start; gap: 8px; }
+.fd-step { flex: none; display: grid; place-items: center; width: 22px; height: 22px; margin-top: -1px; border-radius: 999px; background: var(--ink); color: var(--paper); font-size: 12px; font-weight: 600; }
+.fd-title { flex: 1; font-size: 13.5px; font-weight: 600; line-height: 1.35; color: var(--ink); }
+.fd-chip { flex: none; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 500; background: var(--surface); color: var(--muted); }
+.fd-card[data-status="new"] .fd-chip { background: var(--green-bg); color: var(--green); }
+.fd-card[data-status="changed"] .fd-chip { background: var(--amber-bg); color: var(--amber); }
+.fd-detail { margin-top: 4px; font-size: 12.5px; line-height: 1.4; color: var(--muted); }
+.fd .react-flow__handle { opacity: 0; width: 6px; height: 6px; min-width: 0; min-height: 0; border: 0; }
+
+.fd-group {
+  box-sizing: border-box; width: 100%; height: 100%; border-radius: 16px;
+  border: 1px dashed color-mix(in srgb, var(--muted) 30%, transparent);
+  background: color-mix(in srgb, var(--surface) 22%, transparent);
+  animation: fd-fade 500ms ease-out both;
+}
+.fd-group-title { display: inline-block; margin: 12px 0 0 16px; font-size: 12px; font-weight: 500; color: var(--muted); }
+
+.fd .react-flow__edge-path { stroke: var(--edge); stroke-width: 1.5; fill: none; stroke-dasharray: 2000; stroke-dashoffset: 2000; animation: fd-draw 900ms ease-out forwards; animation-delay: inherit; }
+.fd .fd-edge-dashed, .fd .react-flow__edge-path.fd-edge-dashed { stroke-dasharray: 6 5; stroke-dashoffset: 0; animation: fd-fade 600ms ease-out both; }
+.fd .react-flow__arrowhead polyline { stroke: var(--edge); fill: var(--edge); }
+.fd-pulse { fill: var(--blue); filter: drop-shadow(0 0 4px color-mix(in srgb, var(--blue) 70%, transparent)); opacity: 0.9; }
+.fd-label {
+  position: absolute; padding: 2px 9px; border-radius: 999px; font: 500 11.5px var(--font); color: var(--muted);
+  background: var(--paper); border: 1px solid var(--line); white-space: nowrap; pointer-events: none;
+  animation: fd-fade 500ms ease-out both;
+}
+
+/* React Flow's panels carry the class "top", which specline's page header also uses: undo the header styles. */
+.fd .react-flow__panel.top { position: absolute; top: 0; z-index: 5; background: none; border: 0; backdrop-filter: none; -webkit-backdrop-filter: none; }
+.fd .react-flow__controls { box-shadow: none; gap: 4px; display: flex; flex-direction: row; width: auto; left: auto; right: 0; margin: 8px; padding: 4px; border-radius: 10px; background: color-mix(in srgb, var(--paper) 80%, transparent); backdrop-filter: blur(6px); opacity: 0; transition: opacity 160ms ease; }
+.fd:hover .react-flow__controls, .fd:focus-within .react-flow__controls { opacity: 1; }
+@media (hover: none) { .fd .react-flow__controls { opacity: 1; } }
+.fd .react-flow__controls-button { width: 28px; height: 28px; border-radius: 8px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); fill: var(--ink); font-size: 14px; }
+.fd .react-flow__controls-button:hover { background: var(--surface); }
+
+@keyframes fd-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes fd-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fd-draw { to { stroke-dashoffset: 0; } }
+.fd[data-motion="reduced"] *, .fd[data-motion="reduced"] *::before { animation: none !important; stroke-dashoffset: 0 !important; }
+@media (prefers-reduced-motion: reduce) {
+  .fd *, .fd *::before { animation: none !important; stroke-dashoffset: 0 !important; }
+}
+
+.fd-hint { position: absolute; left: 12px; bottom: 10px; z-index: 5; padding: 3px 10px; border-radius: 999px; font-size: 11.5px; color: var(--muted); background: color-mix(in srgb, var(--paper) 85%, transparent); border: 1px solid var(--line); pointer-events: none; }
+.fd:fullscreen .fd-hint { display: none; }
+
+/* ---------- Sequence diagrams: an animated walkthrough ---------- */
+.sq { --edge: color-mix(in srgb, var(--muted) 70%, transparent); margin: 0.75rem 0 1.5rem; border: 1px solid var(--line); border-radius: 16px; background: var(--paper); overflow: hidden; }
+.sq-bar { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px 8px 16px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted); }
+.sq-replay { border: 1px solid var(--line); background: var(--paper); color: var(--ink); font: 500 12px var(--font); padding: 4px 10px; border-radius: 999px; cursor: pointer; }
+.sq-replay:hover { background: var(--surface); }
+.sq-scroll { overflow-x: auto; padding: 12px 8px 4px; }
+.sq-canvas { position: relative; margin: 0 auto; font-family: var(--font); }
+.sq-lines { position: absolute; inset: 0; overflow: visible; }
+
+.sq-band { position: absolute; top: 0; border-radius: 14px; background: color-mix(in srgb, var(--surface) 40%, transparent); }
+.sq-band[data-status="new"] { background: color-mix(in srgb, var(--green-bg) 70%, transparent); }
+.sq-band[data-status="changed"] { background: color-mix(in srgb, var(--amber-bg) 55%, transparent); }
+.sq-band[data-status="separate"] { background: transparent; outline: 1px dashed color-mix(in srgb, var(--muted) 35%, transparent); outline-offset: -1px; }
+.sq-band-label { position: absolute; top: 6px; left: 0; right: 0; text-align: center; font-size: 11.5px; font-weight: 500; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 6px; }
+.sq-band[data-status="new"] .sq-band-label { color: var(--green); }
+.sq-band[data-status="changed"] .sq-band-label { color: var(--amber); }
+
+.sq-actor { position: absolute; box-sizing: border-box; height: 48px; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 10px; text-align: center; border-radius: 12px; background: var(--paper); border: 1px solid var(--line); box-shadow: 0 1px 2px rgb(0 0 0 / 0.06), 0 6px 16px -8px rgb(0 0 0 / 0.2); font-size: 13px; font-weight: 600; line-height: 1.25; color: var(--ink); }
+.sq-actor[data-status="new"] { border-color: color-mix(in srgb, var(--green) 55%, var(--line)); }
+.sq-actor[data-status="changed"] { border-color: color-mix(in srgb, var(--amber) 45%, var(--line)); }
+.sq-actor[data-status="separate"] { border-style: dashed; box-shadow: none; color: var(--muted); }
+.sq-actor[data-person] { border-radius: 999px; }
+.sq-person { width: 14px; height: 14px; border-radius: 999px; background: var(--muted); flex: none; mask: radial-gradient(circle at 50% 32%, #000 28%, transparent 30%), radial-gradient(ellipse at 50% 100%, #000 45%, transparent 47%); }
+
+.sq-life { stroke: color-mix(in srgb, var(--muted) 30%, transparent); stroke-width: 1; stroke-dasharray: 3 5; }
+.sq-line { stroke: var(--edge); stroke-width: 1.6; fill: none; }
+.sq-dashed { stroke-dasharray: 5 4; }
+.sq-arrowhead { fill: var(--edge); }
+.sq-msg { opacity: 0; transition: opacity 280ms ease; }
+.sq-msg[data-on] { opacity: 1; }
+.sq-msg[data-latest] .sq-line { stroke: var(--blue); }
+.sq-dot { fill: var(--blue); filter: drop-shadow(0 0 5px color-mix(in srgb, var(--blue) 70%, transparent)); }
+
+.sq-label { position: absolute; display: flex; justify-content: center; align-items: flex-start; gap: 6px; padding: 0 8px; box-sizing: border-box; font-size: 12.5px; line-height: 1.35; color: var(--ink); text-align: center; opacity: 0; transform: translateY(4px); transition: opacity 300ms ease, transform 300ms ease; }
+.sq-label[data-self] { justify-content: flex-start; text-align: left; }
+.sq-label[data-on] { opacity: 1; transform: none; }
+.sq-num { flex: none; display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 999px; background: var(--ink); color: var(--paper); font-size: 10.5px; font-weight: 600; }
+
+.sq-note { position: absolute; box-sizing: border-box; padding: 8px 12px; border-radius: 10px; background: var(--amber-bg); color: var(--amber); font-size: 12px; line-height: 1.4; text-align: center; opacity: 0; transform: scale(0.98); transition: opacity 300ms ease, transform 300ms ease; }
+.sq-note[data-on] { opacity: 1; transform: none; }
+
+.sq-frame rect { fill: color-mix(in srgb, var(--surface) 18%, transparent); stroke: color-mix(in srgb, var(--muted) 35%, transparent); stroke-width: 1; }
+.sq-else { stroke: color-mix(in srgb, var(--muted) 35%, transparent); stroke-dasharray: 4 4; }
+.sq-frame, .sq-frame-labels { opacity: 0; transition: opacity 300ms ease; }
+.sq-frame[data-on], .sq-frame-labels[data-on] { opacity: 1; }
+.sq-frame-tag { position: absolute; padding: 1px 8px; border-radius: 6px; background: var(--paper); border: 1px solid var(--line); font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+.sq-frame-tag b { color: var(--ink); font-weight: 600; margin-right: 4px; }
+@media (prefers-reduced-motion: reduce) { .sq * { transition: none !important; } }
+
+/* ---------- Data model tables ---------- */
+.er-table { box-sizing: border-box; border-radius: 12px; overflow: hidden; background: var(--paper); border: 1px solid var(--line); box-shadow: 0 1px 2px rgb(0 0 0 / 0.06), 0 8px 22px -10px rgb(0 0 0 / 0.22); font-family: var(--font); animation: fd-in 460ms cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.er-table[data-status="new"] { border-color: color-mix(in srgb, var(--green) 55%, var(--line)); }
+.er-table[data-status="changed"] { border-color: color-mix(in srgb, var(--amber) 45%, var(--line)); }
+.er-head { display: flex; align-items: center; gap: 8px; height: 42px; box-sizing: border-box; padding: 0 12px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.er-table[data-status="new"] .er-head { background: var(--green-bg); }
+.er-table[data-status="changed"] .er-head { background: var(--amber-bg); }
+.er-name { flex: 1; font: 600 13px ui-monospace, "SF Mono", Menlo, monospace; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.er-table[data-status="new"] .fd-chip { background: var(--paper); color: var(--green); }
+.er-table[data-status="changed"] .fd-chip { background: var(--paper); color: var(--amber); }
+.er-rows { padding: 4px 0; }
+.er-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; align-items: center; height: 26px; padding: 0 12px; font-size: 12px; }
+.er-row:hover { background: var(--surface); }
+.er-col { font-family: ui-monospace, "SF Mono", Menlo, monospace; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.er-type { color: var(--muted); font-size: 11.5px; }
+.er-keys { display: flex; gap: 3px; }
+.er-key { padding: 0 5px; border-radius: 5px; font-size: 10px; font-weight: 600; background: var(--surface); color: var(--muted); }
+.er-key[data-key="PK"] { background: var(--blue-bg); color: var(--blue); }
+.er-key[data-key="FK"] { background: var(--surface); color: var(--ink); }
+.fd .react-flow__node-table .react-flow__handle { opacity: 0; }
+
+/* ---------- Steps template: equal cards in a row ---------- */
+.steps-diagram { margin: 0.75rem 0 1.5rem; padding: 24px; border: 1px solid var(--line); border-radius: 16px; display: grid; gap: 20px; background-color: var(--paper); background-image: radial-gradient(color-mix(in srgb, var(--muted) 18%, transparent) 1px, transparent 1px); background-size: 18px 18px; }
+.steps-row { display: flex; align-items: center; }
+.steps-item { display: flex; align-items: center; }
+.steps-card { box-sizing: border-box; position: relative; display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border-radius: 12px; background: var(--paper); border: 1px solid var(--line); box-shadow: 0 1px 2px rgb(0 0 0 / 0.06), 0 6px 18px -8px rgb(0 0 0 / 0.18); font-family: var(--font); animation: fd-in 460ms cubic-bezier(0.2, 0.7, 0.2, 1) both; overflow: hidden; }
+.steps-card::before { content: ""; position: absolute; left: 0; top: 12px; bottom: 12px; width: 3px; border-radius: 0 3px 3px 0; background: transparent; }
+.steps-card[data-status="new"]::before { background: var(--green); }
+.steps-card[data-status="changed"]::before { background: var(--amber); }
+.steps-card[data-status="separate"] { background: transparent; border-style: dashed; box-shadow: none; }
+.steps-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.steps-card .fd-chip { font-size: 11px; }
+.steps-card[data-status="new"] .fd-chip { background: var(--green-bg); color: var(--green); }
+.steps-title { font-size: 14px; font-weight: 600; line-height: 1.3; color: var(--ink); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.steps-card[data-status="separate"] .steps-title { color: var(--muted); }
+.steps-detail { font-size: 12.5px; line-height: 1.4; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.steps-link { position: relative; height: 2px; flex: none; background: var(--line); transform-origin: left center; animation: steps-draw 360ms ease-out both; }
+.steps-link::after { content: ""; position: absolute; right: -1px; top: -4px; border-left: 7px solid var(--line); border-top: 5px solid transparent; border-bottom: 5px solid transparent; }
+.steps-dot { position: absolute; top: -3px; left: 0; width: 8px; height: 8px; border-radius: 999px; background: var(--blue); box-shadow: 0 0 6px color-mix(in srgb, var(--blue) 70%, transparent); animation: steps-flow 2.4s ease-in-out infinite both; }
+@keyframes steps-draw { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes steps-flow { 0% { left: 0; opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } 100% { left: calc(100% - 8px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .steps-diagram * { animation: none !important; } .steps-dot { display: none; } }
+
+/* System template: same-size cards, connections revealed on hover. */
+.fd-card { display: flex; flex-direction: column; justify-content: center; overflow: hidden; transition: opacity 160ms ease; }
+.fd-card .fd-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.fd-card .fd-detail { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+.fd-card[data-dim] { opacity: 0.32; }
+.fd .react-flow__edge-path.fd-edge-dim { opacity: 0.12; }
+.fd .react-flow__edge-path.fd-edge-active { stroke: var(--blue); stroke-width: 2; }
+.fd .react-flow__node { cursor: default; }
+
+/* After the entrance, hover changes must not replay it. */
+.fd[data-settled] .react-flow__edge-path, .fd[data-settled] .fd-card, .fd[data-settled] .fd-group, .fd[data-settled] .fd-label, .fd[data-settled] .er-table { animation: none; stroke-dashoffset: 0; }
+.fd[data-settled] .react-flow__edge-path.fd-edge-dashed { stroke-dasharray: 6 5; }
+.fd[data-settled] .react-flow__edge-path:not(.fd-edge-dashed) { stroke-dasharray: none; }
+
+/* Instructions: the raw Markdown an agent receives, one document, no tabs. */
+.instructions-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 1.5rem; margin-bottom: 1rem; }
+.instructions-bar p { margin: 0; color: var(--muted); font-size: 0.95rem; }
+.instructions-bar .actions { margin: 0; }
+.instructions-text { margin: 0; padding: 1.25rem 1.5rem; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); font: 0.85rem/1.6 ui-monospace, "SF Mono", Menlo, monospace; color: var(--ink); white-space: pre-wrap; word-break: break-word; tab-size: 2; }

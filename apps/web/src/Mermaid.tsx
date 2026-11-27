@@ -23,7 +23,7 @@ const BOXES = {
 };
 
 /** The diagram type, after an optional `---` config block. */
-const kindOf = (source: string) => /^\s*(?:---[\s\S]*?---\s*)?(\w[\w-]*)/.exec(source)?.[1] ?? "";
+export const kindOf = (source: string) => /^\s*(?:---[\s\S]*?---\s*)?(?:%%[^\n]*\n\s*)*(\w[\w-]*)/.exec(source)?.[1] ?? "";
 
 /**
  * Adds specline's marking to a definition so authors never write colours: the new / changed /
@@ -81,6 +81,28 @@ const load = (mode: "light" | "dark") => {
   }
   return ready;
 };
+
+/** Reads a flowchart definition with Mermaid's own parser, so specs keep plain Mermaid syntax. */
+export async function parseFlowchart(source: string) {
+  const mode = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  const mermaid = await load(mode);
+  const diagram = await mermaid.mermaidAPI.getDiagramFromText(source);
+  const db = diagram.db as unknown as {
+    getVertices(): Map<string, { id: string; text?: string; classes: string[]; type?: string }>;
+    getEdges(): { start: string; end: string; text: string; stroke?: string }[];
+    getSubGraphs(): { id: string; title: string; nodes: string[] }[];
+    getDirection(): string | undefined;
+  };
+  return { direction: db.getDirection(), vertices: [...db.getVertices().values()], edges: db.getEdges(), subGraphs: db.getSubGraphs() };
+}
+
+/** Parses any definition with Mermaid and returns its internal data, for specline's own renderers. */
+export async function parseDiagram<Db>(source: string): Promise<Db> {
+  const mode = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  const mermaid = await load(mode);
+  const diagram = await mermaid.mermaidAPI.getDiagramFromText(source);
+  return diagram.db as unknown as Db;
+}
 
 /** Draws a ```mermaid block. On a syntax error it shows the source and the error instead of nothing. */
 export function Mermaid({ source }: { source: string }) {

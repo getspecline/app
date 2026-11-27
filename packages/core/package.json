@@ -14,7 +14,8 @@
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "bun src/db/migrate.ts",
-    "member:add": "bun src/db/add-member.ts"
+    "member:add": "bun src/db/add-member.ts",
+    "sections:rebuild": "bun src/db/rebuild-sections.ts"
   },
   "dependencies": {
     "@specline/contract": "workspace:*",

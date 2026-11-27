@@ -87,6 +87,36 @@ function Review({ view, parts }: { view: DocumentView; parts: ReadonlyArray<Part
   );
 }
 
+/** The instructions part: one Markdown document for agents, shown as the raw text they receive. */
+function Instructions({ slug, markdown }: { slug: string; markdown: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <section className="instructions">
+      <div className="instructions-bar">
+        <p>
+          Input for the agent that builds this, exactly as it receives it. Not reviewed: reviewers approve the Design and Implementation parts.
+        </p>
+        <div className="actions">
+          <button
+            className="btn"
+            onClick={async () => {
+              await navigator.clipboard.writeText(markdown);
+              setCopied(true);
+              setTimeout(() => setCopied(false), 1500);
+            }}
+          >
+            {copied ? "Copied" : "Copy"}
+          </button>
+          <a className="btn" download={`${slug}-instructions.md`} href={`data:text/markdown;charset=utf-8,${encodeURIComponent(markdown)}`}>
+            Download .md
+          </a>
+        </div>
+      </div>
+      <pre className="instructions-text">{markdown}</pre>
+    </section>
+  );
+}
+
 function About({ view }: { view: DocumentView }) {
   const d = view.document;
   return (
@@ -187,6 +217,7 @@ export function Spec() {
               ))}
             </div>
           ) : null}
+          {part !== "instructions" ? (
           <div className="tabs" role="tablist">
             {sections.map((s) => {
               const count = open.filter((q) => q.section === s.key && s.part !== "instructions").length;
@@ -198,6 +229,7 @@ export function Spec() {
               );
             })}
           </div>
+          ) : null}
         </div>
       </nav>
 
@@ -207,8 +239,9 @@ export function Spec() {
             <p className="for-agent">You are looking at revision {v.revision.number}. The approved revision is {v.approvedRevisionNumber}.</p>
           ) : null}
           {part !== "instructions" && v.document.waitingForMe && v.document.status === "in_review" && v.revision.state === "proposed" ? <Review view={v} parts={parts} /> : null}
-          {part === "instructions" ? <p className="for-agent">Detail for whoever builds this, person or agent. It is not part of the review; reviewers approve the Design and Implementation parts.</p> : null}
-          {current ? (
+          {part === "instructions" ? (
+            <Instructions slug={v.document.slug} markdown={sections.map((s) => s.markdown).join("\n\n")} />
+          ) : current ? (
             <section>
               <h2>{current.title}</h2>
               {open.some((q) => q.section === current.key) ? (

@@ -67,7 +67,7 @@ describe("createDocument", () => {
     const view = await db.run(getDocument(created.id));
     expect(view.document.status).toBe("draft");
     expect(view.revision).toMatchObject({ number: 1, state: "draft", viaAgent: true, clientName: "Claude Code" });
-    expect(view.sections.map((s) => `${s.part}:${s.key}`)).toEqual(["design:overview", "design:behaviour", "instructions:data"]);
+    expect(view.sections.map((s) => `${s.part}:${s.key}`)).toEqual(["design:overview", "design:behaviour", "instructions:instructions"]);
   });
 
   it("refuses a file without a title and writes nothing", async () => {
@@ -169,7 +169,7 @@ describe("reading", () => {
   it("returns one part or one section on request", async () => {
     const { id } = await db.run(createDocument(ilse, spec("Saved recipients")));
     const instructions = await db.run(getDocument(id, { part: "instructions" }));
-    expect(instructions.sections.map((s) => s.key)).toEqual(["data"]);
+    expect(instructions.sections.map((s) => s.key)).toEqual(["instructions"]);
     const one = await db.run(getDocument("saved-recipients", { section: "behaviour" }));
     expect(one.sections.map((s) => s.key)).toEqual(["behaviour"]);
   });
@@ -178,7 +178,7 @@ describe("reading", () => {
     await db.run(createDocument(ilse, spec("Statements").replace("One new approval record", "A monthly PDF statement")));
     const hits = await db.run(searchDocuments("monthly statement"));
     expect(hits.map((h) => h.document.title)).toContain("Statements");
-    expect(hits.find((h) => h.document.title === "Statements")?.section.key).toBe("data");
+    expect(hits.find((h) => h.document.title === "Statements")?.section.key).toBe("instructions");
   });
 
   it("lists parents before their children in the tree", async () => {

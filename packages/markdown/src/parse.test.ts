@@ -36,7 +36,7 @@ describe("parseSpecFile", () => {
       ["design", "overview", 0],
       ["design", "behaviour", 1],
       ["implementation", "architecture", 0],
-      ["instructions", "data", 0],
+      ["instructions", "instructions", 0],
     ]);
   });
 
@@ -79,8 +79,15 @@ describe("parseSpecFile", () => {
     expect(() => parseSpecFile("Loose text\n\n# Overview")).toThrow(SpecFileError);
   });
 
-  it("rejects text between the marker and the first handoff section", () => {
-    expect(() => parseSpecFile("# Overview\na\n\n<!-- instructions -->\n\nLoose\n\n# Data\nb")).toThrow(SpecFileError);
+  it("keeps the instructions as one Markdown document, headings and loose text included", () => {
+    const { sections } = parseSpecFile("# Overview\na\n\n<!-- instructions -->\n\nRead this first.\n\n# Data\nb\n\n## Rules\nc");
+    const instructions = sections.filter((s) => s.part === "instructions");
+    expect(instructions).toHaveLength(1);
+    expect(instructions[0]).toMatchObject({ key: "instructions", title: "Instructions", markdown: "Read this first.\n\n# Data\nb\n\n## Rules\nc" });
+  });
+
+  it("has no instructions section when the marker is followed by nothing", () => {
+    expect(parseSpecFile("# Overview\na\n\n<!-- instructions -->\n").sections.map((s) => s.part)).toEqual(["design"]);
   });
 
   it("rejects two sections with the same name in one part", () => {

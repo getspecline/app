@@ -1,5 +1,5 @@
 import { createMcpHandler, McpServer, type StandardSchemaWithJSON } from "@modelcontextprotocol/server";
-import { type Actor, type DocumentView, AGENT_GUIDE, AGENT_INSTRUCTIONS, SPEC_FORMAT } from "@specline/contract";
+import { type Actor, type DocumentView, AGENT_GUIDE, AGENT_INSTRUCTIONS, SPEC_FORMAT, lintDiagrams } from "@specline/contract";
 import {
   createDocument,
   getDocument,
@@ -22,6 +22,14 @@ const input = <S extends Schema.Top>(schema: S): StandardSchemaWithJSON<S["Encod
   Schema.toStandardJSONSchemaV1(Schema.toStandardSchemaV1(schema as never)) as never;
 
 const text = (value: string) => ({ content: [{ type: "text" as const, text: value }] });
+
+/** Appends diagram naming problems to a save confirmation, so the agent fixes them in its next revision. */
+const withDiagramNotes = (saved: string, markdown: string) => {
+  const notes = lintDiagrams(markdown);
+  return notes.length
+    ? `${saved}\n\nDiagram names to fix (they make diagrams hard to read; submit a revision with shorter names):\n${notes.map((n) => `- ${n}`).join("\n")}`
+    : saved;
+};
 const json = (value: unknown) => text(JSON.stringify(value, null, 2));
 
 const describeView = (view: DocumentView) => {
@@ -177,7 +185,7 @@ export const makeMcpHandler = (db: Database) =>
         inputSchema: input(Schema.Struct({ markdown: Schema.String })),
       },
       async (args) =>
-        run(createDocument(actor!, args.markdown), (created) => text(`Created "${created.slug}" (revision 1, draft).`)),
+        run(createDocument(actor!, args.markdown), (created) => text(withDiagramNotes(`Created "${created.slug}" (revision 1, draft).`, args.markdown))),
     );
 
     server.registerTool(
@@ -188,7 +196,9 @@ export const makeMcpHandler = (db: Database) =>
         inputSchema: input(Schema.Struct({ document: Schema.String, markdown: Schema.String })),
       },
       async (args) =>
-        run(submitRevision(actor!, args.document, args.markdown), (saved) => text(`Saved revision ${saved.revision} of "${saved.slug}" (${saved.state}).`)),
+        run(submitRevision(actor!, args.document, args.markdown), (saved) =>
+          text(withDiagramNotes(`Saved revision ${saved.revision} of "${saved.slug}" (${saved.state}).`, args.markdown)),
+        ),
     );
 
     server.registerTool(

@@ -17,7 +17,9 @@ export function buildSpecFile({ frontmatter, sections }: SpecFile): string {
       const marker = MARKER[current];
       if (marker) blocks.push(marker);
     }
-    blocks.push(section.markdown ? `# ${section.title}\n\n${section.markdown}` : `# ${section.title}`);
+    // Instructions are one free-form document: written as they are, without a section heading.
+    if (section.part === "instructions") blocks.push(section.markdown);
+    else blocks.push(section.markdown ? `# ${section.title}\n\n${section.markdown}` : `# ${section.title}`);
   }
 
   return `${blocks.join("\n\n")}\n`;
