@@ -133,12 +133,17 @@ Set \`type: research\`. Research is a Design part only: no Implementation or Ins
 5. **Decisions** still to make, as a questions-and-decisions table.
 6. **Sources**: direct links with the date checked, and what each one supports.`;
 
+/** How agents take part in comment threads: in the short instructions and in the guide. */
+export const COMMENTS_GUIDE = `People comment on specs in the web app, anchored to a section and often to quoted text. When a reviewer requests changes, what to change is in comment threads: the ones they left on the spec, and their overall note as a general thread on the whole document (\`part: null\`). Before you revise a document, call list_comments and address every open thread. After submitting the revision, reply_to_comment on each thread, saying in one or two sentences what you changed (or why you did not). You cannot resolve threads: the person who started a thread, the document owner or an admin does. Use add_comment to ask reviewers a question about a specific passage instead of guessing.`;
+
 /** Short enough to sit in an agent's instructions on every request. */
 export const AGENT_INSTRUCTIONS = `specline holds this team's product specs and research. You write specs; people review and approve them. Approved specs are the source of truth for what gets built.
 
 Before writing, call get_guide once: it explains the workflow, the file format, the structure of feature specs and research, and the diagrams, screenshots and tables specline renders. In short: search first and revise an existing spec instead of duplicating it; create drafts with create_document; ask for review with request_review; you can never approve.
 
-${SPEC_FORMAT}`;
+${SPEC_FORMAT}
+
+${COMMENTS_GUIDE}`;
 
 export const AGENT_GUIDE = `# Working in specline
 
@@ -149,7 +154,7 @@ specline is where this team keeps its product specifications and research. Agent
 1. **Look before you write.** Call \`search_documents\` with the feature's key words and \`get_tree\` to see how documents are organised. If a spec for this already exists, read it with \`get_document\` and revise it with \`submit_revision\` instead of creating a duplicate. Choose the parent the new spec belongs under and put its slug in \`parent\`.
 2. **Write the draft** with \`create_document\`, passing the whole Markdown file. For anything that takes more than a minute, call \`report_progress\` with a few words ("Writing Behaviour") so people can see you are working.
 3. **Ask for review** with \`request_review\`. Without reviewers it goes to the person you work for; name members by email (\`list_members\`) to ask others. You cannot approve, request changes or delete. Do not try to.
-4. **When changes are requested,** \`get_document\` with \`revision: "latest"\` shows each reviewer's reason. Fix what they asked, send the full updated file with \`submit_revision\`, and request review again.
+4. **When changes are requested,** call \`list_comments\`: the reviewers' threads say what to change. Address every open thread, send the full updated file with \`submit_revision\`, reply on each thread, and request review again.
 5. **To build from a spec,** read the approved revision: \`get_document\` (it returns the approved revision by default) with \`part: "instructions"\` for the detail you need, and \`part: "implementation"\` for the agreed design.
 
 ## The file format
@@ -176,6 +181,10 @@ These are for the agent or developer who builds it. Reviewers do not approve the
 
 - Be precise and testable: fields, types and limits; states and transitions; rules; API; edge cases; acceptance checks written so each one can become a test.
 - Stay consistent with the reviewed parts. If they disagree, the reviewed parts win: fix the Instructions.
+
+## Comments
+
+${COMMENTS_GUIDE}
 
 ${RICH_CONTENT}
 

@@ -19,8 +19,12 @@
 .review > svg { width: 56px; height: 56px; }
 .review h2 { margin: 0; font-weight: 800; font-size: 24px; letter-spacing: -0.035em; }
 .review p { margin: 2px 0 0; color: #42618a; }
-.review form { grid-column: 2 / -1; display: grid; gap: 10px; }
 .review textarea { resize: vertical; }
+.review-threads { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; max-height: 40vh; overflow-y: auto; }
+.review-threads a { display: grid; gap: 1px; padding: 9px 12px; border-radius: 12px; background: var(--paper); color: var(--ink); text-decoration: none; }
+.review-threads a:hover { background: var(--sky); }
+.review-threads small { color: var(--grey); font-weight: 600; font-size: 12.5px; }
+.review-threads span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14.5px; }
 .notice { margin-top: 28px; padding: 14px 20px; border-radius: 16px; background: var(--butter); color: #5d4500; font-weight: 600; }
 .notice a { font-weight: 700; }
 
@@ -185,7 +189,6 @@ footer nav a:hover, footer nav button:hover { color: var(--ink); }
 @media (max-width: 900px) {
   .review { grid-template-columns: 1fr; }
   .review > svg { display: none; }
-  .review form { grid-column: 1; }
   .parts-row { flex-wrap: wrap; }
   .figures[data-count="2"], .figures[data-count="3"] { grid-template-columns: 1fr; }
   .cmp-head { display: none; } .cmp-row { grid-template-columns: 1fr; } .cmp-row > i { display: none; }

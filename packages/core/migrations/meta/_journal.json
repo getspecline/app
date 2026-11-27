@@ -50,6 +50,20 @@
       "when": 1795787722971,
       "tag": "0006_agent-names",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1795789999176,
+      "tag": "0007_agent-usage",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1795789999901,
+      "tag": "0008_general-threads",
+      "breakpoints": true
     }
   ]
 }

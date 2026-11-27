@@ -18,7 +18,7 @@ interface SpecSearch {
 const PART_LABEL: Record<Part, string> = { design: "Design", implementation: "Implementation", instructions: "Instructions" };
 const STATE_LABEL = { draft: "draft", proposed: "in review", approved: "approved", changes_requested: "changes requested", rejected: "rejected" } as const;
 
-function Review({ view, parts }: { view: DocumentView; parts: ReadonlyArray<Part> }) {
+function Review({ view, parts, threads, threadLink }: { view: DocumentView; parts: ReadonlyArray<Part>; threads: ReadonlyArray<CommentThread>; threadLink: (id: string, children: ReactNode) => ReactNode }) {
   const queryClient = useQueryClient();
   const decide = useMutation({
     mutationFn: (payload: { decision: "approved" | "changes_requested"; reason?: string }) =>
@@ -28,14 +28,22 @@ function Review({ view, parts }: { view: DocumentView; parts: ReadonlyArray<Part
   const note = parts.includes("implementation")
     ? `You review Design and Implementation${parts.includes("instructions") ? "; the Instructions go to the agent as written" : ""}.`
     : "You review this document.";
+  const open = threads.filter((t) => !t.resolved);
+  // The reviewer's own open threads on this revision (not their agent's): what requesting changes sends back.
+  const mine = open
+    .filter((t) => t.revisionNumber === view.revision.number && t.comments[0]?.mine && !t.comments[0].viaAgent && t.part !== null)
+    .map((t) => ({ id: t.id, where: `${PART_LABEL[t.part!]} · ${t.sectionTitle ?? t.section}`, text: t.comments[0]!.deleted ? "Comment deleted" : t.comments[0]!.body }));
   return (
     <ReviewBanner
       revision={view.revision.number}
       note={note}
       busy={decide.isPending}
       error={decide.error?.message}
+      openThreads={open.length}
+      myThreads={mine}
+      threadLink={threadLink}
       onApprove={() => decide.mutate({ decision: "approved" })}
-      onRequestChanges={(reason) => decide.mutate({ decision: "changes_requested", reason })}
+      onRequestChanges={(reason) => decide.mutate({ decision: "changes_requested", ...(reason ? { reason } : {}) })}
     />
   );
 }
@@ -69,7 +77,7 @@ function About({ view }: { view: DocumentView }) {
                 {view.reviews.map((r) => (
                   <tr key={r.reviewer.id}>
                     <td>{r.reviewer.name}</td>
-                    <td>{r.decision === "pending" ? "Not reviewed yet" : r.decision === "approved" ? "Approved" : `Changes requested: ${r.reason}`}</td>
+                    <td>{r.decision === "pending" ? "Not reviewed yet" : r.decision === "approved" ? "Approved" : `Changes requested${r.reason ? `: ${r.reason}` : ""}`}</td>
                   </tr>
                 ))}
               </tbody>
@@ -106,9 +114,11 @@ export function Spec() {
   // A link to a thread opens the part and tab it is on.
   useEffect(() => {
     const thread = search.thread ? threadsQuery.data?.find((t) => t.id === search.thread) : undefined;
-    const keys = view.data?.sections.filter((s) => s.part === thread?.part).map((s) => s.key) ?? [];
-    if (!thread || !keys.length) return;
-    const section = thread.part === "instructions" ? search.section : keys.includes(thread.section) ? thread.section : keys[0];
+    // A general thread shows on every tab, so it needs no navigating.
+    if (!thread?.part) return;
+    const keys = view.data?.sections.filter((s) => s.part === thread.part).map((s) => s.key) ?? [];
+    if (!keys.length) return;
+    const section = thread.part === "instructions" ? search.section : thread.section && keys.includes(thread.section) ? thread.section : keys[0];
     if (search.part !== thread.part || search.section !== section) {
       void navigate({ to: "/specs/$slug", params: { slug }, search: { ...search, part: thread.part, section }, replace: true, resetScroll: false });
     }
@@ -128,7 +138,9 @@ export function Spec() {
   // Threads of this part, each on its tab; one whose section is gone goes on the part's first tab.
   const keys = new Set(sections.map((s) => s.key));
   const partThreads = (threadsQuery.data ?? []).filter((t) => t.part === part);
-  const tabOf = (t: CommentThread) => (keys.has(t.section) ? t.section : sections[0]?.key);
+  // General threads (a reviewer's note on the whole spec) sit at the top on every tab.
+  const general = (threadsQuery.data ?? []).filter((t) => t.part === null);
+  const tabOf = (t: CommentThread) => (t.section && keys.has(t.section) ? t.section : sections[0]?.key);
   const commentsIn = (key: string) => partThreads.filter((t) => !t.resolved && tabOf(t) === key).length;
   const commented = (section: string, children: ReactNode) => (
     <Comments
@@ -137,7 +149,7 @@ export function Spec() {
       revision={v.revision.number}
       part={part}
       section={section}
-      threads={part === "instructions" ? partThreads : partThreads.filter((t) => tabOf(t) === section)}
+      threads={[...general, ...(part === "instructions" ? partThreads : partThreads.filter((t) => tabOf(t) === section))]}
       focused={search.thread}
       onFocus={focusThread}
     >
@@ -175,7 +187,14 @@ export function Spec() {
             <Link to="/specs/$slug" params={{ slug }} search={{ revision: String(approved) }}>{approved}</Link>.
           </p>
         ) : null}
-        {part !== "instructions" && doc.waitingForMe && doc.status === "in_review" && v.revision.state === "proposed" ? <Review view={v} parts={parts} /> : null}
+        {part !== "instructions" && doc.waitingForMe && doc.status === "in_review" && v.revision.state === "proposed" ? (
+          <Review
+            view={v}
+            parts={parts}
+            threads={threadsQuery.data ?? []}
+            threadLink={(thread, children) => <Link to="/specs/$slug" params={{ slug }} search={{ ...search, thread }} resetScroll={false}>{children}</Link>}
+          />
+        ) : null}
         <div className="content">
           {threadsQuery.error ? <p className="error-text" role="alert">Comments could not be loaded: {threadsQuery.error.message}</p> : null}
           {part === "instructions" && current ? (

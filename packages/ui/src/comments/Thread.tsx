@@ -192,7 +192,11 @@ export function ThreadCard({ thread, focused, actions, onFocus, onShowPassage }:
   return (
     <section className="c-thread" data-focused={focused || undefined} data-resolved={thread.resolved ? true : undefined} aria-label={`Comment by ${first?.author.name ?? "someone"}`} onClick={onClick}>
       <div className="c-where">
-        <QuoteLine quote={thread.quote} onClick={thread.quote && !thread.outdated ? onShowPassage : undefined} />
+        {thread.part === null ? (
+          <p className="c-on c-general">{thread.review ? `Changes requested by ${thread.review.reviewer.name}` : "On the whole spec"}</p>
+        ) : (
+          <QuoteLine quote={thread.quote} onClick={thread.quote && !thread.outdated ? onShowPassage : undefined} />
+        )}
         {thread.outdated ? (
           <span className="pill c-outdated" title={thread.sectionTitle === null ? "This section is not in the revision you are reading" : "The quoted text is not in the revision you are reading"}>
             {thread.sectionTitle === null ? "Section removed" : "Outdated"}

@@ -1,7 +1,7 @@
 // End-to-end check against the local stack: signs in as a seeded member, runs the OAuth flow an MCP
 // client runs (discovery, registration, consent, token), then calls the tools. Run: bun scripts/mcp-smoke.ts
 // Needs DEMO_SIGN_IN=true: it signs in as the demo user. Creates an "Account nicknames" spec with a few comments,
-// then disconnects the agent it connected.
+// requests changes on it, then disconnects the agent it connected.
 const BASE = "http://localhost:1337";
 const REDIRECT = "http://127.0.0.1:9999/callback";
 const cookies = new Map<string, string>();
@@ -78,6 +78,15 @@ step("HTTP resolve", await api("POST", `/api/threads/${threads[0]!.id}/resolutio
 step("list_comments after resolve", await call("list_comments", { document: slug }));
 step("report_progress", await call("report_progress", { document: slug, text: "Writing Behaviour" }));
 step("request_review", await call("request_review", { document: slug }));
+// The person requests changes with an overall note: it becomes a general thread the agent reads and replies to.
+step("HTTP request changes, no note and no comments of mine", await api("POST", `/api/documents/${slug}/decision`, { decision: "changes_requested" }));
+step("HTTP request changes with a note", await api("POST", `/api/documents/${slug}/decision`, { decision: "changes_requested", reason: "Say what happens to nicknames in exports." }));
+step("get_document after changes requested", (await call("get_document", { document: slug, revision: "latest" })).split("\n").find((l) => l.startsWith("changes requested")) ?? "ERROR: no changes-requested line");
+const general = await call("list_comments", { document: slug });
+step("list_comments with the general thread", general);
+const generalId = general.match(/### Thread ([0-9a-f-]{36}) · open · part: null/)?.[1];
+if (!generalId) throw new Error("The change request did not produce a general thread.");
+step("reply_to_comment on the general thread", await call("reply_to_comment", { thread: generalId, body: "Exports now use the nickname; see Behaviour." }));
 step("search_documents", await call("search_documents", { query: "nickname" }));
 step("get_tree", await call("get_tree", {}));
 step("bad input", await call("create_document", { markdown: "no frontmatter" }));

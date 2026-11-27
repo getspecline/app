@@ -1,5 +1,5 @@
 import type { ConnectedAgent, Role, TeamMember } from "@specline/contract";
-import { AgentMark, Avatar, Button, ConfirmDialog, Dialog, Field, formatDate, Loading, Problem, Tag } from "@specline/ui";
+import { AgentMark, Avatar, Button, ConfirmDialog, Dialog, Field, formatDate, Loading, Problem, Tag, usedAgo } from "@specline/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { call } from "../api";
@@ -156,7 +156,7 @@ export function SettingsTeam() {
                       <li key={a.clientId} className="agent-chip" title={`${a.clientName}, connected ${formatDate(a.connectedAt)}`}>
                         <AgentMark />
                         <span>{a.name}</span>
-                        <small>{formatDate(a.connectedAt)}</small>
+                        <small>{usedAgo(a.lastUsedAt)}</small>
                         {canDisconnect ? (
                           <button type="button" className="chip-x" aria-label={`Disconnect ${a.name} (${formatDate(a.connectedAt)}) from ${m.name}`} title="Disconnect" onClick={() => { setError(null); setPending({ kind: "disconnect", member: m, agent: a }); }}>
                             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 5l6 6M11 5l-6 6" /></svg>

@@ -1,10 +1,10 @@
 import { type Actor, type ConnectedAgent, InvalidInput, NotAllowed, NotFound } from "@specline/contract";
-import { type SQL, and, desc, eq, isNull, sql } from "drizzle-orm";
+import { type SQL, and, desc, eq, isNull, lt, sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import { oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken } from "./db/auth-schema.ts";
 import { query, schema, transaction } from "./db/index.ts";
 
-const { agentNames, members } = schema;
+const { agentNames, agentUsage, members } = schema;
 
 const userIdOf = (memberId: string) =>
   query((db) => db.select({ userId: members.userId }).from(members).where(eq(members.id, memberId))).pipe(
@@ -21,18 +21,26 @@ const agentRows = (where: SQL | undefined) =>
         clientName: oauthClient.name,
         customName: agentNames.name,
         connectedAt: oauthConsent.createdAt,
+        lastUsedAt: agentUsage.lastUsedAt,
       })
       .from(oauthConsent)
       .innerJoin(oauthClient, eq(oauthClient.clientId, oauthConsent.clientId))
       .innerJoin(members, eq(members.userId, oauthConsent.userId))
       .leftJoin(agentNames, and(eq(agentNames.memberId, members.id), eq(agentNames.clientId, oauthConsent.clientId)))
+      .leftJoin(agentUsage, and(eq(agentUsage.memberId, members.id), eq(agentUsage.clientId, oauthConsent.clientId)))
       .where(where)
       .orderBy(desc(oauthConsent.createdAt)),
   ).pipe(
     Effect.map((rows) =>
       rows.map((r) => {
         const clientName = r.clientName ?? r.clientId;
-        const agent: ConnectedAgent = { name: r.customName ?? clientName, clientName, clientId: r.clientId, connectedAt: r.connectedAt.toISOString() };
+        const agent: ConnectedAgent = {
+          name: r.customName ?? clientName,
+          clientName,
+          clientId: r.clientId,
+          connectedAt: r.connectedAt.toISOString(),
+          lastUsedAt: r.lastUsedAt?.toISOString() ?? null,
+        };
         return { memberId: r.memberId, agent };
       }),
     ),
@@ -83,6 +91,25 @@ export const agentConnected = (userId: string, clientId: string) =>
     db.select({ id: oauthConsent.id }).from(oauthConsent).where(and(eq(oauthConsent.userId, userId), eq(oauthConsent.clientId, clientId))).limit(1),
   ).pipe(Effect.map((rows) => rows.length > 0));
 
+/** How stale the stored "last used" may get before an MCP call writes it again. */
+const USE_THROTTLE_MS = 60_000;
+
+/**
+ * Notes that a member's agent just made an MCP call. Called on every call, but the row is only
+ * written when the stored time is more than a minute old, so a busy agent does not write constantly.
+ */
+export const recordAgentUse = (memberId: string, clientId: string, at: Date = new Date()) =>
+  query((db) =>
+    db
+      .insert(agentUsage)
+      .values({ memberId, clientId, lastUsedAt: at })
+      .onConflictDoUpdate({
+        target: [agentUsage.memberId, agentUsage.clientId],
+        set: { lastUsedAt: at },
+        setWhere: lt(agentUsage.lastUsedAt, new Date(at.getTime() - USE_THROTTLE_MS)),
+      }),
+  ).pipe(Effect.asVoid);
+
 const MAX_NAME = 60;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -114,7 +141,7 @@ export const renameAgent = (actor: Actor, clientId: string, name: string | null)
     }),
   );
 
-/** Disconnects an agent: removes the member's consent, its name, and revokes the tokens issued to it for them. */
+/** Disconnects an agent: removes the member's consent, its name and last use, and revokes the tokens issued to it for them. */
 export const disconnectAgent = (memberId: string, clientId: string) =>
   transaction(
     Effect.gen(function* () {
@@ -125,7 +152,9 @@ export const disconnectAgent = (memberId: string, clientId: string) =>
           )
         : [];
       if (removed.length === 0) return yield* new NotFound({ what: "connected agent", id: clientId });
-      yield* query((db) => db.delete(agentNames).where(and(eq(agentNames.memberId, memberId), eq(agentNames.clientId, clientId))));
+      for (const table of [agentNames, agentUsage]) {
+        yield* query((db) => db.delete(table).where(and(eq(table.memberId, memberId), eq(table.clientId, clientId))));
+      }
       const revoked = new Date();
       for (const table of [oauthRefreshToken, oauthAccessToken]) {
         yield* query((db) =>

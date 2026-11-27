@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import * as Exit from "effect/Exit";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Actor } from "@specline/contract";
-import { agentConnected, connectedAgents, disconnectAgent, disconnectMemberAgent, everConnectedAgent, renameAgent } from "./agents.ts";
+import { agentConnected, connectedAgents, disconnectAgent, disconnectMemberAgent, everConnectedAgent, recordAgentUse, renameAgent } from "./agents.ts";
 import { oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken, user } from "./db/auth-schema.ts";
 import { query } from "./db/index.ts";
 import { addMember, linkUser, listTeam } from "./members.ts";
@@ -130,6 +130,32 @@ describe("agents across the team", () => {
 
   it("an admin acting through an agent cannot disconnect someone else's", async () => {
     expect(errorTag(await db.exit(disconnectMemberAgent({ ...ilse, viaAgent: true, clientName: "Cursor" }, ottoId, "c3")))).toBe("NotAllowed");
+  });
+});
+
+describe("recordAgentUse", () => {
+  const usedAt = async () => (await db.run(connectedAgents(memberId))).find((a) => a.clientId === "c2")!.lastUsedAt;
+
+  it("is null until the agent makes a call, then records when", async () => {
+    expect(await usedAt()).toBeNull();
+    const first = new Date("2026-03-01T10:00:00Z");
+    await db.run(recordAgentUse(memberId, "c2", first));
+    expect(await usedAt()).toBe(first.toISOString());
+  });
+
+  it("writes at most once a minute", async () => {
+    await db.run(recordAgentUse(memberId, "c2", new Date("2026-03-01T10:00:40Z")));
+    expect(await usedAt()).toBe("2026-03-01T10:00:00.000Z");
+    await db.run(recordAgentUse(memberId, "c2", new Date("2026-03-01T10:01:01Z")));
+    expect(await usedAt()).toBe("2026-03-01T10:01:01.000Z");
+  });
+
+  it("keeps the agent's custom name, and shows on the team page", async () => {
+    await db.run(renameAgent(ilse, "c2", "Cursor at work"));
+    await db.run(recordAgentUse(memberId, "c2", new Date("2026-03-01T11:00:00Z")));
+    const [agent] = (await db.run(listTeam)).find((m) => m.id === memberId)!.agents;
+    expect(agent).toMatchObject({ name: "Cursor at work", lastUsedAt: "2026-03-01T11:00:00.000Z" });
+    await db.run(renameAgent(ilse, "c2", null));
   });
 });
 

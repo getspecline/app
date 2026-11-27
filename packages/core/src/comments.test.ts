@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import { beforeAll, describe, expect, it } from "vitest";
 import { deleteComment, listThreads, reply, setResolved, startThread, toggleReaction } from "./comments.ts";
-import { createDocument, getDocument, listDocuments, submitRevision } from "./documents.ts";
+import { createDocument, decide, getDocument, listDocuments, requestReview, submitRevision } from "./documents.ts";
 import { addMember } from "./members.ts";
 import { testDatabase } from "./test/db.ts";
 
@@ -229,5 +229,70 @@ describe("threads across revisions", () => {
     expect(thread).toMatchObject({ revisionNumber: 1, outdated: false });
     const latest = await db.run(listThreads(ana, doc.slug, { revision: "latest" }));
     expect(latest.find((t) => t.id === thread.id)!.outdated).toBe(true);
+  });
+});
+
+describe("requesting changes", () => {
+  const inReview = async () => {
+    const doc = await db.run(createDocument(ilse, spec("Held until a second person approves.")));
+    await db.run(requestReview(ilse, doc.slug, ["ana@frontyr.example"]));
+    return doc.slug;
+  };
+
+  it("needs a note when the reviewer left no open comments of their own on the revision", async () => {
+    const doc = await inReview();
+    // Someone else's comment, the reviewer's resolved one, or one their agent left, does not count.
+    await db.run(startThread(tomas, doc, { part: "design", section: "overview", body: "Not Ana's" }));
+    await db.run(startThread({ ...ana, viaAgent: true, clientName: "Claude Code" }, doc, { part: "design", section: "overview", body: "Ana's agent" }));
+    const resolved = await db.run(startThread(ana, doc, { part: "design", section: "overview", body: "Fine now" }));
+    await db.run(setResolved(ana, resolved.id, true));
+    const result = await outcome(decide(ana, doc, "changes_requested", "  "));
+    expect(result.error?._tag).toBe("InvalidInput");
+  });
+
+  it("needs no note when the reviewer has open comments on the revision, and then adds no thread", async () => {
+    const doc = await inReview();
+    await db.run(startThread(ana, doc, { part: "design", section: "behaviour", quote: quote("second person"), body: "Which person?" }));
+    expect(await db.run(decide(ana, doc, "changes_requested"))).toMatchObject({ status: "in_progress", threadId: null });
+    const view = await db.run(getDocument(doc, { revision: "latest" }));
+    expect(view.reviews[0]).toMatchObject({ decision: "changes_requested", reason: null });
+    expect(await db.run(listThreads(ana, doc))).toHaveLength(1);
+  });
+
+  it("turns the note into a general thread by the reviewer, linked to the review, kept as the reason too", async () => {
+    const doc = await inReview();
+    const { threadId } = await db.run(decide(ana, doc, "changes_requested", " Split the limits into their own tab. "));
+    const [thread] = await db.run(listThreads(ilse, doc, { revision: "latest" }));
+    expect(thread).toMatchObject({
+      id: threadId,
+      part: null,
+      section: null,
+      sectionTitle: null,
+      quote: null,
+      outdated: false,
+      resolved: null,
+      review: { reviewer: { id: ana.memberId, name: "Ana Silva" } },
+      revisionNumber: 1,
+    });
+    expect(thread!.comments[0]).toMatchObject({ body: "Split the limits into their own tab.", author: { name: "Ana Silva" }, viaAgent: false });
+    const view = await db.run(getDocument(doc, { revision: "latest" }));
+    expect(view.reviews[0]!.reason).toBe("Split the limits into their own tab.");
+    expect(view.document.openThreads).toBe(1);
+  });
+
+  it("works like any other thread: never outdated, agents reply, people resolve", async () => {
+    const doc = await inReview();
+    const { threadId } = await db.run(decide(ana, doc, "changes_requested", "Rework it."));
+    await db.run(submitRevision(ilseAgent, doc, spec("Held until two admins approve.\n\n# Limits\nUp to 10k.")));
+    await db.run(reply(ilseAgent, threadId!, "Reworked in revision 2."));
+    let [thread] = await db.run(listThreads(ana, doc, { revision: "latest", status: "open" }));
+    expect(thread).toMatchObject({ id: threadId, outdated: false, canResolve: true });
+    expect(thread!.comments.map((c) => c.body)).toEqual(["Rework it.", "Reworked in revision 2."]);
+
+    expect((await outcome(setResolved(ilseAgent, threadId!, true))).error?._tag).toBe("NotAllowed");
+    await db.run(setResolved(ana, threadId!, true));
+    [thread] = await db.run(listThreads(ana, doc, { revision: "latest" }));
+    expect(thread!.resolved?.by.name).toBe("Ana Silva");
+    expect(await db.run(listThreads(ana, doc, { status: "open" }))).toHaveLength(0);
   });
 });

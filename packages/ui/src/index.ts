@@ -1,7 +1,7 @@
 // App primitives
 export { Avatar, pixelAvatar } from "./app/Avatar";
 export { Menu } from "./app/Menu";
-export { AgentMark, ago, Button, CommentCount, type DocStatus, Empty, Field, formatDate, LiveActivity, Loading, Mark, PageHead, Problem, Segmented, STATUS_LABEL, StatusPill, Tag } from "./app/primitives";
+export { AgentMark, ago, Button, CommentCount, type DocStatus, Empty, Field, formatDate, LiveActivity, Loading, Mark, PageHead, Problem, Segmented, STATUS_LABEL, StatusPill, Tag, usedAgo } from "./app/primitives";
 export { type TabItem, Tabs } from "./app/Tabs";
 export { TopBar } from "./app/TopBar";
 export { AuthLayout } from "./app/AuthLayout";
@@ -14,7 +14,7 @@ export { Celebrate, Steps } from "./app/Steps";
 export { Diagram } from "./spec/diagrams/Diagram";
 export { Markdown } from "./spec/Markdown";
 export { type OpenQuestion, openQuestions } from "./spec/open-questions";
-export { InstructionsView, PartsRow, ReviewBanner, SectionTabs, SectionView, SpecFooter, SpecHero } from "./spec/SpecPage";
+export { InstructionsView, PartsRow, ReviewBanner, type ReviewThread, SectionTabs, SectionView, SpecFooter, SpecHero } from "./spec/SpecPage";
 export { Stepper } from "./spec/Stepper";
 export { Viewer } from "./spec/Viewer";
 export { Showcase } from "./showcase/Showcase";

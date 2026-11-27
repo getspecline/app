@@ -40,6 +40,7 @@ button.c-quote { cursor: pointer; }
 button.c-quote:hover { color: var(--ink); }
 .c-thread[data-focused] .c-quote { border-left-color: #f7d977; }
 .c-on { margin: 0; font-weight: 600; font-size: 13px; color: var(--soft); }
+.c-general { color: var(--sky-ink); }
 .c-outdated { flex-shrink: 0; }
 .c-thread:has(.c-outdated) .c-quote { text-decoration: line-through; text-decoration-color: var(--soft); }
 

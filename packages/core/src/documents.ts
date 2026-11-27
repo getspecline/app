@@ -21,7 +21,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { type Database, Db, query, schema, transaction } from "./db/index.ts";
 
-const { documents, revisions, sections, reviews, events, members, commentThreads } = schema;
+const { documents, revisions, sections, reviews, events, members, commentThreads, comments } = schema;
 
 /** How many approvals a revision needs. One for now; a workspace setting later. */
 export const REQUIRED_APPROVALS = 1;
@@ -237,14 +237,17 @@ export const requestReview = (actor: Actor, idOrSlug: string, named: ReadonlyArr
     }),
   );
 
-/** A reviewer approves the revision under review or asks for changes. Only people decide, never agents. */
+/**
+ * A reviewer approves the revision under review or asks for changes. Only people decide, never agents.
+ * Changes are asked for in comment threads: the reviewer's open threads on the revision, plus an
+ * optional note that becomes a general thread on the whole document (and stays as the review's reason).
+ * The note is required only when the reviewer has no open threads of their own on the revision.
+ */
 export const decide = (actor: Actor, idOrSlug: string, decision: Decision, reason?: string) =>
   transaction(
     Effect.gen(function* () {
       if (actor.viaAgent) return yield* new NotAllowed({ reason: "Agents cannot approve or request changes. A person has to decide." });
-      if (decision === "changes_requested" && !reason?.trim()) {
-        return yield* new InvalidInput({ reason: "Say what needs to change." });
-      }
+      const note = reason?.trim() || null;
       const document = yield* findDocument(idOrSlug);
       const revisionId = document.latestRevisionId!;
       const [review] = yield* query((db) =>
@@ -258,18 +261,41 @@ export const decide = (actor: Actor, idOrSlug: string, decision: Decision, reaso
       if (document.status !== "in_review") {
         return yield* new WrongStatus({ status: document.status, reason: "This document is not in review." });
       }
+      if (decision === "changes_requested" && !note) {
+        const mine = yield* query((db) =>
+          db
+            .select({ id: commentThreads.id })
+            .from(commentThreads)
+            // Started by the reviewer themselves, not by an agent acting for them.
+            .innerJoin(comments, and(eq(comments.threadId, commentThreads.id), eq(comments.authorId, actor.memberId), eq(comments.viaAgent, false)))
+            .where(and(eq(commentThreads.revisionId, revisionId), eq(commentThreads.authorId, actor.memberId), isNull(commentThreads.resolvedAt)))
+            .limit(1),
+        );
+        if (mine.length === 0) return yield* new InvalidInput({ reason: "Say what needs to change: comment on the spec, or add a note." });
+      }
 
       yield* query((db) =>
         db
           .update(reviews)
-          .set({ decision, reason: reason?.trim() || null, decidedAt: new Date() })
+          .set({ decision, reason: note, decidedAt: new Date() })
           .where(eq(reviews.id, review.id)),
       );
 
       let status: DocumentRow["status"] = "in_review";
+      let threadId: string | null = null;
       if (decision === "changes_requested") {
         status = "in_progress";
         yield* query((db) => db.update(revisions).set({ state: "changes_requested" }).where(eq(revisions.id, revisionId)));
+        if (note) {
+          const [thread] = yield* query((db) =>
+            db
+              .insert(commentThreads)
+              .values({ documentId: document.id, revisionId, part: null, sectionKey: null, reviewId: review.id, authorId: actor.memberId })
+              .returning({ id: commentThreads.id }),
+          );
+          threadId = thread!.id;
+          yield* query((db) => db.insert(comments).values({ threadId: thread!.id, authorId: actor.memberId, viaAgent: false, clientName: null, body: note }));
+        }
       } else {
         const approvals = yield* query((db) =>
           db.select().from(reviews).where(and(eq(reviews.revisionId, revisionId), eq(reviews.decision, "approved"))),
@@ -285,8 +311,8 @@ export const decide = (actor: Actor, idOrSlug: string, decision: Decision, reaso
           .set({ status, updatedAt: new Date(), ...(status === "approved" ? { approvedRevisionId: revisionId } : {}) })
           .where(eq(documents.id, document.id)),
       );
-      yield* record(actor, document.id, decision, reason?.trim() || null);
-      return { id: document.id, status };
+      yield* record(actor, document.id, decision, note);
+      return { id: document.id, status, threadId };
     }),
   );
 

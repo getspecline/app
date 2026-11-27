@@ -115,7 +115,8 @@ export const files = pgTable("files", {
 
 /**
  * A comment thread, anchored to a section (part + key) of the revision it was written on, and
- * optionally to quoted text in it. Threads follow the document across revisions.
+ * optionally to quoted text in it. Threads follow the document across revisions. A general thread
+ * has no part or section: it is about the document as a whole, and comes from a review's note.
  */
 export const commentThreads = pgTable(
   "comment_threads",
@@ -123,8 +124,10 @@ export const commentThreads = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     documentId: uuid("document_id").notNull().references(() => documents.id, { onDelete: "cascade" }),
     revisionId: uuid("revision_id").notNull().references(() => revisions.id, { onDelete: "cascade" }),
-    part: text("part", { enum: ["design", "implementation", "instructions"] }).notNull(),
-    sectionKey: text("section_key").notNull(),
+    part: text("part", { enum: ["design", "implementation", "instructions"] }),
+    sectionKey: text("section_key"),
+    /** The review whose "request changes" note started this general thread. */
+    reviewId: uuid("review_id").references(() => reviews.id, { onDelete: "set null" }),
     quote: text("quote"),
     quotePrefix: text("quote_prefix"),
     quoteSuffix: text("quote_suffix"),
@@ -175,6 +178,17 @@ export const agentNames = pgTable(
     clientId: text("client_id").notNull().references(() => oauthClient.clientId, { onDelete: "cascade" }),
     name: text("name").notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.memberId, t.clientId] })],
+);
+
+/** When a member's agent last made an authenticated MCP call. Written at most once a minute per agent. */
+export const agentUsage = pgTable(
+  "agent_usage",
+  {
+    memberId: uuid("member_id").notNull().references(() => members.id),
+    clientId: text("client_id").notNull().references(() => oauthClient.clientId, { onDelete: "cascade" }),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }).notNull(),
   },
   (t) => [primaryKey({ columns: [t.memberId, t.clientId] })],
 );

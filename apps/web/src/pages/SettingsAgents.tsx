@@ -1,5 +1,5 @@
 import { AGENT_GUIDE, type ConnectedAgent } from "@specline/contract";
-import { AgentMark, Button, ConfirmDialog, CopyField, EditableText, formatDate, Loading, Markdown, Problem } from "@specline/ui";
+import { AgentMark, Button, ConfirmDialog, CopyField, EditableText, formatDate, Loading, Markdown, Problem, usedAgo } from "@specline/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { call } from "../api";
@@ -60,7 +60,7 @@ export function SettingsAgents() {
                     await refresh();
                   }}
                 />
-                <small>{a.name === a.clientName ? "" : `${a.clientName} · `}Connected {formatDate(a.connectedAt)}</small>
+                <small>{a.name === a.clientName ? "" : `${a.clientName} · `}Connected {formatDate(a.connectedAt)} · {usedAgo(a.lastUsedAt)}</small>
               </div>
               <Button small onClick={() => { setError(null); setDisconnecting(a); }} aria-label={`Disconnect ${a.name} (connected ${formatDate(a.connectedAt)})`}>Disconnect</Button>
             </li>

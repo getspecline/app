@@ -44,24 +44,31 @@ const describeView = (view: DocumentView) => {
     d.path.length ? `path: ${d.path.join(" / ")}` : null,
     d.summary ? `summary: ${d.summary}` : null,
     d.openThreads ? `open comments: ${d.openThreads} (read them with list_comments)` : null,
-    view.reviews.length
-      ? `reviews: ${view.reviews.map((r) => `${r.reviewer.name} ${r.decision}${r.reason ? ` ("${r.reason}")` : ""}`).join("; ")}`
+    view.reviews.length ? `reviews: ${view.reviews.map((r) => `${r.reviewer.name} ${r.decision}`).join("; ")}` : null,
+    view.revisions[0]?.state === "changes_requested"
+      ? `changes requested on revision ${view.revisions[0].number}: what to change is in the open comment threads. Call list_comments, address every open thread in a new revision (submit_revision), then reply_to_comment on each one.`
       : null,
   ].filter(Boolean);
   const body = view.sections.map((s) => `## [${s.part}] ${s.title}\n\n${s.markdown}`).join("\n\n");
   return `${header.join("\n")}\n\n${body}`;
 };
 
-/** Added to the guide's short instructions: how agents take part in comment threads. */
-export const COMMENT_INSTRUCTIONS =
-  "People comment on specs in the web app, anchored to a section and often to quoted text. Before you revise a document, call list_comments and take every open thread into account. After submitting the revision, reply_to_comment on each thread you acted on, saying in one or two sentences what you changed (or why you did not). Do not try to resolve threads: the person who started a thread, the document owner or an admin resolves it. Use add_comment to ask reviewers a question about a specific passage instead of guessing.";
-
 const describeThreads = (slug: string, threads: ReadonlyArray<CommentThread>, open: boolean) => {
   if (threads.length === 0) return open ? `No open comments on "${slug}".` : `No comments on "${slug}".`;
   const blocks = threads.map((t) => {
-    const where = `[${t.part}] ${t.sectionTitle ?? `${t.section} (section no longer in the latest revision)`}`;
+    const where =
+      t.part === null
+        ? `part: null (general, on the whole document)`
+        : `[${t.part}] ${t.sectionTitle ?? `${t.section} (section no longer in the latest revision)`}`;
     const state = t.resolved ? `resolved by ${t.resolved.by.name}` : "open";
-    const anchor = t.quote ? `On: "${t.quote.text}"${t.outdated ? " (outdated: this text is no longer in the latest revision)" : ""}` : `On the whole section${t.outdated ? " (outdated)" : ""}`;
+    const anchor =
+      t.part === null
+        ? t.review
+          ? `Changes requested by ${t.review.reviewer.name}: their overall note on revision ${t.revisionNumber}`
+          : "On the whole document"
+        : t.quote
+          ? `On: "${t.quote.text}"${t.outdated ? " (outdated: this text is no longer in the latest revision)" : ""}`
+          : `On the whole section${t.outdated ? " (outdated)" : ""}`;
     const comments = t.comments.map((c, i) => {
       const who = `${c.author.name}${c.viaAgent ? ` via ${c.clientName ?? "agent"}` : ""}`;
       return `${i === 0 ? "-" : "  - reply:"} ${who}: ${c.deleted ? "(deleted)" : c.body}`;
@@ -79,7 +86,7 @@ export const makeMcpHandler = (db: Database) =>
   createMcpHandler(
   (context) => {
     const actor = context.authInfo?.extra?.actor as Actor | undefined;
-    const server = new McpServer({ name: "specline", version: "0.1.0" }, { instructions: `${AGENT_INSTRUCTIONS}\n\n${COMMENT_INSTRUCTIONS}` });
+    const server = new McpServer({ name: "specline", version: "0.1.0" }, { instructions: AGENT_INSTRUCTIONS });
 
     /** Runs a core effect as the agent's member; failures become readable tool errors. */
     const run = async <A, E>(effect: Effect.Effect<A, E, Db>, render: (value: A) => ReturnType<typeof text>) => {
@@ -215,7 +222,7 @@ export const makeMcpHandler = (db: Database) =>
       "submit_revision",
       {
         description:
-          "Save a new revision of a document from the full Markdown file. Once a document is approved, a new revision is a proposal: the approved one stays live until the proposal passes review. Read open comments with list_comments first, and afterwards reply_to_comment on each one you addressed.",
+          "Save a new revision of a document from the full Markdown file. Once a document is approved, a new revision is a proposal: the approved one stays live until the proposal passes review. Read open comments with list_comments first and address every one; afterwards reply_to_comment on each, saying what changed or why not.",
         inputSchema: input(Schema.Struct({ document: Schema.String, markdown: Schema.String })),
       },
       async (args) =>
@@ -244,7 +251,7 @@ export const makeMcpHandler = (db: Database) =>
       "list_comments",
       {
         description:
-          "Comment threads people left on a document, each anchored to a section and often to quoted text, with replies. Open threads only unless you ask for all. 'outdated' means the quoted text or the section is no longer in the latest revision. Read these before revising a document.",
+          "Comment threads people left on a document, each anchored to a section and often to quoted text, with replies. General threads (part: null) are about the whole document: a reviewer's overall note when requesting changes. Open threads only unless you ask for all. 'outdated' means the quoted text or the section is no longer in the latest revision. Read these before revising a document, and address every open one.",
         inputSchema: input(
           Schema.Struct({
             document: Schema.String.annotate({ description: "Slug or id" }),
@@ -290,7 +297,7 @@ export const makeMcpHandler = (db: Database) =>
       "reply_to_comment",
       {
         description:
-          "Reply to a comment thread, for example to say how you addressed it in a new revision. You cannot resolve threads; the person who started it, the document owner or an admin does.",
+          "Reply to a comment thread, general ones included, for example to say how you addressed it in a new revision. You cannot resolve threads; the person who started it, the document owner or an admin does.",
         inputSchema: input(
           Schema.Struct({
             thread: Schema.String.annotate({ description: "The thread id from list_comments" }),

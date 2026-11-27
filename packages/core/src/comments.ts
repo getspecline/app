@@ -134,8 +134,9 @@ const threadViews = (actor: Actor, document: DocumentRow, revisionId: string, th
     const revisionNumber = new Map(numbers.map((r) => [r.id, r.number]));
 
     return threads.map((thread): CommentThread => {
-      const section = sectionRows.find((s) => s.part === thread.part && s.key === thread.sectionKey);
-      const outdated = !section || (thread.quote !== null && findQuote(section.markdown, thread.quote) === null);
+      const general = thread.part === null;
+      const section = general ? undefined : sectionRows.find((s) => s.part === thread.part && s.key === thread.sectionKey);
+      const outdated = !general && (!section || (thread.quote !== null && findQuote(section.markdown, thread.quote) === null));
       return {
         id: thread.id,
         documentId: thread.documentId,
@@ -145,6 +146,7 @@ const threadViews = (actor: Actor, document: DocumentRow, revisionId: string, th
         sectionTitle: section?.title ?? null,
         quote: thread.quote === null ? null : { text: thread.quote, prefix: thread.quotePrefix ?? "", suffix: thread.quoteSuffix ?? "" },
         outdated,
+        review: thread.reviewId ? { reviewer: { id: thread.authorId, name: people.get(thread.authorId) ?? "Unknown" } } : null,
         resolved:
           thread.resolvedAt && thread.resolvedBy
             ? { by: { id: thread.resolvedBy, name: people.get(thread.resolvedBy) ?? "Unknown" }, at: thread.resolvedAt.toISOString() }

@@ -18,6 +18,7 @@ import {
   memberByUserId,
   removeMember,
   renameAgent,
+  recordAgentUse,
   reply,
   setResolved,
   startThread,
@@ -103,7 +104,8 @@ const revisionParam = (value: string | undefined) =>
 
 /**
  * The member behind an OAuth access token, acting as an agent. "disconnected" when the member has
- * since revoked the agent: its JWT is still valid, but the consent behind it is gone.
+ * since revoked the agent: its JWT is still valid, but the consent behind it is gone. Also notes
+ * when the agent was last used, for Settings.
  */
 const agentActor = async (db: Database, claims: Record<string, unknown>): Promise<Actor | "disconnected" | null> => {
   const run = <A, E>(effect: Effect.Effect<A, E, Db>) => Effect.runPromise(Effect.provideService(effect, Db, db));
@@ -111,6 +113,8 @@ const agentActor = async (db: Database, claims: Record<string, unknown>): Promis
   if (!member) return null;
   const clientId = typeof claims.azp === "string" ? claims.azp : typeof claims.client_id === "string" ? claims.client_id : null;
   if (!clientId || !(await run(agentConnected(member.userId!, clientId)))) return "disconnected";
+  // Throttled in core: written at most once a minute per agent.
+  await run(recordAgentUse(member.id, clientId));
   const [client] = clientId
     ? await db.select({ name: oauthClient.name }).from(oauthClient).where(eq(oauthClient.clientId, clientId))
     : [];

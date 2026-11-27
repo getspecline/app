@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from "react";
-import { Button, type DocStatus, StatusPill } from "../app/primitives";
+import { Dialog } from "../app/Dialog";
+import { Button, type DocStatus, Field, StatusPill } from "../app/primitives";
 import { Tabs } from "../app/Tabs";
 import { Bubble } from "../comments/Thread";
 import { Markdown } from "./Markdown";
@@ -74,40 +75,95 @@ const ReviewIcon = () => (
   </svg>
 );
 
-/** Asks the reviewer to decide. Requesting changes asks what needs to change first. */
-export function ReviewBanner({ revision, note, busy, error, onApprove, onRequestChanges }: { revision: number; note: string; busy?: boolean; error?: string | null; onApprove: () => void; onRequestChanges: (reason: string) => void }) {
-  const [asking, setAsking] = useState(false);
+/** One of the reviewer's own open threads on the revision, as the request-changes dialog lists it. */
+export interface ReviewThread {
+  id: string;
+  /** Where it is, e.g. "Design · Behaviour". */
+  where: string;
+  /** Its first comment. */
+  text: string;
+}
+
+/**
+ * Asks the reviewer to decide. Requesting changes shows the open threads they left on this revision and
+ * takes an optional overall note, required only when they left none. Approving while threads are still
+ * open asks first.
+ */
+export function ReviewBanner({ revision, note, busy, error, openThreads, myThreads, threadLink, onApprove, onRequestChanges }: { revision: number; note: string; busy?: boolean; error?: string | null; openThreads: number; myThreads: ReadonlyArray<ReviewThread>; threadLink: (id: string, children: ReactNode) => ReactNode; onApprove: () => void; onRequestChanges: (note: string) => void }) {
+  const [asking, setAsking] = useState<"approve" | "changes" | null>(null);
   const [reason, setReason] = useState("");
+  const noteRequired = myThreads.length === 0;
+  const close = () => setAsking(null);
+  const failed = error ? <p className="error-text" role="alert">{error}</p> : null;
   return (
-    <section className="review" aria-label="Review">
-      <ReviewIcon />
-      <div>
-        <h2>Waiting for your review</h2>
-        <p>Revision {revision}. {note}</p>
-      </div>
-      {asking ? null : (
-        <div className="actions">
-          <Button variant="fill" disabled={busy} onClick={onApprove}>Approve</Button>
-          <Button disabled={busy} onClick={() => setAsking(true)}>Request changes</Button>
+    <>
+      <section className="review" aria-label="Review">
+        <ReviewIcon />
+        <div>
+          <h2>Waiting for your review</h2>
+          <p>Revision {revision}. {note}</p>
         </div>
-      )}
-      {asking ? (
+        <div className="actions">
+          <Button variant="fill" disabled={busy} onClick={() => (openThreads ? setAsking("approve") : onApprove())}>Approve</Button>
+          <Button disabled={busy} onClick={() => setAsking("changes")}>Request changes</Button>
+        </div>
+        {asking ? null : failed}
+      </section>
+
+      <Dialog
+        open={asking === "approve"}
+        onClose={close}
+        title={`Approve with ${openThreads} open comment${openThreads === 1 ? "" : "s"}?`}
+        actions={
+          <>
+            <Button variant="fill" disabled={busy} onClick={onApprove}>{busy ? "Approving…" : "Approve"}</Button>
+            <Button onClick={close}>Cancel</Button>
+          </>
+        }
+      >
+        <p className="dialog-text">{openThreads === 1 ? "One comment thread is" : `${openThreads} comment threads are`} still open on this spec. {openThreads === 1 ? "It stays" : "They stay"} open after you approve.</p>
+        {failed}
+      </Dialog>
+
+      <Dialog open={asking === "changes"} onClose={close} title="Request changes">
         <form
+          className="form review-changes"
           onSubmit={(e) => {
             e.preventDefault();
-            onRequestChanges(reason);
+            onRequestChanges(reason.trim());
           }}
         >
-          <label className="visually-hidden" htmlFor="review-reason">What needs to change?</label>
-          <textarea id="review-reason" className="input" required rows={3} placeholder="What needs to change?" value={reason} onChange={(e) => setReason(e.target.value)} autoFocus />
-          <div className="actions">
-            <Button variant="fill" type="submit" disabled={busy}>Request changes</Button>
-            <Button onClick={() => setAsking(false)}>Cancel</Button>
+          {myThreads.length ? (
+            <>
+              <p className="dialog-text">Your {myThreads.length === 1 ? "comment" : `${myThreads.length} comments`} on revision {revision} {myThreads.length === 1 ? "goes" : "go"} to the author:</p>
+              <ul className="review-threads">
+                {myThreads.map((t) => (
+                  <li key={t.id} onClick={close}>
+                    {threadLink(
+                      t.id,
+                      <>
+                        <small>{t.where}</small>
+                        <span>{t.text}</span>
+                      </>,
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <p className="dialog-text">Say what needs to change, or cancel and comment on the spec where it needs to change.</p>
+          )}
+          <Field label={noteRequired ? "What needs to change?" : "Overall note (optional)"}>
+            <textarea className="input" rows={3} required={noteRequired} value={reason} onChange={(e) => setReason(e.target.value)} autoFocus={noteRequired} />
+          </Field>
+          {failed}
+          <div className="actions dialog-actions">
+            <Button variant="fill" type="submit" disabled={busy || (noteRequired && !reason.trim())}>{busy ? "Sending…" : "Request changes"}</Button>
+            <Button onClick={close}>Cancel</Button>
           </div>
         </form>
-      ) : null}
-      {error ? <p className="error-text" role="alert">{error}</p> : null}
-    </section>
+      </Dialog>
+    </>
   );
 }
 

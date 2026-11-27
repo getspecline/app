@@ -75,6 +75,13 @@ export function ago(iso: string): string {
   return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 }
 
+/** When an agent was last used: "Used 5 min ago", "Used yesterday", "Never used". */
+export function usedAgo(iso: string | null): string {
+  if (!iso) return "Never used";
+  const when = ago(iso);
+  return `Used ${when === "Just now" || when === "Yesterday" ? when.toLowerCase() : when}`;
+}
+
 /** A small pastel label: "Research", "You", "Invited, not joined yet". */
 export function Tag({ tone, children, title }: { tone?: "mint" | "butter" | "lilac" | "sky" | "peach"; children: ReactNode; title?: string }) {
   return <span className="pill" data-tone={tone} title={title}>{children}</span>;

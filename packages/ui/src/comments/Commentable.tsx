@@ -55,9 +55,10 @@ export function CommentTools() {
   );
 }
 
-/** Orders threads as they appear in the text; threads without a passage first. */
+/** Orders threads as they appear in the text: general threads (on the whole spec) first, then those without a passage. */
 const inTextOrder = (threads: ReadonlyArray<CommentThread>, ranges: Map<string, Range>) =>
   [...threads].sort((a, b) => {
+    if ((a.part === null) !== (b.part === null)) return a.part === null ? -1 : 1;
     const ra = ranges.get(a.id);
     const rb = ranges.get(b.id);
     if (!ra || !rb) return (ra ? 1 : 0) - (rb ? 1 : 0);

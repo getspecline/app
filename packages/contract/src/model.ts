@@ -167,21 +167,27 @@ export type Comment = typeof Comment.Type;
 export const Resolution = Schema.Struct({ by: Person, at: Schema.String });
 export type Resolution = typeof Resolution.Type;
 
-/** A thread of comments anchored to a section, and optionally to a quote in it. */
+/**
+ * A thread of comments anchored to a section, and optionally to a quote in it. A general thread
+ * (part and section null) is about the whole document: a reviewer's note when requesting changes.
+ */
 export const CommentThread = Schema.Struct({
   id: Schema.String,
   documentId: Schema.String,
   /** The revision the thread was started on. */
   revisionNumber: Schema.Number,
-  part: Part,
-  /** The section's key within its part. */
-  section: Schema.String,
-  /** The section's title in the revision asked for, or null when that revision no longer has it. */
+  /** Null for a general thread. */
+  part: Schema.NullOr(Part),
+  /** The section's key within its part; null for a general thread. */
+  section: Schema.NullOr(Schema.String),
+  /** The section's title in the revision asked for, or null when that revision no longer has it (or the thread is general). */
   sectionTitle: Schema.NullOr(Schema.String),
-  /** Null when the thread is about the whole section. */
+  /** Null when the thread is about the whole section (or the whole document). */
   quote: Schema.NullOr(Quote),
-  /** The section is gone, or the quote no longer occurs in it, in the revision asked for. */
+  /** The section is gone, or the quote no longer occurs in it, in the revision asked for. A general thread never is. */
   outdated: Schema.Boolean,
+  /** The review whose "request changes" note started this general thread, else null. */
+  review: Schema.NullOr(Schema.Struct({ reviewer: Person })),
   resolved: Schema.NullOr(Resolution),
   /** True when the current member may resolve it: its author, the document owner or an admin. */
   canResolve: Schema.Boolean,
@@ -199,6 +205,8 @@ export const ConnectedAgent = Schema.Struct({
   /** The name the client registered with, e.g. "Claude Code". Past work is attributed with this. */
   clientName: Schema.String,
   connectedAt: Schema.String,
+  /** When it last made an MCP call (to the minute); null if it never has. */
+  lastUsedAt: Schema.NullOr(Schema.String),
   /** The OAuth client id; pass it to disconnectAgent or renameAgent. */
   clientId: Schema.String,
 });
