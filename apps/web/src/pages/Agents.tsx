@@ -1,9 +1,8 @@
 import { AGENT_GUIDE } from "@specline/contract";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { ago, Button, Loading, Markdown, PageHead, Problem } from "@specline/ui";
 import { call } from "../api";
-import { Markdown } from "../Markdown";
-import { ago, Loading, PageHead, Problem } from "../ui";
 
 export const useAgents = () =>
   useQuery({ queryKey: ["agents"], queryFn: () => call((api) => api.documents.agents()), refetchInterval: 5_000 });
@@ -13,8 +12,8 @@ function Copy({ text }: { text: string }) {
   return (
     <div className="copy">
       <pre>{text}</pre>
-      <button
-        className="btn"
+      <Button
+        small
         onClick={async () => {
           await navigator.clipboard.writeText(text);
           setCopied(true);
@@ -22,7 +21,7 @@ function Copy({ text }: { text: string }) {
         }}
       >
         {copied ? "Copied" : "Copy"}
-      </button>
+      </Button>
     </div>
   );
 }
@@ -37,7 +36,7 @@ export function Onboarding() {
   const prompt = "Use specline to write a spec for <your idea>. Follow its guide, and ask me to review it when the draft is ready.";
 
   return (
-    <ol className="steps">
+    <ol className="onboarding">
       <li>
         <h3>Add specline to your agent</h3>
         <div className="seg" role="group" aria-label="Agent">
@@ -87,8 +86,8 @@ export function Agents() {
         <h2 className="group-title">Your agents <span>{agents.data?.agents.length ?? ""}</span></h2>
         {agents.data?.agents.length ? (
           <ul className="rows">
-            {agents.data.agents.map((a) => (
-              <li key={a.name + a.connectedAt}>
+            {agents.data.agents.map((a, i) => (
+              <li key={`${a.name}-${a.connectedAt}-${i}`}>
                 <div className="row">
                   <span className="name">{a.name}</span>
                   <span />
@@ -105,9 +104,7 @@ export function Agents() {
         <h2 className="group-title">What your agent is told</h2>
         <details className="guide">
           <summary>The guide specline gives every agent: workflow, file format and how to write a good spec</summary>
-          <div className="sheet-text">
-            <Markdown source={AGENT_GUIDE} />
-          </div>
+          <Markdown source={AGENT_GUIDE} />
         </details>
         <div className="list-end" />
       </div>

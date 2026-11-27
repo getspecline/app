@@ -1,18 +1,9 @@
+import { Loading, Mark, Problem, TopBar } from "@specline/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link, Outlet } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { ApiError, call } from "../api";
 import { authClient } from "../auth";
-import { Loading, Problem } from "../ui";
-
-export const Logo = () => (
-  <svg viewBox="0 0 24 24" aria-hidden="true">
-    <rect className="tile" width="24" height="24" rx="6.5" />
-    <path d="M8 8v4.5a3.5 3.5 0 0 0 3.5 3.5H15" />
-    <circle cx="8" cy="7.5" r="2.25" />
-    <circle cx="16" cy="16" r="2.25" />
-  </svg>
-);
 
 export const useMe = () => useQuery({ queryKey: ["me"], queryFn: () => call((api) => api.documents.me()), retry: false });
 
@@ -30,19 +21,22 @@ export function Layout() {
 
   return (
     <>
-      <header className="top">
-        <div className="wrap top-inner">
-          <Link className="brand" to="/"><Logo /> specline</Link>
-          <nav aria-label="Main">
-            <Link to="/" activeOptions={{ exact: true }} activeProps={{ "aria-current": "page" }}>Dashboard</Link>
-            <Link to="/specs" activeProps={{ "aria-current": "page" }}>Specs</Link>
-            <Link to="/agents" activeProps={{ "aria-current": "page" }}>Agents</Link>
-            <Link to="/components" activeProps={{ "aria-current": "page" }}>Components</Link>
-          </nav>
-          <div className="tools">
-            <span className="kind">{me.data?.name}</span>
+      <TopBar
+        home={<Link className="mark" to="/"><Mark /></Link>}
+        nav={
+          <>
+            <Link to="/" activeOptions={{ exact: true }} activeProps={{ "aria-current": "page" }}>dashboard</Link>
+            <Link to="/specs" activeProps={{ "aria-current": "page" }}>specs</Link>
+            <Link to="/agents" activeProps={{ "aria-current": "page" }}>agents</Link>
+          </>
+        }
+        person={{ name: me.data!.name, email: me.data!.email }}
+        menu={
+          <>
+            <Link role="menuitem" to="/settings">Settings</Link>
             <button
-              className="btn"
+              type="button"
+              role="menuitem"
               onClick={async () => {
                 await authClient.signOut();
                 window.location.href = "/login";
@@ -50,9 +44,9 @@ export function Layout() {
             >
               Sign out
             </button>
-          </div>
-        </div>
-      </header>
+          </>
+        }
+      />
       <Outlet />
     </>
   );

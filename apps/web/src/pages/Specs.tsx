@@ -1,8 +1,8 @@
 import type { DocumentSummary, Status } from "@specline/contract";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useState } from "react";
-import { Loading, PageHead, Problem, Row, STATUS_LABEL, StatusTag, Changed } from "../ui";
-import { useDocuments } from "./Dashboard";
+import { Loading, PageHead, Problem, STATUS_LABEL, StatusPill } from "@specline/ui";
+import { Changed, Row, useDocuments } from "../documents";
 
 type View = "tree" | "status" | "recent";
 
@@ -30,7 +30,7 @@ function Tree({ docs }: { docs: ReadonlyArray<DocumentSummary> }) {
             {doc.type === "research" ? <span className="kind">Research</span> : null}
             <small>{doc.summary}</small>
           </span>
-          <span><StatusTag status={doc.status} /></span>
+          <span><StatusPill status={doc.status} /></span>
           <span className="cell">{doc.owner.name}</span>
           <span className="cell"><Changed doc={doc} /></span>
         </div>

@@ -1,0 +1,22 @@
+/* Tokens and base styles. Ink on warm paper, white cards, five pastels with a matching ink each. */
+:root {
+  --ink: #0b0c0b; --paper: #f7f7f4; --card: #ffffff; --fog: #efefeb;
+  --grey: #74746f; --soft: #b5b5af; --line: #e2e2dc;
+  --mint: #d4eedd;  --mint-ink: #1d6440;
+  --butter: #fbecb2; --butter-ink: #7a5800;
+  --lilac: #e4defa; --lilac-ink: #5140a0;
+  --sky: #dbe9fb;   --sky-ink: #1f4f8f;
+  --peach: #fde0d2; --peach-ink: #9a3f1c;
+  --text: #3e3e3a;
+  --font: "Inter Tight", Helvetica, Arial, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+html { background: var(--paper); }
+body { margin: 0; color: var(--ink); background: var(--paper); font: 500 17px/1.55 var(--font); -webkit-font-smoothing: antialiased; }
+a { color: inherit; }
+button { font-family: inherit; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.wrap { max-width: 116rem; margin: 0 auto; padding: 0 clamp(16px, 3vw, 48px); }
+hr.rule { border: 0; border-top: 1px solid var(--line); margin: 0; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

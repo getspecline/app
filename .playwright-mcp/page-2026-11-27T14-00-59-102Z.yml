@@ -1,0 +1,602 @@
+- generic [ref=f10e2]:
+  - banner [ref=f10e4]:
+    - link "specline" [ref=f10e5] [cursor=pointer]:
+      - /url: /
+    - navigation "Main" [ref=f10e7]:
+      - link "dashboard" [ref=f10e8] [cursor=pointer]:
+        - /url: /
+      - link "specs" [ref=f10e9] [cursor=pointer]:
+        - /url: /specs
+      - link "agents" [ref=f10e10] [cursor=pointer]:
+        - /url: /agents
+    - button "Account menu for Demo User" [ref=f10e12] [cursor=pointer]:
+      - generic [ref=f10e30]: Demo User
+  - separator [ref=f10e31]
+  - generic [ref=f10e32]:
+    - heading "Spec elements" [level=1] [ref=f10e34]
+    - paragraph [ref=f10e35]: Everything a spec can contain, drawn as a spec draws it. Switch to Markdown to see what to write.
+  - generic [ref=f10e36]:
+    - navigation "Elements" [ref=f10e37]:
+      - link "Headings and text" [ref=f10e38] [cursor=pointer]:
+        - /url: "#text"
+      - link "Cards" [ref=f10e39] [cursor=pointer]:
+        - /url: "#cards"
+      - link "Lists" [ref=f10e40] [cursor=pointer]:
+        - /url: "#lists"
+      - link "Before and after" [ref=f10e41] [cursor=pointer]:
+        - /url: "#compare"
+      - link "Table" [ref=f10e42] [cursor=pointer]:
+        - /url: "#table"
+      - link "Questions and decisions" [ref=f10e43] [cursor=pointer]:
+        - /url: "#decisions"
+      - link "Grouped table" [ref=f10e44] [cursor=pointer]:
+        - /url: "#grouped-table"
+      - link "Callouts" [ref=f10e45] [cursor=pointer]:
+        - /url: "#callouts"
+      - link "Screenshots" [ref=f10e46] [cursor=pointer]:
+        - /url: "#screenshots"
+      - link "Use case screens" [ref=f10e47] [cursor=pointer]:
+        - /url: "#use-case"
+      - link "Disclosure" [ref=f10e48] [cursor=pointer]:
+        - /url: "#disclosure"
+      - link "Stepper" [ref=f10e49] [cursor=pointer]:
+        - /url: "#stepper"
+      - link "Steps diagram" [ref=f10e50] [cursor=pointer]:
+        - /url: "#steps-diagram"
+      - link "Concept diagram" [ref=f10e51] [cursor=pointer]:
+        - /url: "#concept-diagram"
+      - link "System diagram" [ref=f10e52] [cursor=pointer]:
+        - /url: "#system-diagram"
+      - link "Sequence diagram" [ref=f10e53] [cursor=pointer]:
+        - /url: "#sequence-diagram"
+      - link "Data diagram" [ref=f10e54] [cursor=pointer]:
+        - /url: "#data-diagram"
+      - link "Other diagrams" [ref=f10e55] [cursor=pointer]:
+        - /url: "#other-diagrams"
+      - link "Code" [ref=f10e56] [cursor=pointer]:
+        - /url: "#code"
+      - link "Links" [ref=f10e57] [cursor=pointer]:
+        - /url: "#links"
+    - generic [ref=f10e58]:
+      - generic [ref=f10e59]:
+        - generic [ref=f10e60]:
+          - heading "Headings and text" [level=2] [ref=f10e61]
+          - paragraph [ref=f10e62]: "Structure a tab. Each # heading is a tab; inside it use ## and ###. The first paragraph after a ## heading is its lead and is shown larger, so make it the one sentence that matters. A tab with three or more ## headings gets a row of jump links at the top."
+          - group "Show Headings and text as" [ref=f10e63]:
+            - button "Preview" [pressed] [ref=f10e64] [cursor=pointer]
+            - button "Markdown" [ref=f10e65] [cursor=pointer]
+        - generic [ref=f10e66]:
+          - heading "Who can rename an account" [level=2] [ref=f10e67]
+          - paragraph [ref=f10e68]:
+            - text: Anyone with
+            - strong [ref=f10e69]: Manage accounts
+            - text: can rename an account. The new name shows everywhere the account appears.
+          - paragraph [ref=f10e70]:
+            - text: Names are 1 to 40 characters. Use
+            - code [ref=f10e71]: inline code
+            - text: for fields such as
+            - code [ref=f10e72]: account.nickname
+            - text: .
+          - heading "Limits" [level=3] [ref=f10e73]
+          - paragraph [ref=f10e74]: Emoji are allowed. Names are unique within a business.
+      - generic [ref=f10e75]:
+        - generic [ref=f10e76]:
+          - heading "Cards" [level=2] [ref=f10e77]
+          - paragraph [ref=f10e78]: A set of outcomes, rules, capabilities or exclusions. Write a list in which every item starts with a bold lead and a colon; it is drawn as cards. A numbered list keeps its numbers. Prefer this to paragraphs.
+          - group "Show Cards as" [ref=f10e79]:
+            - button "Preview" [pressed] [ref=f10e80] [cursor=pointer]
+            - button "Markdown" [ref=f10e81] [cursor=pointer]
+        - generic [ref=f10e82]:
+          - generic [ref=f10e83]:
+            - article [ref=f10e84]:
+              - heading "Granular roles" [level=4] [ref=f10e85]
+              - paragraph [ref=f10e86]: A role holds the actions the business switches on.
+            - article [ref=f10e87]:
+              - heading "Scoped approval" [level=4] [ref=f10e88]
+              - paragraph [ref=f10e89]: Approving payments is its own account-scoped permission.
+            - article [ref=f10e90]:
+              - heading "One manager" [level=4] [ref=f10e91]
+              - paragraph [ref=f10e92]: Only the Admin manages the team, roles and access.
+          - generic [ref=f10e93]:
+            - article [ref=f10e94]:
+              - generic [ref=f10e95]: "1"
+              - heading "Create a role" [level=4] [ref=f10e96]
+              - paragraph [ref=f10e97]: The Admin picks the actions a role may perform.
+            - article [ref=f10e98]:
+              - generic [ref=f10e99]: "2"
+              - heading "Assign with scope" [level=4] [ref=f10e100]
+              - paragraph [ref=f10e101]: The role applies to selected accounts, or to all of them.
+            - article [ref=f10e102]:
+              - generic [ref=f10e103]: "3"
+              - heading "Revoke" [level=4] [ref=f10e104]
+              - paragraph [ref=f10e105]: Removing an assignment stops access on the next request.
+      - generic [ref=f10e106]:
+        - generic [ref=f10e107]:
+          - heading "Lists" [level=2] [ref=f10e108]
+          - paragraph [ref=f10e109]: Short facts with no lead, or steps people follow in order. Checklists track what is done.
+          - group "Show Lists as" [ref=f10e110]:
+            - button "Preview" [pressed] [ref=f10e111] [cursor=pointer]
+            - button "Markdown" [ref=f10e112] [cursor=pointer]
+        - list [ref=f10e114]:
+          - listitem [ref=f10e115]:
+            - paragraph [ref=f10e116]: Names are unique within a business.
+          - listitem [ref=f10e117]:
+            - paragraph [ref=f10e118]: Renaming does not change the account number.
+          - listitem [ref=f10e119]:
+            - paragraph [ref=f10e120]:
+              - checkbox [checked] [disabled] [ref=f10e121]
+              - text: Rename on web
+          - listitem [ref=f10e122]:
+            - paragraph [ref=f10e123]:
+              - checkbox [disabled] [ref=f10e124]
+              - text: Rename on mobile
+      - generic [ref=f10e125]:
+        - generic [ref=f10e126]:
+          - heading "Before and after" [level=2] [ref=f10e127]
+          - paragraph [ref=f10e128]: What changes, today against proposed. A three-column table whose first heading is empty.
+          - group "Show Before and after as" [ref=f10e129]:
+            - button "Preview" [pressed] [ref=f10e130] [cursor=pointer]
+            - button "Markdown" [ref=f10e131] [cursor=pointer]
+        - generic [ref=f10e133]:
+          - generic [ref=f10e134]:
+            - generic [ref=f10e136]: Today
+            - generic [ref=f10e138]: Proposed
+          - generic [ref=f10e139]:
+            - generic [ref=f10e140]: What a role allows
+            - generic [ref=f10e141]: Every role gives full access.
+            - generic [aria-hidden] [ref=f10e142]: →
+            - generic [ref=f10e143]: A role holds the permissions the business switches on.
+          - generic [ref=f10e144]:
+            - generic [ref=f10e145]: Roles per person
+            - generic [ref=f10e146]: One.
+            - generic [aria-hidden] [ref=f10e147]: →
+            - generic [ref=f10e148]: Several, each with its own accounts.
+      - generic [ref=f10e149]:
+        - generic [ref=f10e150]:
+          - heading "Table" [level=2] [ref=f10e151]
+          - paragraph [ref=f10e152]: "Compare options, list fields or work through an example. A cell that is exactly one status word is drawn as a coloured label: Open, Decided, Proposed, New, Changed, Removed, Separate, Unchanged, Allowed, Denied, Not found, Rejected, Dropped, Conflict, Kept, Fails, Nothing. Wide tables scroll sideways."
+          - group "Show Table as" [ref=f10e153]:
+            - button "Preview" [pressed] [ref=f10e154] [cursor=pointer]
+            - button "Markdown" [ref=f10e155] [cursor=pointer]
+        - table [ref=f10e158]:
+          - rowgroup [ref=f10e159]:
+            - row [ref=f10e160]:
+              - columnheader "Alex wants to…" [ref=f10e161]
+              - columnheader "Operating" [ref=f10e162]
+              - columnheader "Payroll" [ref=f10e163]
+              - columnheader "Why" [ref=f10e164]
+          - rowgroup [ref=f10e165]:
+            - row [ref=f10e166]:
+              - cell "View the account" [ref=f10e167]
+              - cell "✓ Allowed" [ref=f10e168]
+              - cell "✓ Allowed" [ref=f10e170]
+              - cell "Both roles include viewing accounts." [ref=f10e172]
+            - row [ref=f10e173]:
+              - cell "Pay a bill" [ref=f10e174]
+              - cell "✓ Allowed" [ref=f10e175]
+              - cell "✕ Denied" [ref=f10e177]
+              - cell "Payments operator does not cover Payroll." [ref=f10e179]
+            - row [ref=f10e180]:
+              - cell "Rename the account" [ref=f10e181]
+              - cell "✕ Denied" [ref=f10e182]
+              - cell "✕ Denied" [ref=f10e184]
+              - cell "Neither role can rename accounts." [ref=f10e186]
+      - generic [ref=f10e187]:
+        - generic [ref=f10e188]:
+          - heading "Questions and decisions" [level=2] [ref=f10e189]
+          - paragraph [ref=f10e190]: "Every question the spec has, with its answer once decided. A table with #, Question, Decision and Status columns is drawn as cards; Open ones are loud, are counted on the tab, and keep the spec from being ready to build. Optional columns: Blocks and Until answered for open questions, Area (groups the cards) and Not chosen for decisions. Number open rows Q1, Q2…, decided rows D1, D2…. A suggestion nobody confirmed stays Open and starts with \"Proposed:\"."
+          - group "Show Questions and decisions as" [ref=f10e191]:
+            - button "Preview" [pressed] [ref=f10e192] [cursor=pointer]
+            - button "Markdown" [ref=f10e193] [cursor=pointer]
+        - generic [ref=f10e194]:
+          - article [ref=f10e196]:
+            - generic [ref=f10e197]:
+              - generic [ref=f10e198]: Q1
+              - generic [ref=f10e199]: Open
+            - heading "Are bills limited to selected accounts?" [level=4] [ref=f10e200]
+            - paragraph [ref=f10e201]: Undecided. A bill has no account until someone pays it.
+            - generic [ref=f10e202]:
+              - generic [ref=f10e203]:
+                - term [ref=f10e204]: Blocks
+                - definition [ref=f10e205]: Account filtering of bills.
+              - generic [ref=f10e206]:
+                - term [ref=f10e207]: Until answered
+                - definition [ref=f10e208]: Bills are business-wide.
+          - heading "Roles 2" [level=3] [ref=f10e209]:
+            - text: Roles
+            - generic [ref=f10e210]: "2"
+          - generic [ref=f10e211]:
+            - article [ref=f10e212]:
+              - generic [ref=f10e213]: D1
+              - heading "Can a business make its own roles?" [level=4] [ref=f10e215]
+              - paragraph [ref=f10e216]: Yes. Admin is built in and cannot be changed.
+            - article [ref=f10e217]:
+              - generic [ref=f10e218]: D2
+              - heading "Do we keep role history?" [level=4] [ref=f10e220]
+              - paragraph [ref=f10e221]: No versions; changes go to the audit trail.
+              - paragraph [ref=f10e222]: Not chosenRole versions.
+          - heading "Admin 1" [level=3] [ref=f10e223]:
+            - text: Admin
+            - generic [ref=f10e224]: "1"
+          - article [ref=f10e226]:
+            - generic [ref=f10e227]: D3
+            - heading "Who is the Admin?" [level=4] [ref=f10e229]
+            - paragraph [ref=f10e230]: "Exactly one per business: the owner."
+            - paragraph [ref=f10e231]: Not chosenSeveral Admins.
+      - generic [ref=f10e232]:
+        - generic [ref=f10e233]:
+          - heading "Grouped table" [level=2] [ref=f10e234]
+          - paragraph [ref=f10e235]: "Requirements, columns of several tables, or any long list whose first column repeats (Area, Table). With 12 or more rows and 3 or more groups, it is drawn as one tab per group. Requirements use Area, #, Requirement and Accepted when, and each matches an acceptance test in the Instructions."
+          - group "Show Grouped table as" [ref=f10e236]:
+            - button "Preview" [pressed] [ref=f10e237] [cursor=pointer]
+            - button "Markdown" [ref=f10e238] [cursor=pointer]
+        - generic [ref=f10e240]:
+          - tablist "Views" [ref=f10e242]:
+            - tab "Access check" [selected] [ref=f10e243] [cursor=pointer]
+            - tab "Team and roles" [ref=f10e244] [cursor=pointer]
+            - tab "Migration" [ref=f10e245] [cursor=pointer]
+          - tabpanel [ref=f10e246]:
+            - table [ref=f10e248]:
+              - rowgroup [ref=f10e249]:
+                - row [ref=f10e250]:
+                  - columnheader "#" [ref=f10e251]
+                  - columnheader "Requirement" [ref=f10e252]
+                  - columnheader "Accepted when" [ref=f10e253]
+              - rowgroup [ref=f10e254]:
+                - row [ref=f10e255]:
+                  - cell "R1" [ref=f10e256]
+                  - cell "Each role is checked on its own accounts" [ref=f10e257]
+                  - cell "Pay on Operating allows a payment from Operating and denies one from Payroll." [ref=f10e258]
+                - row [ref=f10e259]:
+                  - cell "R2" [ref=f10e260]
+                  - cell "Each payment type is separate" [ref=f10e261]
+                  - cell "ACH alone denies a wire." [ref=f10e262]
+                - row [ref=f10e263]:
+                  - cell "R3" [ref=f10e264]
+                  - cell "\"All accounts\" includes later accounts" [ref=f10e265]
+                  - cell [ref=f10e266]:
+                    - text: An
+                    - code [ref=f10e267]: all
+                    - text: assignment covers an account opened later.
+                - row [ref=f10e268]:
+                  - cell "R4" [ref=f10e269]
+                  - cell "Approving is scoped" [ref=f10e270]
+                  - cell "Approve on Operating does not allow approving on Payroll." [ref=f10e271]
+      - generic [ref=f10e272]:
+        - generic [ref=f10e273]:
+          - heading "Callouts" [level=2] [ref=f10e274]
+          - paragraph [ref=f10e275]: "One thing the reader must not miss, such as a boundary with another feature. Use sparingly: a tab with three callouts has none. NOTE and TIP are calm; IMPORTANT, WARNING and CAUTION are loud."
+          - group "Show Callouts as" [ref=f10e276]:
+            - button "Preview" [pressed] [ref=f10e277] [cursor=pointer]
+            - button "Markdown" [ref=f10e278] [cursor=pointer]
+        - generic [ref=f10e279]:
+          - paragraph [ref=f10e285]:
+            - strong [ref=f10e286]: "Boundary:"
+            - text: this feature supplies permissions. The approvals workstream owns approval rules.
+          - paragraph [ref=f10e292]: Changing a name does not update exports already sent.
+      - generic [ref=f10e293]:
+        - generic [ref=f10e294]:
+          - heading "Screenshots" [level=2] [ref=f10e295]
+          - paragraph [ref=f10e296]: "Show a real screen. Upload it with upload_asset, then embed it with a caption in the title: Proposed · Screen name · desktop. Images on consecutive lines of one paragraph are shown side by side (desktop next to mobile). Never upload diagrams or invented mockups."
+          - group "Show Screenshots as" [ref=f10e297]:
+            - button "Preview" [pressed] [ref=f10e298] [cursor=pointer]
+            - button "Markdown" [ref=f10e299] [cursor=pointer]
+        - generic [ref=f10e301]:
+          - tablist "Views" [ref=f10e303]:
+            - tab "Team members" [selected] [ref=f10e304] [cursor=pointer]
+          - tabpanel [ref=f10e305]:
+            - generic [ref=f10e306]:
+              - figure "Proposed · Team members · desktop" [ref=f10e307]:
+                - link "Team page listing people with their roles":
+                  - /url: /files/example-desktop
+                  - img "Team page listing people with their roles"
+              - figure "Proposed · Team members · mobile" [ref=f10e309]:
+                - link "Mobile team list":
+                  - /url: /files/example-mobile
+                  - img "Mobile team list"
+      - generic [ref=f10e311]:
+        - generic [ref=f10e312]:
+          - heading "Use case screens" [level=2] [ref=f10e313]
+          - paragraph [ref=f10e314]: "Every screenshot under one ## heading becomes one viewer, a tab per screen, with arrows to step through. Put extra states in disclosures under the same heading; their summary names the tab. Start a use case with a line saying what changes and where."
+          - group "Show Use case screens as" [ref=f10e315]:
+            - button "Preview" [pressed] [ref=f10e316] [cursor=pointer]
+            - button "Markdown" [ref=f10e317] [cursor=pointer]
+        - generic [ref=f10e318]:
+          - heading "Choose what a role can do" [level=2] [ref=f10e319]
+          - paragraph [ref=f10e320]:
+            - text: Changed ·
+            - code [ref=f10e321]: /business/users/roles/$roleId
+          - list [ref=f10e322]:
+            - listitem [ref=f10e323]: Sections with nothing switched on start closed.
+            - listitem [ref=f10e324]: Saving shows what was added and removed.
+          - generic [ref=f10e325]:
+            - generic [ref=f10e326]:
+              - tablist "Views" [ref=f10e327]:
+                - tab "Role permissions" [selected] [ref=f10e328] [cursor=pointer]
+                - tab "Review before saving" [ref=f10e329] [cursor=pointer]
+              - generic [ref=f10e330]:
+                - generic [ref=f10e331]: 1 / 2
+                - button "Previous" [disabled] [ref=f10e332]: ←
+                - button "Next" [ref=f10e333] [cursor=pointer]: →
+            - tabpanel [ref=f10e334]:
+              - generic [ref=f10e335]:
+                - figure "Proposed · Role permissions · desktop" [ref=f10e336]:
+                  - link "Role page with permission sections":
+                    - /url: /files/example-desktop
+                    - img "Role page with permission sections"
+                - figure "Proposed · Role permissions · mobile" [ref=f10e338]:
+                  - link "Mobile role page":
+                    - /url: /files/example-mobile
+                    - img "Mobile role page"
+      - generic [ref=f10e340]:
+        - generic [ref=f10e341]:
+          - heading "Disclosure" [level=2] [ref=f10e342]
+          - paragraph [ref=f10e343]: "Supporting detail most readers can skip: a long catalog, a payload, evidence. Drawn as a titled card. Leave blank lines around the Markdown inside."
+          - group "Show Disclosure as" [ref=f10e344]:
+            - button "Preview" [pressed] [ref=f10e345] [cursor=pointer]
+            - button "Markdown" [ref=f10e346] [cursor=pointer]
+        - generic [ref=f10e348]:
+          - heading "Every error the endpoint returns" [level=4] [ref=f10e349]
+          - table [ref=f10e351]:
+            - rowgroup [ref=f10e352]:
+              - row [ref=f10e353]:
+                - columnheader "Code" [ref=f10e354]
+                - columnheader "When" [ref=f10e355]
+            - rowgroup [ref=f10e356]:
+              - row [ref=f10e357]:
+                - cell "403" [ref=f10e358]
+                - cell "The caller cannot manage accounts" [ref=f10e359]
+              - row [ref=f10e360]:
+                - cell "409" [ref=f10e361]
+                - cell "Another account already has this name" [ref=f10e362]
+      - generic [ref=f10e363]:
+        - generic [ref=f10e364]:
+          - heading "Stepper" [level=2] [ref=f10e365]
+          - paragraph [ref=f10e366]: "A user flow with a screen or a decision at each step, walked one step at a time. Each ## heading inside a stepper block is a step and can hold any element. Use four backticks around it when a step contains a code block or diagram. For a flow without screens, a steps diagram is enough."
+          - group "Show Stepper as" [ref=f10e367]:
+            - button "Preview" [pressed] [ref=f10e368] [cursor=pointer]
+            - button "Markdown" [ref=f10e369] [cursor=pointer]
+        - generic [ref=f10e371]:
+          - list [ref=f10e372]:
+            - listitem [ref=f10e373]:
+              - button "1 Open the account" [ref=f10e374] [cursor=pointer]:
+                - generic [ref=f10e375]: "1"
+                - text: Open the account
+            - listitem [ref=f10e376]:
+              - button "2 Rename it" [ref=f10e377] [cursor=pointer]:
+                - generic [ref=f10e378]: "2"
+                - text: Rename it
+            - listitem [ref=f10e379]:
+              - button "3 Confirm" [ref=f10e380] [cursor=pointer]:
+                - generic [ref=f10e381]: "3"
+                - text: Confirm
+          - generic [ref=f10e382]:
+            - heading "Step 1 of 3 Open the account" [level=3] [ref=f10e383]:
+              - generic [ref=f10e384]: Step 1 of 3
+              - text: Open the account
+            - paragraph [ref=f10e386]:
+              - text: The person starts on the accounts list and picks
+              - strong [ref=f10e387]: Operating
+              - text: .
+          - generic [ref=f10e388]:
+            - button "← Previous" [disabled] [ref=f10e389]
+            - button "Next →" [ref=f10e390] [cursor=pointer]
+      - generic [ref=f10e391]:
+        - generic [ref=f10e392]:
+          - heading "Steps diagram" [level=2] [ref=f10e393]
+          - paragraph [ref=f10e394]: "A short process in a straight line, up to 7 steps, drawn as one row of cards. Declare it with %% template: steps. Number each step and start it with a verb: 1. Initiate: what happens. Mark each step with :::new, :::changed, :::separate (owned elsewhere) or :::unchanged."
+          - group "Show Steps diagram as" [ref=f10e395]:
+            - button "Preview" [pressed] [ref=f10e396] [cursor=pointer]
+            - button "Markdown" [ref=f10e397] [cursor=pointer]
+        - img "Steps diagram" [ref=f10e399]:
+          - generic [ref=f10e400]:
+            - generic [ref=f10e401]: new in this spec
+            - generic [ref=f10e403]: owned elsewhere
+            - generic [ref=f10e405]: unchanged
+          - generic [ref=f10e407]:
+            - generic [ref=f10e408]:
+              - generic [ref=f10e409]:
+                - generic [ref=f10e410]: "1"
+                - generic [ref=f10e411]: New
+              - heading "Initiate" [level=4] [ref=f10e412]
+              - paragraph [ref=f10e413]: exact permission on the funding account
+            - generic [ref=f10e414]:
+              - generic [ref=f10e415]:
+                - generic [ref=f10e416]: "2"
+                - generic [ref=f10e417]: Separate
+              - heading "Evaluate policy" [level=4] [ref=f10e418]
+              - paragraph [ref=f10e419]: owned by the approval workstream
+            - generic [ref=f10e420]:
+              - generic [ref=f10e421]:
+                - generic [ref=f10e422]: "3"
+                - generic [ref=f10e423]: New
+              - heading "Approve" [level=4] [ref=f10e424]
+              - paragraph [ref=f10e425]: scoped Approve payments permission
+            - generic [ref=f10e426]:
+              - generic [ref=f10e427]: "4"
+              - heading "Execute" [level=4] [ref=f10e429]
+              - paragraph [ref=f10e430]: the workflow triggers execution
+      - generic [ref=f10e431]:
+        - generic [ref=f10e432]:
+          - heading "Concept diagram" [level=2] [ref=f10e433]
+          - paragraph [ref=f10e434]: "How the ideas of a feature relate, for the Summary. A flowchart with %% labels: always, so every arrow keeps its label. Title each box with the concept and put a short explanation after a middle dot."
+          - group "Show Concept diagram as" [ref=f10e435]:
+            - button "Preview" [pressed] [ref=f10e436] [cursor=pointer]
+            - button "Markdown" [ref=f10e437] [cursor=pointer]
+        - img "System diagram" [ref=f10e439]:
+          - generic [ref=f10e440]:
+            - generic [ref=f10e441]: new in this spec
+            - generic [ref=f10e443]: changed
+            - generic [ref=f10e445]: unchanged
+            - generic [ref=f10e447]: hover a box to follow its calls
+          - generic [ref=f10e448]:
+            - generic: holds one or more
+            - generic: points at one
+            - generic: switches on
+            - generic [ref=f10e449]:
+              - generic [ref=f10e450]: Person
+              - generic [ref=f10e451]: a team member
+            - generic [ref=f10e452]:
+              - generic [ref=f10e453]: Assignment
+              - generic [ref=f10e454]: a role plus its accounts
+            - generic [ref=f10e455]:
+              - generic [ref=f10e456]: Role
+              - generic [ref=f10e457]: reusable, per business
+            - generic [ref=f10e458]:
+              - generic [ref=f10e459]: Permissions
+              - generic [ref=f10e460]: granular actions
+      - generic [ref=f10e461]:
+        - generic [ref=f10e462]:
+          - heading "System diagram" [level=2] [ref=f10e463]
+          - paragraph [ref=f10e464]: "Architecture: apps and areas as subgraph groups, components as boxes, arrows labelled with what is passed. Title a box with the component's name and put its path after a middle dot. A cylinder [(\"…\")] is a store. Dotted arrows -.-> are proposed or asynchronous. Readers hover a box to follow its calls."
+          - group "Show System diagram as" [ref=f10e465]:
+            - button "Preview" [pressed] [ref=f10e466] [cursor=pointer]
+            - button "Markdown" [ref=f10e467] [cursor=pointer]
+        - img "System diagram" [ref=f10e469]:
+          - generic [ref=f10e470]:
+            - generic [ref=f10e471]: changed
+            - generic [ref=f10e473]: owned elsewhere
+            - generic [ref=f10e475]: unchanged
+            - generic [ref=f10e477]: hover a box to follow its calls
+          - generic [ref=f10e478]:
+            - generic [ref=f10e479]: Web app
+            - generic [ref=f10e481]: API
+            - generic [ref=f10e483]:
+              - generic [ref=f10e484]: Account page
+              - generic [ref=f10e485]: pages/account
+            - generic [ref=f10e486]:
+              - generic [ref=f10e487]: Accounts service
+              - generic [ref=f10e488]: modules/accounts
+            - generic [ref=f10e489]:
+              - generic [ref=f10e490]: Activity log
+              - generic [ref=f10e491]: modules/activity
+            - generic [ref=f10e492]: accounts table
+            - generic [ref=f10e494]: Accounting export
+      - generic [ref=f10e496]:
+        - generic [ref=f10e497]:
+          - heading "Sequence diagram" [level=2] [ref=f10e498]
+          - paragraph [ref=f10e499]: A flow over time. Start with autonumber. Group participants by owner in boxes whose label starts with New, Changed, Separate or Unchanged (box New in this feature … end). Use alt / else, opt and loop for branches, and Note over for rules. Readers hover a participant to follow its messages.
+          - group "Show Sequence diagram as" [ref=f10e500]:
+            - button "Preview" [pressed] [ref=f10e501] [cursor=pointer]
+            - button "Markdown" [ref=f10e502] [cursor=pointer]
+        - img "Sequence diagram" [ref=f10e504]:
+          - generic [ref=f10e505]: hover a participant to follow its messages
+          - generic [ref=f10e507]:
+            - generic [ref=f10e508]: Changed by this feature
+            - generic [ref=f10e510]: Unchanged
+            - generic:
+              - generic [ref=f10e513]: ifname is taken
+              - generic [ref=f10e514]: otherwisename is free
+            - generic [ref=f10e515]: Team member
+            - generic [ref=f10e516]: Web app
+            - generic [ref=f10e517]: Accounts service
+            - generic [ref=f10e518]: Activity log
+            - generic [ref=f10e519]:
+              - generic [ref=f10e520]: "1"
+              - generic [ref=f10e521]: Types a new name
+            - generic [ref=f10e522]:
+              - generic [ref=f10e523]: "2"
+              - generic [ref=f10e524]: PATCH /accounts/acc_123
+            - generic [ref=f10e525]:
+              - generic [ref=f10e526]: "3"
+              - generic [ref=f10e527]: 409 Conflict
+            - generic [ref=f10e528]:
+              - generic [ref=f10e529]: "4"
+              - generic [ref=f10e530]: account.renamed
+            - generic [ref=f10e531]:
+              - generic [ref=f10e532]: "5"
+              - generic [ref=f10e533]: 200 OK
+            - generic [ref=f10e534]: Shows "Account renamed"
+      - generic [ref=f10e535]:
+        - generic [ref=f10e536]:
+          - heading "Data diagram" [level=2] [ref=f10e537]
+          - paragraph [ref=f10e538]: Tables and how they reference each other, with real table and column names. Colour each table by its change with class <table> new, changed or unchanged; a comment after a column says what changes. Put the full column list in a grouped table under it.
+          - group "Show Data diagram as" [ref=f10e539]:
+            - button "Preview" [pressed] [ref=f10e540] [cursor=pointer]
+            - button "Markdown" [ref=f10e541] [cursor=pointer]
+        - img "Data diagram" [ref=f10e543]:
+          - generic [ref=f10e544]:
+            - generic [ref=f10e545]: new in this spec
+            - generic [ref=f10e547]: changed
+            - generic [ref=f10e549]: owned elsewhere
+            - generic [ref=f10e551]: unchanged
+            - generic [ref=f10e553]: hover a table to see what it references
+          - generic [ref=f10e554]:
+            - generic [ref=f10e555]:
+              - generic [ref=f10e556]: business
+              - list [ref=f10e558]:
+                - listitem [ref=f10e559]:
+                  - generic [ref=f10e560]: idPK
+                  - generic [ref=f10e561]: uuid
+                - listitem [ref=f10e562]:
+                  - generic [ref=f10e563]: legal_name
+                  - generic [ref=f10e564]: text
+            - generic [ref=f10e565]:
+              - generic [ref=f10e566]:
+                - generic [ref=f10e567]: account
+                - generic [ref=f10e568]: Changed
+              - list [ref=f10e569]:
+                - listitem [ref=f10e570]:
+                  - generic [ref=f10e571]: idPK
+                  - generic [ref=f10e572]: uuid
+                - listitem [ref=f10e573]:
+                  - generic [ref=f10e574]: business_idFK
+                  - generic [ref=f10e575]: uuid
+                - listitem [ref=f10e576]:
+                  - generic [ref=f10e577]: nicknamenew
+                  - generic [ref=f10e578]: text
+            - generic [ref=f10e579]:
+              - generic [ref=f10e580]:
+                - generic [ref=f10e581]: account_name_change
+                - generic [ref=f10e582]: New
+              - list [ref=f10e583]:
+                - listitem [ref=f10e584]:
+                  - generic [ref=f10e585]: idPK
+                  - generic [ref=f10e586]: uuid
+                - listitem [ref=f10e587]:
+                  - generic [ref=f10e588]: account_idFK
+                  - generic [ref=f10e589]: uuid
+                - listitem [ref=f10e590]:
+                  - generic [ref=f10e591]: old_name
+                  - generic [ref=f10e592]: text
+      - generic [ref=f10e593]:
+        - generic [ref=f10e594]:
+          - heading "Other diagrams" [level=2] [ref=f10e595]
+          - paragraph [ref=f10e596]: Statuses and transitions, or any other Mermaid diagram, drawn by Mermaid itself.
+          - group "Show Other diagrams as" [ref=f10e597]:
+            - button "Preview" [pressed] [ref=f10e598] [cursor=pointer]
+            - button "Markdown" [ref=f10e599] [cursor=pointer]
+        - img "Diagram" [ref=f10e601]:
+          - document [ref=f10e603]:
+            - generic [ref=f10e605]:
+              - generic [ref=f10e610]:
+                - paragraph [ref=f10e616]: Rename
+                - paragraph [ref=f10e622]: Save
+                - paragraph [ref=f10e628]: Close account
+              - generic [ref=f10e629]:
+                - paragraph [ref=f10e638]: Active
+                - paragraph [ref=f10e645]: Renaming
+                - paragraph [ref=f10e652]: Closed
+      - generic [ref=f10e660]:
+        - generic [ref=f10e661]:
+          - heading "Code" [level=2] [ref=f10e662]
+          - paragraph [ref=f10e663]: Exact payloads, commands or snippets. Name the language.
+          - group "Show Code as" [ref=f10e664]:
+            - button "Preview" [pressed] [ref=f10e665] [cursor=pointer]
+            - button "Markdown" [ref=f10e666] [cursor=pointer]
+        - code [ref=f10e669]: "{ \"id\": \"acc_123\", \"nickname\": \"Operating\" }"
+      - generic [ref=f10e670]:
+        - generic [ref=f10e671]:
+          - heading "Links" [level=2] [ref=f10e672]
+          - paragraph [ref=f10e673]: Point to another spec, a ticket or an outside page. Outside links open in a new tab.
+          - group "Show Links as" [ref=f10e674]:
+            - button "Preview" [pressed] [ref=f10e675] [cursor=pointer]
+            - button "Markdown" [ref=f10e676] [cursor=pointer]
+        - paragraph [ref=f10e678]:
+          - text: See
+          - link "Transfer approvals" [ref=f10e679] [cursor=pointer]:
+            - /url: /specs/transfer-approvals
+          - text: and the
+          - link "Markdown guide" [ref=f10e680] [cursor=pointer]:
+            - /url: https://commonmark.org/help/
+          - text: .

@@ -1,0 +1,5 @@
+/* specline's design: tokens, the app shell and primitives, spec elements, diagrams. */
+@import "./tokens.css";
+@import "./app.css";
+@import "./spec.css";
+@import "./diagrams.css";

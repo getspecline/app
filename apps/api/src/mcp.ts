@@ -1,5 +1,5 @@
 import { createMcpHandler, McpServer, type StandardSchemaWithJSON } from "@modelcontextprotocol/server";
-import { type Actor, type CommentThread, type DocumentView, AGENT_GUIDE, AGENT_INSTRUCTIONS, SPEC_FORMAT, lintDiagrams } from "@specline/contract";
+import { type Actor, type CommentThread, type DocumentView, AGENT_GUIDE, AGENT_INSTRUCTIONS, SPEC_FORMAT, lintSpec } from "@specline/contract";
 import {
   createDocument,
   getDocument,
@@ -28,7 +28,7 @@ const text = (value: string) => ({ content: [{ type: "text" as const, text: valu
 
 /** Appends diagram naming problems to a save confirmation, so the agent fixes them in its next revision. */
 const withDiagramNotes = (saved: string, markdown: string) => {
-  const notes = lintDiagrams(markdown);
+  const notes = lintSpec(markdown);
   return notes.length
     ? `${saved}\n\nDiagram names to fix (they make diagrams hard to read; submit a revision with shorter names):\n${notes.map((n) => `- ${n}`).join("\n")}`
     : saved;

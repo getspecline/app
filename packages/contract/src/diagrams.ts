@@ -58,10 +58,10 @@ export type DiagramTemplate = keyof typeof DIAGRAM_TEMPLATES;
 
 /** Sizes the web renderer uses for each template: every box in a diagram is the same size. */
 export const DIAGRAM_SIZES = {
-  steps: { width: 184, height: 118, gap: 44, minWidth: 150 },
-  system: { width: 216, height: 70, layerGap: 64, nodeGap: 20 },
-  data: { width: 330, row: 26, head: 42 },
-  sequence: { minColumn: 132, maxColumn: 240, stepMs: 420 },
+  steps: { minHeight: 168 },
+  system: { width: 210, height: 62 },
+  data: { width: 270, head: 40, row: 25 },
+  sequence: { minColumn: 140, maxColumn: 250 },
 } as const;
 
 /** The template a definition asks for with a `%% template: <name>` line, if any. */

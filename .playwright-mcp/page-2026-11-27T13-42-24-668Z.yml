@@ -1,0 +1,127 @@
+- generic [active] [ref=e1]:
+  - banner [ref=e2]:
+    - link "specline" [ref=e3] [cursor=pointer]:
+      - /url: "#"
+    - navigation "Main" [ref=e5]:
+      - link "dashboard" [ref=e6] [cursor=pointer]:
+        - /url: "#"
+      - link "specs" [ref=e7] [cursor=pointer]:
+        - /url: "#"
+      - link "agents" [ref=e8] [cursor=pointer]:
+        - /url: "#"
+      - link "components" [ref=e9] [cursor=pointer]:
+        - /url: "#"
+    - generic [ref=e10]:
+      - text: demo user
+      - generic [ref=e28]: sign out
+  - separator [ref=e29]
+  - generic [ref=e30]:
+    - generic [ref=e31]:
+      - generic [ref=e32]:
+        - generic [ref=e33]: specs / customer access
+        - heading "Permissioning" [level=1] [ref=e34]
+        - paragraph [ref=e35]: Let a business give each teammate the right actions on the right accounts, without changing the approval policy.
+      - img [aria-hidden] [ref=e36]:
+        - generic [ref=e42]: Alex Morgan
+        - generic [ref=e43]: 2 roles
+        - generic [ref=e45]: Payments operator
+        - generic [ref=e47]: Operating
+        - generic [ref=e49]: Bookkeeper
+        - generic [ref=e51]: Payroll
+    - generic [ref=e57]:
+      - group "Part of the spec" [ref=e58]:
+        - button "Design" [pressed] [ref=e59] [cursor=pointer]
+        - button "Implementation" [ref=e60] [cursor=pointer]
+        - button "Instructions" [ref=e61] [cursor=pointer]
+      - generic "Revision 4 is waiting for review" [ref=e62]: In review
+  - navigation "Sections" [ref=e63]:
+    - tablist [ref=e64]:
+      - tab "Summary" [selected] [ref=e65] [cursor=pointer]
+      - tab "Behaviour" [ref=e66] [cursor=pointer]
+      - tab "Decisions 4" [ref=e67] [cursor=pointer]:
+        - text: Decisions
+        - generic [ref=e68]: "4"
+      - tab "Requirements" [ref=e69] [cursor=pointer]
+      - tab "Use Cases" [ref=e70] [cursor=pointer]
+  - main [ref=e71]:
+    - generic [ref=e72]:
+      - generic [ref=e80]:
+        - heading "Waiting for your review" [level=2] [ref=e81]
+        - paragraph [ref=e82]: Revision 4. You review Design and Implementation; the Instructions go to the agent as written.
+      - generic [ref=e83]:
+        - button "Approve" [ref=e84] [cursor=pointer]
+        - button "Request changes" [ref=e85] [cursor=pointer]
+    - generic [ref=e86]:
+      - heading "Summary" [level=2] [ref=e87]
+      - navigation "On this page" [ref=e88]:
+        - button "What it does" [ref=e90] [cursor=pointer]
+        - button "Why" [ref=e91] [cursor=pointer]
+        - button "Expected outcomes" [ref=e92] [cursor=pointer]
+        - button "Not in this spec" [ref=e93] [cursor=pointer]
+      - generic [ref=e94]:
+        - heading "What it does" [level=2] [ref=e95]
+        - paragraph [ref=e96]: A business owner creates reusable roles, assigns them to people, and chooses either selected accounts or all current and future accounts. The app only shows and enables what that person can use.
+        - generic [ref=e97]: Drawing diagram…
+        - heading "Why" [level=2] [ref=e99]
+        - generic [ref=e100]:
+          - generic [ref=e101]:
+            - generic [ref=e103]: Today, on merged master
+            - generic [ref=e105]: Proposed
+          - generic [ref=e106]:
+            - generic [ref=e107]: What a role allows
+            - generic [ref=e108]: Every role gives full access.
+            - generic [aria-hidden] [ref=e109]: →
+            - generic [ref=e110]: A role holds the permissions the business switches on.
+          - generic [ref=e111]:
+            - generic [ref=e112]: Roles per person
+            - generic [ref=e113]: One.
+            - generic [aria-hidden] [ref=e114]: →
+            - generic [ref=e115]: Several, each with its own accounts.
+          - generic [ref=e116]:
+            - generic [ref=e117]: Accounts
+            - generic [ref=e118]: Every person sees every account.
+            - generic [aria-hidden] [ref=e119]: →
+            - generic [ref=e120]: All current and future accounts, or selected accounts, per role.
+          - generic [ref=e121]:
+            - generic [ref=e122]: Admin
+            - generic [ref=e123]: A member without a role is an Admin, and invites default to Admin.
+            - generic [aria-hidden] [ref=e124]: →
+            - generic [ref=e125]: "Exactly one Admin per business: the owner."
+        - heading "Expected outcomes" [level=2] [ref=e126]
+        - generic [ref=e127]:
+          - article [ref=e128]:
+            - heading "Granular roles" [level=4] [ref=e129]
+            - paragraph [ref=e130]: Roles contain granular actions; each assignment pairs a role with bank and linked accounts.
+          - article [ref=e131]:
+            - heading "Separate payment types" [level=4] [ref=e132]
+            - paragraph [ref=e133]: Payment initiation is separate for ACH, wire, USDC, bill pay, internal transfers and linked-account transfers.
+          - article [ref=e134]:
+            - heading "Scoped approval" [level=4] [ref=e135]
+            - paragraph [ref=e136]: Approving payments is its own account-scoped permission.
+          - article [ref=e137]:
+            - heading "One manager" [level=4] [ref=e138]
+            - paragraph [ref=e139]: Only the Admin manages the team, roles and access.
+          - article [ref=e140]:
+            - heading "Policy stays in charge" [level=4] [ref=e141]
+            - paragraph [ref=e142]: Permissions never bypass the approval policy; the policy decides when approval is needed.
+          - article [ref=e143]:
+            - heading "Bill pay first" [level=4] [ref=e144]
+            - paragraph [ref=e145]: The first integrated flow is bill pay, after the payment-processing async refactor.
+        - heading "Not in this spec" [level=2] [ref=e146]
+        - generic [ref=e147]:
+          - article [ref=e148]:
+            - heading "Bank and platform staff" [level=4] [ref=e149]
+            - paragraph [ref=e150]: They keep their current access model (D1).
+          - article [ref=e151]:
+            - heading "Approval rules" [level=4] [ref=e152]
+            - paragraph [ref=e153]: Exemptions, thresholds, self-approval, approval counts and execution belong to the approvals workstream (D15).
+          - article [ref=e154]:
+            - heading "Passing on the Admin role" [level=4] [ref=e155]
+            - paragraph [ref=e156]: Giving the Admin role to someone else (D5).
+  - contentinfo [ref=e157]:
+    - generic [ref=e158]: specline
+    - navigation "This spec" [ref=e159]:
+      - link "about this spec" [ref=e160] [cursor=pointer]:
+        - /url: "#"
+      - link "download markdown" [ref=e161] [cursor=pointer]:
+        - /url: "#"

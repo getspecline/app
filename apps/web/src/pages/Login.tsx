@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 import { authClient } from "../auth";
-import { Logo } from "./Layout";
+import { Mark } from "@specline/ui";
 
 /**
  * Sign in. Locally this is email and password; Google replaces it when specline is deployed.
@@ -65,12 +65,12 @@ export function Login() {
   return (
     <div className="wrap auth-page">
       <div className="auth-card">
-        <div className="brand"><Logo /> specline</div>
+        <div className="mark"><Mark /></div>
         <h1>{creating ? "Create your account" : "Sign in"}</h1>
         <p className="kind">Only people invited to this workspace can sign in.</p>
         {demo.data?.enabled ? (
           <div className="demo">
-            <button className="btn primary" type="button" disabled={busy} onClick={() => void signInAsDemo()}>Continue as demo user</button>
+            <button className="btn fill" type="button" disabled={busy} onClick={() => void signInAsDemo()}>Continue as demo user</button>
             <p className="kind">Signs you in as Demo User, an admin of this workspace, without a password.</p>
           </div>
         ) : null}
@@ -84,7 +84,7 @@ export function Login() {
           <label>Email<input className="input" name="email" type="email" required autoComplete="email" /></label>
           <label>Password<input className="input" name="password" type="password" required minLength={8} autoComplete={creating ? "new-password" : "current-password"} /></label>
           {error ? <p className="error-text">{error}</p> : null}
-          <button className={demo.data?.enabled ? "btn" : "btn primary"} type="submit" disabled={busy}>{creating ? "Create account" : "Sign in"}</button>
+          <button className={demo.data?.enabled ? "btn" : "btn fill"} type="submit" disabled={busy}>{creating ? "Create account" : "Sign in"}</button>
         </form>
         <button className="link-button" onClick={() => setCreating(!creating)}>
           {creating ? "I already have an account" : "First time here? Create your account"}

@@ -1,0 +1,57 @@
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+
+/**
+ * A button that opens a popup menu. Closes on Escape (focus returns to the button), on a click
+ * outside and after choosing an item. Arrow keys move between items.
+ */
+export function Menu({ button, label, children, header }: { button: ReactNode; label: string; children: ReactNode; header?: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const id = useId();
+  const items = () => [...(root.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
+
+  useEffect(() => {
+    if (!open) return;
+    items()[0]?.focus();
+    const outside = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, [open]);
+
+  return (
+    <div
+      className="menu"
+      ref={root}
+      onKeyDown={(e) => {
+        if (!open) return;
+        if (e.key === "Escape") {
+          setOpen(false);
+          trigger.current?.focus();
+        } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+          e.preventDefault();
+          const all = items();
+          const at = all.indexOf(document.activeElement as HTMLElement);
+          all[(at + (e.key === "ArrowDown" ? 1 : -1) + all.length) % all.length]?.focus();
+        } else if (e.key === "Tab") {
+          setOpen(false);
+        }
+      }}
+      onClick={(e) => {
+        if ((e.target as HTMLElement).closest('[role="menuitem"]')) setOpen(false);
+      }}
+    >
+      <button ref={trigger} type="button" className="menu-button" aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined} aria-label={label} onClick={() => setOpen(!open)}>
+        {button}
+      </button>
+      {open ? (
+        <div className="menu-list" id={id} role="menu" aria-label={label}>
+          {header ? <div className="menu-who" role="presentation">{header}</div> : null}
+          {children}
+        </div>
+      ) : null}
+    </div>
+  );
+}

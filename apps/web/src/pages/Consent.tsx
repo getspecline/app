@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 import { authClient } from "../auth";
-import { Logo } from "./Layout";
+import { Mark } from "@specline/ui";
 
 /** An agent asks to act as the signed-in person. Says plainly what it will and will not be able to do. */
 export function Consent() {
@@ -30,13 +30,13 @@ export function Consent() {
   return (
     <div className="wrap auth-page">
       <div className="auth-card">
-        <div className="brand"><Logo /> specline</div>
+        <div className="mark"><Mark /></div>
         <h1>{name} wants to work as you</h1>
         <p>It will be able to search and read specs, write new specs and revisions, and ask people to review them. Everything it does is shown as yours, via agent.</p>
         <p>It will not be able to approve, request changes, or delete anything. Only people decide.</p>
         {error ? <p className="error-text">{error}</p> : null}
         <div className="actions">
-          <button className="btn primary" onClick={() => void answer(true)}>Allow</button>
+          <button className="btn fill" onClick={() => void answer(true)}>Allow</button>
           <button className="btn" onClick={() => void answer(false)}>Deny</button>
         </div>
       </div>

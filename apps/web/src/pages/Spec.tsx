@@ -1,45 +1,10 @@
 import type { DocumentView, Part } from "@specline/contract";
+import { ago, InstructionsView, Loading, openQuestions, PartsRow, Problem, ReviewBanner, SectionTabs, SectionView, SpecFooter, SpecHero, STATUS_LABEL } from "@specline/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 import { call } from "../api";
-import { Markdown } from "../Markdown";
-import { ago, Loading, PageHead, Problem, StatusTag } from "../ui";
-import { useDocuments } from "./Dashboard";
-
-interface OpenQuestion {
-  section: string;
-  sectionTitle: string;
-  number: string;
-  question: string;
-}
-
-const cells = (line: string) =>
-  line.trim().startsWith("|") ? line.trim().replace(/^\||\|$/g, "").split(/(?<!\\)\|/).map((c) => c.trim()) : null;
-const plain = (markdown: string) => markdown.replace(/\*\*|__|`|\[([^\]]*)\]\([^)]*\)/g, "$1").trim();
-
-/** The Open rows of every questions-and-decisions table (a table with Question and Status columns) in the parts people review. */
-export function openQuestions(sections: DocumentView["sections"]): OpenQuestion[] {
-  const found: OpenQuestion[] = [];
-  for (const section of sections.filter((s) => s.part !== "instructions")) {
-    const lines = section.markdown.split("\n");
-    lines.forEach((line, i) => {
-      const header = cells(line)?.map((c) => plain(c).toLowerCase());
-      const question = header?.indexOf("question") ?? -1;
-      const status = header?.indexOf("status") ?? -1;
-      if (!header || question < 0 || status < 0) return;
-      const number = header.indexOf("#");
-      for (let j = i + 2; j < lines.length; j++) {
-        const row = cells(lines[j]!);
-        if (!row) break;
-        if (plain(row[status] ?? "") === "Open") {
-          found.push({ section: section.key, sectionTitle: section.title, number: number >= 0 ? plain(row[number] ?? "") : "", question: plain(row[question] ?? "") });
-        }
-      }
-    });
-  }
-  return found;
-}
+import { useDocuments } from "../documents";
 
 interface SpecSearch {
   part?: Part;
@@ -47,129 +12,68 @@ interface SpecSearch {
   revision?: string;
 }
 
+const PART_LABEL: Record<Part, string> = { design: "Design", implementation: "Implementation", instructions: "Instructions" };
+const STATE_LABEL = { draft: "draft", proposed: "in review", approved: "approved", changes_requested: "changes requested", rejected: "rejected" } as const;
+
 function Review({ view, parts }: { view: DocumentView; parts: ReadonlyArray<Part> }) {
   const queryClient = useQueryClient();
-  const [asking, setAsking] = useState(false);
-  const [reason, setReason] = useState("");
   const decide = useMutation({
     mutationFn: (payload: { decision: "approved" | "changes_requested"; reason?: string }) =>
       call((api) => api.documents.decide({ params: { id: view.document.id }, payload })),
     onSuccess: () => queryClient.invalidateQueries(),
   });
-
+  const note = parts.includes("implementation")
+    ? `You review Design and Implementation${parts.includes("instructions") ? "; the Instructions go to the agent as written" : ""}.`
+    : "You review this document.";
   return (
-    <div className="review-box">
-      <p>
-        <b>Revision {view.revision.number} is waiting for your review.</b> {parts.includes("implementation") ? "You review the Design and Implementation parts." : "You review this document."}
-        {parts.includes("instructions") ? " The Instructions are not part of the review." : ""}
-      </p>
-      {asking ? (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            decide.mutate({ decision: "changes_requested", reason });
-          }}
-        >
-          <textarea className="input" required rows={3} placeholder="What needs to change?" value={reason} onChange={(e) => setReason(e.target.value)} />
-          <div className="actions">
-            <button className="btn primary" type="submit" disabled={decide.isPending}>Request changes</button>
-            <button className="btn" type="button" onClick={() => setAsking(false)}>Cancel</button>
-          </div>
-        </form>
-      ) : (
-        <div className="actions">
-          <button className="btn primary" disabled={decide.isPending} onClick={() => decide.mutate({ decision: "approved" })}>Approve</button>
-          <button className="btn" onClick={() => setAsking(true)}>Request changes</button>
-        </div>
-      )}
-      {decide.error ? <p className="error-text">{decide.error.message}</p> : null}
-    </div>
+    <ReviewBanner
+      revision={view.revision.number}
+      note={note}
+      busy={decide.isPending}
+      error={decide.error?.message}
+      onApprove={() => decide.mutate({ decision: "approved" })}
+      onRequestChanges={(reason) => decide.mutate({ decision: "changes_requested", reason })}
+    />
   );
 }
 
-/** The instructions part: one Markdown document for agents, shown as the raw text they receive. */
-function Instructions({ slug, markdown }: { slug: string; markdown: string }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <section className="instructions">
-      <div className="instructions-bar">
-        <p>
-          Input for the agent that builds this, exactly as it receives it. Not reviewed: reviewers approve the Design and Implementation parts.
-        </p>
-        <div className="actions">
-          <button
-            className="btn"
-            onClick={async () => {
-              await navigator.clipboard.writeText(markdown);
-              setCopied(true);
-              setTimeout(() => setCopied(false), 1500);
-            }}
-          >
-            {copied ? "Copied" : "Copy"}
-          </button>
-          <a className="btn" download={`${slug}-instructions.md`} href={`data:text/markdown;charset=utf-8,${encodeURIComponent(markdown)}`}>
-            Download .md
-          </a>
-        </div>
-      </div>
-      <pre className="instructions-text">{markdown}</pre>
-    </section>
-  );
-}
-
+/** Revisions and who reviewed the one shown, opened from the footer. */
 function About({ view }: { view: DocumentView }) {
-  const d = view.document;
   return (
-    <section className="about" id="about" aria-label="About this spec">
-      <h2>About this spec</h2>
-      <div className="about-grid">
-        <div>
-          <h3>Document</h3>
-          <ul>
-            <li><span>Owner</span><span>{d.owner.name}</span></li>
-            <li><span>Showing</span><span>Revision {view.revision.number}, {view.revision.state.replace("_", " ")}</span></li>
-            <li><span>Approved</span><span>{view.approvedRevisionNumber ? `Revision ${view.approvedRevisionNumber}` : "Not yet"}</span></li>
-            <li><span>Type</span><span>{d.type === "research" ? "Research" : "Spec"}</span></li>
-          </ul>
-        </div>
-        <div>
-          <h3>Reviewers of revision {view.revision.number}</h3>
-          <ul>
-            {view.reviews.length ? (
-              view.reviews.map((r) => (
-                <li key={r.reviewer.id}>
-                  <span>{r.reviewer.name}</span>
-                  <span>{r.decision === "pending" ? "Not yet reviewed" : r.decision === "approved" ? "Approved" : `Changes requested: ${r.reason}`}</span>
-                </li>
-              ))
-            ) : (
-              <li><span>Nobody asked yet</span><span /></li>
-            )}
-          </ul>
-        </div>
-        <div>
-          <h3>Revisions</h3>
-          <ul>
+    <section className="wrap about" id="about" aria-label="About this spec">
+      <h2>Revisions</h2>
+      <div className="table-scroll">
+        <table>
+          <thead><tr><th>Revision</th><th>State</th><th>By</th><th>When</th></tr></thead>
+          <tbody>
             {view.revisions.map((r) => (
-              <li key={r.id} className={r.number === view.revision.number ? "now" : undefined}>
-                <span>
-                  <Link to="/specs/$slug" params={{ slug: d.slug }} search={{ revision: String(r.number) }}>{r.number}, {r.state.replace("_", " ")}</Link>
-                </span>
-                <span>{r.author.name}{r.viaAgent ? `, via ${r.clientName ?? "agent"}` : ""}, {ago(r.createdAt)}</span>
-              </li>
+              <tr key={r.id} aria-current={r.number === view.revision.number ? "true" : undefined}>
+                <td><Link to="/specs/$slug" params={{ slug: view.document.slug }} search={{ revision: String(r.number) }}>{r.number}</Link></td>
+                <td>{STATE_LABEL[r.state]}</td>
+                <td>{r.author.name}{r.viaAgent ? `, via ${r.clientName ?? "agent"}` : ""}</td>
+                <td>{ago(r.createdAt)}</td>
+              </tr>
             ))}
-          </ul>
-        </div>
+          </tbody>
+        </table>
       </div>
-      <div className="about-actions">
-        <a
-          className="btn"
-          download={`${d.slug}.md`}
-          href={`data:text/markdown;charset=utf-8,${encodeURIComponent(view.source)}`}
-        >
-          Download Markdown
-        </a>
-      </div>
+      {view.reviews.length ? (
+        <>
+          <h2>Reviews of revision {view.revision.number}</h2>
+          <div className="table-scroll">
+            <table>
+              <tbody>
+                {view.reviews.map((r) => (
+                  <tr key={r.reviewer.id}>
+                    <td>{r.reviewer.name}</td>
+                    <td>{r.decision === "pending" ? "Not reviewed yet" : r.decision === "approved" ? "Approved" : `Changes requested: ${r.reason}`}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      ) : null}
     </section>
   );
 }
@@ -178,6 +82,7 @@ export function Spec() {
   const { slug } = useParams({ from: "/app/specs/$slug" });
   const search = useSearch({ from: "/app/specs/$slug" }) as SpecSearch;
   const navigate = useNavigate();
+  const [about, setAbout] = useState(false);
   const documents = useDocuments();
   const summary = documents.data?.find((d) => d.slug === slug);
   // A document in review shows the revision under review; otherwise the approved one.
@@ -191,7 +96,7 @@ export function Spec() {
   if (documents.isLoading || view.isLoading) return <Loading />;
   if (view.error) return <Problem error={view.error} />;
   const v = view.data!;
-  const PART_LABEL: Record<Part, string> = { design: "Design", implementation: "Implementation", instructions: "Instructions" };
+  const doc = v.document;
   const parts = (["design", "implementation", "instructions"] as const).filter((p) => v.sections.some((s) => s.part === p));
   // A part the document does not have (an old link, say) falls back to its first part.
   const part: Part = search.part && parts.includes(search.part) ? search.part : (parts[0] ?? "design");
@@ -199,65 +104,53 @@ export function Spec() {
   const current = sections.find((s) => s.key === search.section) ?? sections[0];
   const go = (next: SpecSearch) => navigate({ to: "/specs/$slug", params: { slug }, search: { ...search, ...next } });
   const open = openQuestions(v.sections);
+  const openIn = (key: string) => open.filter((q) => q.section === key).length;
+  const approved = v.approvedRevisionNumber;
 
   return (
     <>
-      <PageHead
-        crumbs={<><Link to="/specs">Specs</Link>{v.document.path.map((p) => <span key={p}> / {p}</span>)}</>}
-        title={<>{v.document.title} <StatusTag status={v.document.status} /></>}
-        tools={<a className="btn" href="#about">About this spec</a>}
-      />
+      <section className="wrap">
+        <SpecHero
+          crumbs={<><Link to="/specs">specs</Link>{doc.path.map((p) => <span key={p}> / {p}</span>)}</>}
+          title={doc.title}
+          summary={doc.summary}
+        />
+        <PartsRow
+          parts={parts.map((p) => ({ key: p, label: PART_LABEL[p] }))}
+          selected={part}
+          onSelect={(p) => go({ part: p, section: undefined })}
+          status={doc.status}
+          statusTitle={`Revision ${v.revision.number}: ${STATUS_LABEL[doc.status].toLowerCase()}`}
+        />
+      </section>
+      {part !== "instructions" ? (
+        <SectionTabs sections={sections.map((s) => ({ key: s.key, title: s.title, open: openIn(s.key) }))} selected={current?.key ?? ""} onSelect={(key) => go({ section: key })} />
+      ) : null}
 
-      <nav className="tabs-bar" aria-label="Sections">
-        <div className="wrap">
-          {parts.length > 1 ? (
-            <div className="seg" role="group" aria-label="Part of the spec">
-              {parts.map((p) => (
-                <button key={p} aria-pressed={part === p} onClick={() => go({ part: p, section: undefined })}>{PART_LABEL[p]}</button>
-              ))}
-            </div>
-          ) : null}
-          {part !== "instructions" ? (
-          <div className="tabs" role="tablist">
-            {sections.map((s) => {
-              const count = open.filter((q) => q.section === s.key && s.part !== "instructions").length;
-              return (
-                <button key={s.key} role="tab" aria-selected={s.key === current?.key} onClick={() => go({ section: s.key })}>
-                  {s.title}
-                  {count ? <span className="count" title={`${count} open question${count === 1 ? "" : "s"}`}>{count}</span> : null}
-                </button>
-              );
-            })}
-          </div>
-          ) : null}
-        </div>
-      </nav>
-
-      <div className="wrap sheet">
-        <main className={part === "instructions" ? "handoff" : undefined}>
-          {v.revision.number !== (v.approvedRevisionNumber ?? v.revision.number) ? (
-            <p className="for-agent">You are looking at revision {v.revision.number}. The approved revision is {v.approvedRevisionNumber}.</p>
-          ) : null}
-          {part !== "instructions" && v.document.waitingForMe && v.document.status === "in_review" && v.revision.state === "proposed" ? <Review view={v} parts={parts} /> : null}
+      <main className="wrap">
+        {approved !== null && v.revision.number !== approved ? (
+          <p className="notice">
+            You are looking at revision {v.revision.number}. The approved revision is{" "}
+            <Link to="/specs/$slug" params={{ slug }} search={{ revision: String(approved) }}>{approved}</Link>.
+          </p>
+        ) : null}
+        {part !== "instructions" && doc.waitingForMe && doc.status === "in_review" && v.revision.state === "proposed" ? <Review view={v} parts={parts} /> : null}
+        <div className="content">
           {part === "instructions" ? (
-            <Instructions slug={v.document.slug} markdown={sections.map((s) => s.markdown).join("\n\n")} />
+            <InstructionsView markdown={sections.map((s) => s.markdown).join("\n\n")} />
           ) : current ? (
-            <section>
-              <h2>{current.title}</h2>
-              {open.some((q) => q.section === current.key) ? (
-                <p className="open-note">
-                  {open.filter((q) => q.section === current.key).length} open: {open.filter((q) => q.section === current.key).map((q) => q.number || q.question).join(", ")}. Open questions keep this
-                  spec from being ready to build.
-                </p>
-              ) : null}
-              <Markdown source={current.markdown} />
-            </section>
+            <SectionView key={`${part}/${current.key}`} title={current.title} markdown={current.markdown} open={openIn(current.key)} />
           ) : (
             <p className="empty">This part has no sections.</p>
           )}
-        </main>
-        <About view={v} />
-      </div>
+        </div>
+      </main>
+
+      {about ? <About view={v} /> : null}
+      <SpecFooter>
+        <button type="button" aria-expanded={about} onClick={() => setAbout(!about)}>about this spec</button>
+        <a download={`${doc.slug}.md`} href={`data:text/markdown;charset=utf-8,${encodeURIComponent(v.source)}`}>download markdown</a>
+      </SpecFooter>
     </>
   );
 }

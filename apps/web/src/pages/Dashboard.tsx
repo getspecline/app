@@ -1,12 +1,8 @@
 import type { DocumentSummary } from "@specline/contract";
-import { useQuery } from "@tanstack/react-query";
+import { Loading, PageHead, Problem } from "@specline/ui";
 import { Link } from "@tanstack/react-router";
-import { call } from "../api";
-import { Loading, PageHead, Problem, Row } from "../ui";
+import { Row, useDocuments } from "../documents";
 import { Onboarding } from "./Agents";
-
-export const useDocuments = () =>
-  useQuery({ queryKey: ["documents"], queryFn: () => call((api) => api.documents.list()), refetchInterval: 15_000 });
 
 function List({ title, docs, empty, extra }: { title: string; docs: ReadonlyArray<DocumentSummary>; empty: string; extra?: React.ReactNode }) {
   return (

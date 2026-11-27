@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { lintDiagram, lintDiagrams, templateFor } from "./lint.ts";
+import { lintDiagram, lintDiagrams, lintStructure, templateFor } from "./lint.ts";
 
 describe("templateFor", () => {
   it("uses the declared template, or picks one from the diagram", () => {
     expect(templateFor("%% template: system\nflowchart LR\n a --> b")).toBe("system");
-    expect(templateFor("flowchart LR\n a --> b")).toBe("steps");
+    expect(templateFor("flowchart LR\n a --> b")).toBe("system");
+    expect(templateFor("%% labels: always\nflowchart LR\n a --> b")).toBe("system");
     expect(templateFor("flowchart LR\n subgraph api\n a\n end")).toBe("system");
     expect(templateFor("---\nconfig:\n  layout: elk\n---\nsequenceDiagram\n A->>B: hi")).toBe("sequence");
   });
@@ -12,7 +13,7 @@ describe("templateFor", () => {
 
 describe("lintDiagram", () => {
   it("accepts short, well-named steps", () => {
-    expect(lintDiagram('flowchart LR\n A["1. Initiate: exact permission on the funding account"] --> B["2. Approve: scoped permission"]', "x")).toEqual([]);
+    expect(lintDiagram('%% template: steps\nflowchart LR\n A["1. Initiate: exact permission on the funding account"] --> B["2. Approve: scoped permission"]', "x")).toEqual([]);
   });
 
   it("names a title that is a sentence", () => {
@@ -31,5 +32,22 @@ describe("lintDiagrams", () => {
   it("says which section a problem is in", () => {
     const notes = lintDiagrams('# Architecture\n\n```mermaid\nflowchart LR\n subgraph a\n X["A component name far too long for a box"]\n end\n```\n');
     expect(notes[0]).toMatch(/^Diagram in "Architecture"/);
+  });
+});
+
+describe("lintStructure", () => {
+  it("accepts the outline, with tabs left out", () => {
+    expect(lintStructure("# Summary\nx\n# Decisions\ny\n<!-- implementation -->\n# Architecture\nz\n<!-- instructions -->\n# Anything\n")).toEqual([]);
+  });
+
+  it("names a tab the outline does not have and tabs out of order", () => {
+    const notes = lintStructure("# Overview\n\n# Decisions\n\n# Summary\n");
+    expect(notes[0]).toMatch(/Design has a tab "Overview"/);
+    expect(notes[1]).toMatch(/out of order/);
+  });
+
+  it("ignores headings in code blocks and lets research choose its tabs", () => {
+    expect(lintStructure("# Summary\n```md\n# Not a tab\n```\n")).toEqual([]);
+    expect(lintStructure("---\ntitle: x\ntype: research\n---\n# Vendors\n")).toEqual([]);
   });
 });

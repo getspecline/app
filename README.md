@@ -43,7 +43,7 @@ To let a real person in, invite their email; they then create an account on the 
 pnpm --filter @specline/core member:add someone@example.com "Their Name" member
 ```
 
-After changing the web app, rebuild it and restart `pnpm dev`: the Worker reads the built files when it starts.
+After changing the web app, rebuild it and restart `pnpm dev`: the Worker reads the built files when it starts. To work on it with hot reload instead, keep `pnpm dev` running and start `pnpm --filter @specline/web dev:vite`, then open http://localhost:5173; it sends API, auth, MCP and file requests to the Worker.
 
 ## Connect an agent
 
@@ -61,9 +61,9 @@ What agents are told lives in `packages/contract/src/guide.ts`: a short version 
 
 ## What a spec can contain
 
-Specs are Markdown. On top of GitHub-flavoured Markdown, specline renders Mermaid diagrams (with `:::new`, `:::changed`, `:::separate` and `:::unchanged` classes for marking what a feature owns), images uploaded with the `upload_asset` MCP tool (captioned, side by side when they share a line), questions-and-decisions tables whose Open rows are listed above the spec, status labels in table cells, callouts (`> [!NOTE]`) and `<details>` disclosures. Wide tables scroll.
+A spec is Markdown in three parts. Design has the tabs Summary, Behaviour, Decisions, Requirements and Use Cases; Implementation has Architecture, Data, Behaviour, Edge Cases and Security; Instructions is one document for the agent that builds it. On top of GitHub-flavoured Markdown, specline draws diagrams (steps, concept, system, sequence and data templates, marked with `:::new`, `:::changed`, `:::separate` and `:::unchanged`), cards, before-and-after rows, question and decision cards, grouped tables as tabs, screen viewers, callouts and status labels.
 
-The full format, the structure of a feature spec (Design, Implementation and Instructions parts) and of a research document are in the agent guide, `packages/contract/src/guide.ts`, which agents read through `get_guide` and people can read on the Agents page.
+Every element, with the Markdown that makes it, is listed once in `packages/contract/src/elements.ts`. The agent guide (`packages/contract/src/guide.ts`, read through `get_guide` and on the Agents page) is built from it, and the unlinked page `/_components` draws each one.
 
 ## Layout
 
@@ -71,11 +71,12 @@ The full format, the structure of a feature spec (Design, Implementation and Ins
 | --- | --- |
 | `alchemy.run.ts` | Infrastructure: the Worker and a Hyperdrive connection (local Postgres for now) |
 | `apps/api` | The Worker: typed JSON API (Effect), Better Auth, MCP endpoint |
-| `apps/web` | React app: dashboard, specs, spec page with review, sign-in, consent |
+| `apps/web` | React app: routes, pages and data fetching for the dashboard, specs, spec page with review, sign-in, consent |
 | `packages/contract` | Effect schemas, errors and the HTTP API definition shared by API and web |
 | `packages/core` | Product rules and database (Drizzle, Postgres), with tests against real Postgres |
 | `packages/markdown` | Splits a spec file into its Design, Implementation and Instructions sections |
-| `design/` | Static mockups |
+| `packages/ui` | The design and its components: tokens and styles, app shell and primitives, the spec renderer (Markdown, diagrams) and spec page parts |
+| `design/spec-v2/` | The static mockup of the spec page the design follows |
 | `docs/plans/` | Design note, technical plan, implementation plan |
 | `spikes/` | Throwaway experiments; `spikes/FINDINGS.md` records what they proved |
 

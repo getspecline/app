@@ -9,9 +9,9 @@ import { Dashboard } from "./pages/Dashboard";
 import { Layout } from "./pages/Layout";
 import { Login } from "./pages/Login";
 import { Spec } from "./pages/Spec";
+import { Settings } from "./pages/Settings";
 import { Specs } from "./pages/Specs";
-import "./styles.css";
-import "./app.css";
+import "@specline/ui/styles.css";
 
 const root = createRootRoute({ component: Outlet });
 const login = createRoute({ getParentRoute: () => root, path: "/login", component: Login });
@@ -21,9 +21,10 @@ const dashboard = createRoute({ getParentRoute: () => app, path: "/", component:
 const specs = createRoute({ getParentRoute: () => app, path: "/specs", component: Specs });
 const spec = createRoute({ getParentRoute: () => app, path: "/specs/$slug", component: Spec });
 const agents = createRoute({ getParentRoute: () => app, path: "/agents", component: Agents });
-
-const components = createRoute({ getParentRoute: () => app, path: "/components", component: Components });
-const router = createRouter({ routeTree: root.addChildren([login, consent, app.addChildren([dashboard, specs, spec, agents, components])]) });
+const settings = createRoute({ getParentRoute: () => app, path: "/settings", component: Settings });
+// Not linked anywhere: the elements a spec can contain, for agents and people writing specs.
+const components = createRoute({ getParentRoute: () => app, path: "/_components", component: Components });
+const router = createRouter({ routeTree: root.addChildren([login, consent, app.addChildren([dashboard, specs, spec, agents, settings, components])]) });
 
 declare module "@tanstack/react-router" {
   interface Register {
