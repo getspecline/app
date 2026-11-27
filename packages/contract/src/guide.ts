@@ -94,6 +94,8 @@ specline renders GitHub-flavoured Markdown plus the following. Use them instead 
 </details>
 \`\`\`
 
+**Stepper.** A walkthrough the reader moves through one step at a time. Write a \`stepper\` code block; each \`## \` heading inside it starts a step, and a step holds any spec Markdown, including screenshots, tables and diagrams. Use four backticks around the block when a step contains a code block or diagram. Use it for a user flow that has a screen or a decision at each step; for a flow without screens, a steps diagram is enough.
+
 **Code.** Fenced code blocks with a language (\`xml\`, \`json\`, \`ts\`, \`sql\`).
 
 **Links to other documents.** \`[Transfer approvals](/specs/transfer-approvals)\`.

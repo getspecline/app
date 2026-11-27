@@ -25,6 +25,11 @@ export function rehypeSpecline() {
           parent!.children[index!] = el("div", { className: ["mermaid-block"], dataSource: text(code) }, []);
           return "skip";
         }
+        // ```stepper → a walkthrough the Markdown component draws step by step.
+        if (code && classes.includes("language-stepper")) {
+          parent!.children[index!] = el("div", { className: ["stepper-block"], dataSource: text(code) }, []);
+          return "skip";
+        }
         if (code) {
           const language = classes.find((c) => c.startsWith("language-"))?.slice(9);
           if (language) node.properties.dataLanguage = language;

@@ -37,6 +37,7 @@ export function Layout() {
             <Link to="/" activeOptions={{ exact: true }} activeProps={{ "aria-current": "page" }}>Dashboard</Link>
             <Link to="/specs" activeProps={{ "aria-current": "page" }}>Specs</Link>
             <Link to="/agents" activeProps={{ "aria-current": "page" }}>Agents</Link>
+            <Link to="/components" activeProps={{ "aria-current": "page" }}>Components</Link>
           </nav>
           <div className="tools">
             <span className="kind">{me.data?.name}</span>

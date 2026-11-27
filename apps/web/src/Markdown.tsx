@@ -7,6 +7,7 @@ import { ErDiagram } from "./diagrams/ErDiagram";
 import { FlowDiagram } from "./diagrams/FlowDiagram";
 import { SequenceDiagram } from "./diagrams/SequenceDiagram";
 import { StepsDiagram } from "./diagrams/StepsDiagram";
+import { Stepper } from "./Stepper";
 import { kindOf, Mermaid } from "./Mermaid";
 import { rehypeSpecline } from "./rehype-specline";
 
@@ -15,8 +16,10 @@ const schema = { ...defaultSchema, protocols: { ...defaultSchema.protocols, src:
 
 const components: Components = {
   div: ({ node, ...props }) => {
-    if (!node?.properties.className || !String(node.properties.className).includes("mermaid-block")) return <div {...props} />;
-    const source = String(node.properties.dataSource ?? "");
+    const className = String(node?.properties.className ?? "");
+    if (className.includes("stepper-block")) return <Stepper source={String(node!.properties.dataSource ?? "")} />;
+    if (!className.includes("mermaid-block")) return <div {...props} />;
+    const source = String(node!.properties.dataSource ?? "");
     const kind = kindOf(source);
     // specline draws the common diagram types itself; anything else is drawn by Mermaid.
     if (kind === "flowchart" || kind === "graph") return templateFor(source) === "steps" ? <StepsDiagram source={source} /> : <FlowDiagram source={source} />;
