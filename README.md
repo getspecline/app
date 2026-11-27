@@ -63,7 +63,7 @@ What agents are told lives in `packages/contract/src/guide.ts`: a short version 
 
 Specs are Markdown. On top of GitHub-flavoured Markdown, specline renders Mermaid diagrams (with `:::new`, `:::changed`, `:::separate` and `:::unchanged` classes for marking what a feature owns), images uploaded with the `upload_asset` MCP tool (captioned, side by side when they share a line), questions-and-decisions tables whose Open rows are listed above the spec, status labels in table cells, callouts (`> [!NOTE]`) and `<details>` disclosures. Wide tables scroll.
 
-The full format, the structure of a feature spec (six chapters plus an agent handoff) and of a research document are in the agent guide, `packages/contract/src/guide.ts`, which agents read through `get_guide` and people can read on the Agents page.
+The full format, the structure of a feature spec (Design, Implementation and Instructions parts) and of a research document are in the agent guide, `packages/contract/src/guide.ts`, which agents read through `get_guide` and people can read on the Agents page.
 
 ## Layout
 
@@ -74,7 +74,7 @@ The full format, the structure of a feature spec (six chapters plus an agent han
 | `apps/web` | React app: dashboard, specs, spec page with review, sign-in, consent |
 | `packages/contract` | Effect schemas, errors and the HTTP API definition shared by API and web |
 | `packages/core` | Product rules and database (Drizzle, Postgres), with tests against real Postgres |
-| `packages/markdown` | Splits a spec file into readable and agent handoff sections |
+| `packages/markdown` | Splits a spec file into its Design, Implementation and Instructions sections |
 | `design/` | Static mockups |
 | `docs/plans/` | Design note, technical plan, implementation plan |
 | `spikes/` | Throwaway experiments; `spikes/FINDINGS.md` records what they proved |

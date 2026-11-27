@@ -3,9 +3,9 @@ import remarkParse from "remark-parse";
 import { unified } from "unified";
 import { parse as parseYaml } from "yaml";
 
-/** Product and Implementation are read and reviewed by people; the agent handoff is detail for builders. */
-export type Part = "product" | "implementation" | "handoff";
-export const PARTS: readonly Part[] = ["product", "implementation", "handoff"];
+/** Design and Implementation are read and reviewed by people; Instructions are detail for whoever builds it. */
+export type Part = "design" | "implementation" | "instructions";
+export const PARTS: readonly Part[] = ["design", "implementation", "instructions"];
 
 export interface Section {
   part: Part;
@@ -26,8 +26,14 @@ export interface SpecFile {
 export class SpecFileError extends Error {}
 
 export const IMPLEMENTATION_MARKER = "<!-- implementation -->";
-export const HANDOFF_MARKER = "<!-- agent-handoff -->";
-const MARKERS: Record<string, Part> = { [IMPLEMENTATION_MARKER]: "implementation", [HANDOFF_MARKER]: "handoff" };
+export const INSTRUCTIONS_MARKER = "<!-- instructions -->";
+/** The marker older revisions used for the instructions part. Still read, never written. */
+const LEGACY_INSTRUCTIONS_MARKER = "<!-- agent-handoff -->";
+const MARKERS: Record<string, Part> = {
+  [IMPLEMENTATION_MARKER]: "implementation",
+  [INSTRUCTIONS_MARKER]: "instructions",
+  [LEGACY_INSTRUCTIONS_MARKER]: "instructions",
+};
 const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/;
 
 export function parseSpecFile(source: string): SpecFile {
@@ -36,7 +42,7 @@ export function parseSpecFile(source: string): SpecFile {
   const body = match ? source.slice(match[0].length) : source;
 
   const sections: Section[] = [];
-  let part: Part = "product";
+  let part: Part = "design";
   let open: { part: Part; title: string; start: number } | null = null;
   /** Where text that belongs to no section would start: the top of the file, or just after the marker. */
   let from = 0;
@@ -65,7 +71,7 @@ export function parseSpecFile(source: string): SpecFile {
     const marker = node.type === "html" ? MARKERS[node.value.trim()] : undefined;
     if (marker) {
       if (PARTS.indexOf(marker) <= PARTS.indexOf(part)) {
-        throw new SpecFileError(`The part markers are out of order. Use ${IMPLEMENTATION_MARKER} before ${HANDOFF_MARKER}, each once.`);
+        throw new SpecFileError(`The part markers are out of order. Use ${IMPLEMENTATION_MARKER} before ${INSTRUCTIONS_MARKER}, each once.`);
       }
       close(start);
       part = marker;

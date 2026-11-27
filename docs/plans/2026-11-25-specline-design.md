@@ -30,11 +30,11 @@ A written research document and a full product spec are parked until after the w
 
 **Status.** Draft, In Progress, In Review, then Approved or Rejected. Specs and research share the lifecycle. A rejected document can be reopened as a new draft revision.
 
-**Three parts.** A spec has a Product part (what and why: Overview, Behaviour, Screens, Questions), an Implementation part (how it is built: Architecture, Flows, Data, Changes) and an agent handoff (the detail a builder needs and a reviewer does not). People read and review Product and Implementation; the handoff is not reviewed. Research documents are a Product part only. (Decided 2026-11-26, replacing the earlier two parts.)
+**Three parts.** A spec has a Design part (what it does and why: Overview, Behaviour, Screens, Questions), an Implementation part (how it is built: Architecture, Flows, Data, Changes) and Instructions (the detail whoever builds it needs and a reviewer does not). People read and review Design and Implementation; Instructions are not reviewed. A part with no sections is not shown. Research documents are a Design part only. (Decided 2026-11-26; parts renamed 2026-11-27.)
 
 **Diagrams.** Every diagram is a Mermaid definition in the spec, drawn in the browser with the ELK layout. Uploaded files are screenshots and photos only, never pictures of diagrams. (Decided 2026-11-26.)
 
-**Review.** Review covers the Product and Implementation parts; the agent handoff is not approved by reviewers. The author requests review from named reviewers. Comments are threads anchored to a section and can be resolved. Each reviewer approves or requests changes; any reviewer can reject with a reason. Only people approve or reject.
+**Review.** Review covers the Design and Implementation parts; Instructions are not approved by reviewers. The author requests review from named reviewers. Comments are threads anchored to a section and can be resolved. Each reviewer approves or requests changes; any reviewer can reject with a reason. Only people approve or reject.
 
 **Agents.** An agent acts on behalf of a member (OAuth) and is recorded as "member, via agent". Over MCP it can search and read documents, the tree and templates, create documents, submit revisions, set parent and links, move a document from Draft to In Review, and reply to review comments. It cannot approve, reject or delete.
 

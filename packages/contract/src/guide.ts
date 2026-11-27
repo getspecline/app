@@ -6,10 +6,10 @@
 export const SPEC_FORMAT = `A spec is one Markdown file in up to three parts:
 
 - YAML frontmatter with \`title\` (required) and optionally \`summary\` (one line), \`type\` (\`spec\` or \`research\`) and \`parent\` (the slug of the document it belongs under).
-- **Product** comes first: what and why, for anyone on the team. People review it.
+- **Design** comes first: what it does and why, for anyone on the team. People review it.
 - **Implementation** starts after the line \`<!-- implementation -->\`: how it will be built, for engineers. People review it too.
-- **Agent handoff** starts after the line \`<!-- agent-handoff -->\`: everything a builder needs that a reviewer does not. Nobody approves it.
-- Every top-level heading (\`# Overview\`) starts a section, shown as a tab. Lower headings (\`##\`) stay inside their section.
+- **Instructions** start after the line \`<!-- instructions -->\`: everything whoever builds it, person or agent, needs that a reviewer does not. Nobody approves them.
+- Every top-level heading (\`# Overview\`) starts a section, shown as a tab. Lower headings (\`##\`) stay inside their section. A part with no sections is simply not shown.
 - No text outside a section.`;
 
 export const EXAMPLE_SPEC = `---
@@ -53,7 +53,7 @@ flowchart LR
 | --- | --- | --- | --- |
 | accounts | nickname | text, nullable, max 30 | New |
 
-<!-- agent-handoff -->
+<!-- instructions -->
 
 # Rules
 - Trim spaces; an empty nickname is stored as null.
@@ -103,7 +103,7 @@ export const FEATURE_SPEC_TEMPLATE = `## A feature spec
 
 Use these sections, in this order. Each top-level heading is one tab. Leave a tab out only when it has nothing to say.
 
-**Product** (reviewed):
+**Design** (reviewed):
 
 1. **Overview.** What the feature does, who it serves, current versus proposed behaviour, a few high-level goals, one concrete example, and what is not in this spec.
 2. **Behaviour.** Every behaviour as trigger → outcome, best as a "When / specline does" table: the main journey, alternatives, empty and restricted states, cancellation, failures and meaningful concurrency. Add a "Who can do what" table when roles differ. These double as acceptance criteria.
@@ -117,14 +117,14 @@ Use these sections, in this order. Each top-level heading is one tab. Leave a ta
 3. **Data.** An \`erDiagram\` of every table the feature touches, then a table of columns with New, Changed or Removed. Say plainly when nothing is removed. This is a proposal, not a migration.
 4. **Changes.** A "What changes where" table (area, real repository path, what changes, New or Changed), then the delivery order as a numbered list naming the open question that blocks a step.
 
-**Agent handoff** (not reviewed), after \`<!-- agent-handoff -->\`: Read first; What exists today (real paths); Rules (citing D-numbers); Catalogs and seed data in full; Data changes and migration; Backend work; API contract; Frontend work; Delivery order; Acceptance checks (numbered, one behaviour each); Verification commands; Open questions and what each blocks. Regenerate it from the Product and Implementation parts after every change, and never put a rule in it that the Questions table does not support.
+**Instructions** (not reviewed), after \`<!-- instructions -->\`: Read first; What exists today (real paths); Rules (citing D-numbers); Catalogs and seed data in full; Data changes and migration; Backend work; API contract; Frontend work; Delivery order; Acceptance checks (numbered, one behaviour each); Verification commands; Open questions and what each blocks. Regenerate them from the Design and Implementation parts after every change, and never put a rule in them that the Questions table does not support.
 
 Whenever something has more than two parts or steps, draw it. Reviewers asked for fewer paragraphs and more diagrams.`;
 
 /** The structure a research document follows. */
 export const RESEARCH_TEMPLATE = `## A research document
 
-Set \`type: research\`. Research is a Product part only: no Implementation or agent handoff unless someone will build directly from it.
+Set \`type: research\`. Research is a Design part only: no Implementation or Instructions unless someone will build directly from it.
 
 1. **Summary** first: what was found, what it means for the product, and what is still unknown.
 2. One tab per topic. Lead each with its conclusion, then the evidence: comparison tables, diagrams of how systems connect, step lists for processes, timing tables.
@@ -143,7 +143,7 @@ ${SPEC_FORMAT}`;
 
 export const AGENT_GUIDE = `# Working in specline
 
-specline is where this team keeps its product specifications and research. Agents like you write and revise them; people read the Product and Implementation parts, then approve them or ask for changes. Only people decide. Once a spec is approved, it is the source of truth that builders, human or agent, work from.
+specline is where this team keeps its product specifications and research. Agents like you write and revise them; people read the Design and Implementation parts, then approve them or ask for changes. Only people decide. Once a spec is approved, it is the source of truth that builders, human or agent, work from.
 
 ## The workflow
 
@@ -151,13 +151,13 @@ specline is where this team keeps its product specifications and research. Agent
 2. **Write the draft** with \`create_document\`, passing the whole Markdown file. For anything that takes more than a minute, call \`report_progress\` with a few words ("Writing Behaviour") so people can see you are working.
 3. **Ask for review** with \`request_review\`. Without reviewers it goes to the person you work for; name members by email (\`list_members\`) to ask others. You cannot approve, request changes or delete. Do not try to.
 4. **When changes are requested,** \`get_document\` with \`revision: "latest"\` shows each reviewer's reason. Fix what they asked, send the full updated file with \`submit_revision\`, and request review again.
-5. **To build from a spec,** read the approved revision: \`get_document\` (it returns the approved revision by default) with \`part: "handoff"\` for the detail you need, and \`part: "implementation"\` for the agreed design.
+5. **To build from a spec,** read the approved revision: \`get_document\` (it returns the approved revision by default) with \`part: "instructions"\` for the detail you need, and \`part: "implementation"\` for the agreed design.
 
 ## The file format
 
 ${SPEC_FORMAT}
 
-## Writing the Product part
+## Writing the Design part
 
 This is what the whole team reviews, so write it for a busy product person.
 
@@ -171,12 +171,12 @@ This is what engineers review: the shape of the change, not every detail.
 - Diagrams first: the architecture, each main flow, the data model. Keep the prose to what the diagrams cannot say.
 - Use real names and paths you have read. Everything here is a proposal; say so where it matters.
 
-## Writing the agent handoff
+## Writing the Instructions
 
-This is for the agent or developer who builds it. Reviewers do not approve it, so it can change without a new review.
+These are for the agent or developer who builds it. Reviewers do not approve them, so they can change without a new review.
 
 - Be precise and testable: fields, types and limits; states and transitions; rules; API; edge cases; acceptance checks written so each one can become a test.
-- Stay consistent with the reviewed parts. If they disagree, the reviewed parts win: fix the handoff.
+- Stay consistent with the reviewed parts. If they disagree, the reviewed parts win: fix the Instructions.
 
 ${RICH_CONTENT}
 

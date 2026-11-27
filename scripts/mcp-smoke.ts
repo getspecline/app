@@ -59,7 +59,7 @@ const tools = await mcp("tools/list");
 step("tools", tools.tools?.map((t: { name: string }) => t.name) ?? tools);
 step("get_guide", (await call("get_guide", {})).split("\n")[0]);
 step("list_members", await call("list_members", {}));
-step("create_document", await call("create_document", { markdown: `---\ntitle: Account nicknames\nsummary: Let people name their accounts.\n---\n\n# Overview\nPeople give each account a short name that shows everywhere instead of the account number.\n\n# Behaviour\nA nickname is up to 30 characters. Clearing it shows the account number again.\n\n<!-- agent-handoff -->\n\n# Data\nAdd \`account.nickname\` (text, nullable, max 30).\n\n# Acceptance checks\n- A 31-character nickname is refused.\n` }));
+step("create_document", await call("create_document", { markdown: `---\ntitle: Account nicknames\nsummary: Let people name their accounts.\n---\n\n# Overview\nPeople give each account a short name that shows everywhere instead of the account number.\n\n# Behaviour\nA nickname is up to 30 characters. Clearing it shows the account number again.\n\n<!-- instructions -->\n\n# Data\nAdd \`account.nickname\` (text, nullable, max 30).\n\n# Acceptance checks\n- A 31-character nickname is refused.\n` }));
 step("report_progress", await call("report_progress", { document: "account-nicknames", text: "Writing Behaviour" }));
 step("request_review", await call("request_review", { document: "account-nicknames" }));
 step("search_documents", await call("search_documents", { query: "nickname" }));

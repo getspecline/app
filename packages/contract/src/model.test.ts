@@ -24,6 +24,6 @@ describe("EXAMPLE_SPEC", () => {
     const { EXAMPLE_SPEC } = await import("./guide.ts");
     const file = parseSpecFile(EXAMPLE_SPEC);
     expect(decode(file.frontmatter).title).toBe("Account nicknames");
-    expect(new Set(file.sections.map((s) => s.part))).toEqual(new Set(["product", "implementation", "handoff"]));
+    expect(new Set(file.sections.map((s) => s.part))).toEqual(new Set(["design", "implementation", "instructions"]));
   });
 });

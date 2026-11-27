@@ -401,7 +401,7 @@ export const getDocument = (idOrSlug: string, options: GetDocumentOptions = {}) 
           .select({ part: sections.part, key: sections.key, title: sections.title, position: sections.position, markdown: sections.markdown })
           .from(sections)
           .where(and(...filters))
-          .orderBy(sql`case ${sections.part} when 'product' then 0 when 'implementation' then 1 else 2 end`, sections.position),
+          .orderBy(sql`case ${sections.part} when 'design' then 0 when 'implementation' then 1 else 2 end`, sections.position),
       ),
       query((db) =>
         db

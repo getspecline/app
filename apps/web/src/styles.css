@@ -117,9 +117,11 @@ h3 { font-size: 0.95rem; font-weight: 600; margin: 0 0 0.5rem; }
 .spec-head { padding-top: 2rem; padding-bottom: 1.25rem; }
 .spec-head h1 .st { vertical-align: middle; margin-left: 0.5rem; letter-spacing: 0; }
 .tabs-bar { position: sticky; top: 3.1rem; z-index: 5; background: color-mix(in srgb, var(--bg) 85%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
-.tabs-bar .wrap { display: flex; align-items: center; gap: 1rem; padding-top: 0.5rem; padding-bottom: 0.5rem; }
+.tabs-bar .wrap { display: flex; align-items: flex-start; gap: 1rem; padding-top: 0.5rem; padding-bottom: 0.5rem; }
 .tabs-bar .seg { flex: none; }
-.tabs { display: flex; gap: 0.25rem; overflow-x: auto; padding-left: 1rem; border-left: 1px solid var(--line); }
+/* Tabs wrap onto more lines rather than hiding the ones that do not fit. */
+.tabs { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.tabs-bar .seg + .tabs { padding-left: 1rem; border-left: 1px solid var(--line); }
 .tabs[hidden] { display: none; }
 .tabs button { border: 0; background: none; cursor: pointer; white-space: nowrap; font: inherit; color: var(--muted); padding: 0.3rem 0.75rem; border-radius: 999px; }
 .tabs button:hover { color: var(--ink); }
@@ -195,7 +197,9 @@ h3 { font-size: 0.95rem; font-weight: 600; margin: 0 0 0.5rem; }
   .top nav { order: 3; flex-basis: 100%; }
   .page-head { padding-top: 2rem; }
   .tabs-bar .wrap { flex-wrap: wrap; gap: 0.5rem; }
-  .tabs { padding-left: 0; border-left: 0; max-width: 100%; }
+  .tabs-bar .seg + .tabs { padding-left: 0; border-left: 0; flex-basis: 100%; }
+  /* With every tab showing, the bar can be tall on a phone: let it scroll away instead of covering the page. */
+  .tabs-bar { position: static; }
   .cols, .row { grid-template-columns: minmax(0, 1fr) auto; }
   .cols span:nth-child(n+3), .row .cell, .row .name small { display: none; }
   .fields { grid-template-columns: 1fr; gap: 0.25rem; }

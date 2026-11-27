@@ -20,7 +20,7 @@ Held until approved.
 # Architecture
 One new check.
 
-<!-- agent-handoff -->
+<!-- instructions -->
 
 # Data
 One new record.
@@ -33,10 +33,10 @@ describe("parseSpecFile", () => {
 
   it("splits top-level headings into sections, in order", () => {
     expect(parseSpecFile(file).sections.map((s) => [s.part, s.key, s.position])).toEqual([
-      ["product", "overview", 0],
-      ["product", "behaviour", 1],
+      ["design", "overview", 0],
+      ["design", "behaviour", 1],
       ["implementation", "architecture", 0],
-      ["handoff", "data", 0],
+      ["instructions", "data", 0],
     ]);
   });
 
@@ -46,23 +46,28 @@ describe("parseSpecFile", () => {
     expect(overview.markdown).toBe("A company sets a limit.\n\n## Goals\n- One");
   });
 
-  it("puts everything in the product part when there are no markers", () => {
+  it("puts everything in the design part when there are no markers", () => {
     const { sections } = parseSpecFile("# Overview\nText");
-    expect(sections.every((s) => s.part === "product")).toBe(true);
+    expect(sections.every((s) => s.part === "design")).toBe(true);
   });
 
-  it("allows a handoff without an implementation part", () => {
-    const { sections } = parseSpecFile("# Overview\na\n\n<!-- agent-handoff -->\n\n# Data\nb");
-    expect(sections.map((s) => s.part)).toEqual(["product", "handoff"]);
+  it("allows instructions without an implementation part", () => {
+    const { sections } = parseSpecFile("# Overview\na\n\n<!-- instructions -->\n\n# Data\nb");
+    expect(sections.map((s) => s.part)).toEqual(["design", "instructions"]);
+  });
+
+  it("still reads the older agent-handoff marker as the instructions part", () => {
+    const { sections } = parseSpecFile("# Overview\na\n\n<!-- agent-handoff -->\n\n# Rules\nb");
+    expect(sections.map((s) => s.part)).toEqual(["design", "instructions"]);
   });
 
   it("refuses parts out of order", () => {
-    expect(() => parseSpecFile("# Overview\na\n\n<!-- agent-handoff -->\n\n# Data\nb\n\n<!-- implementation -->\n\n# Flows\nc")).toThrow(/order/);
+    expect(() => parseSpecFile("# Overview\na\n\n<!-- instructions -->\n\n# Data\nb\n\n<!-- implementation -->\n\n# Flows\nc")).toThrow(/order/);
   });
 
   it("allows the same section name in different parts", () => {
     const { sections } = parseSpecFile("# Data\na\n\n<!-- implementation -->\n\n# Data\nb");
-    expect(sections.map((s) => `${s.part}:${s.key}`)).toEqual(["product:data", "implementation:data"]);
+    expect(sections.map((s) => `${s.part}:${s.key}`)).toEqual(["design:data", "implementation:data"]);
   });
 
   it("does not treat a heading inside a code block as a section", () => {
@@ -75,7 +80,7 @@ describe("parseSpecFile", () => {
   });
 
   it("rejects text between the marker and the first handoff section", () => {
-    expect(() => parseSpecFile("# Overview\na\n\n<!-- agent-handoff -->\n\nLoose\n\n# Data\nb")).toThrow(SpecFileError);
+    expect(() => parseSpecFile("# Overview\na\n\n<!-- instructions -->\n\nLoose\n\n# Data\nb")).toThrow(SpecFileError);
   });
 
   it("rejects two sections with the same name in one part", () => {

@@ -24,7 +24,7 @@ Held until approved.
 # Architecture
 One new check.
 
-<!-- agent-handoff -->
+<!-- instructions -->
 
 # Data
 One new record.
@@ -47,11 +47,11 @@ describe("buildSpecFile", () => {
 
   it("writes each marker only when that part has sections", () => {
     const plain = buildSpecFile(parseSpecFile("# Overview\nText"));
-    expect(plain).not.toContain("agent-handoff");
+    expect(plain).not.toContain("instructions -->");
     expect(plain).not.toContain("implementation -->");
     const full = buildSpecFile(parseSpecFile(samples["all parts"]));
     expect(full).toContain("\n<!-- implementation -->\n");
-    expect(full).toContain("\n<!-- agent-handoff -->\n");
+    expect(full).toContain("\n<!-- instructions -->\n");
   });
 
   it("orders sections by part, then position, whatever order they are given in", () => {

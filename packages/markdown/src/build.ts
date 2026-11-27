@@ -1,7 +1,7 @@
 import { stringify } from "yaml";
-import { HANDOFF_MARKER, IMPLEMENTATION_MARKER, PARTS, type Part, type SpecFile } from "./parse";
+import { IMPLEMENTATION_MARKER, INSTRUCTIONS_MARKER, PARTS, type Part, type SpecFile } from "./parse";
 
-const MARKER: Record<Part, string | null> = { product: null, implementation: IMPLEMENTATION_MARKER, handoff: HANDOFF_MARKER };
+const MARKER: Record<Part, string | null> = { design: null, implementation: IMPLEMENTATION_MARKER, instructions: INSTRUCTIONS_MARKER };
 
 /** Writes a parsed spec back to one Markdown file: frontmatter, then each part's sections after its marker. */
 export function buildSpecFile({ frontmatter, sections }: SpecFile): string {
@@ -10,7 +10,7 @@ export function buildSpecFile({ frontmatter, sections }: SpecFile): string {
 
   if (Object.keys(frontmatter).length > 0) blocks.push(`---\n${stringify(frontmatter).trimEnd()}\n---`);
 
-  let current: Part = "product";
+  let current: Part = "design";
   for (const section of ordered) {
     if (section.part !== current) {
       current = section.part;

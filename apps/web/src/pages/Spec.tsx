@@ -21,7 +21,7 @@ const plain = (markdown: string) => markdown.replace(/\*\*|__|`|\[([^\]]*)\]\([^
 /** The Open rows of every questions-and-decisions table (a table with Question and Status columns) in the parts people review. */
 export function openQuestions(sections: DocumentView["sections"]): OpenQuestion[] {
   const found: OpenQuestion[] = [];
-  for (const section of sections.filter((s) => s.part !== "handoff")) {
+  for (const section of sections.filter((s) => s.part !== "instructions")) {
     const lines = section.markdown.split("\n");
     lines.forEach((line, i) => {
       const header = cells(line)?.map((c) => plain(c).toLowerCase());
@@ -47,7 +47,7 @@ interface SpecSearch {
   revision?: string;
 }
 
-function Review({ view }: { view: DocumentView }) {
+function Review({ view, parts }: { view: DocumentView; parts: ReadonlyArray<Part> }) {
   const queryClient = useQueryClient();
   const [asking, setAsking] = useState(false);
   const [reason, setReason] = useState("");
@@ -60,7 +60,8 @@ function Review({ view }: { view: DocumentView }) {
   return (
     <div className="review-box">
       <p>
-        <b>Revision {view.revision.number} is waiting for your review.</b> You review the Product and Implementation parts; the agent handoff is not part of the review.
+        <b>Revision {view.revision.number} is waiting for your review.</b> {parts.includes("implementation") ? "You review the Design and Implementation parts." : "You review this document."}
+        {parts.includes("instructions") ? " The Instructions are not part of the review." : ""}
       </p>
       {asking ? (
         <form
@@ -160,9 +161,11 @@ export function Spec() {
   if (documents.isLoading || view.isLoading) return <Loading />;
   if (view.error) return <Problem error={view.error} />;
   const v = view.data!;
-  const part: Part = search.part ?? "product";
+  const PART_LABEL: Record<Part, string> = { design: "Design", implementation: "Implementation", instructions: "Instructions" };
+  const parts = (["design", "implementation", "instructions"] as const).filter((p) => v.sections.some((s) => s.part === p));
+  // A part the document does not have (an old link, say) falls back to its first part.
+  const part: Part = search.part && parts.includes(search.part) ? search.part : (parts[0] ?? "design");
   const sections = v.sections.filter((s) => s.part === part);
-  const has = (p: Part) => v.sections.some((s) => s.part === p);
   const current = sections.find((s) => s.key === search.section) ?? sections[0];
   const go = (next: SpecSearch) => navigate({ to: "/specs/$slug", params: { slug }, search: { ...search, ...next } });
   const open = openQuestions(v.sections);
@@ -177,14 +180,16 @@ export function Spec() {
 
       <nav className="tabs-bar" aria-label="Sections">
         <div className="wrap">
-          <div className="seg" role="group" aria-label="Who the spec is written for">
-            <button aria-pressed={part === "product"} onClick={() => go({ part: "product", section: undefined })}>Product</button>
-            <button aria-pressed={part === "implementation"} disabled={!has("implementation")} onClick={() => go({ part: "implementation", section: undefined })}>Implementation</button>
-            <button aria-pressed={part === "handoff"} disabled={!has("handoff")} onClick={() => go({ part: "handoff", section: undefined })}>Agent handoff</button>
-          </div>
+          {parts.length > 1 ? (
+            <div className="seg" role="group" aria-label="Part of the spec">
+              {parts.map((p) => (
+                <button key={p} aria-pressed={part === p} onClick={() => go({ part: p, section: undefined })}>{PART_LABEL[p]}</button>
+              ))}
+            </div>
+          ) : null}
           <div className="tabs" role="tablist">
             {sections.map((s) => {
-              const count = open.filter((q) => q.section === s.key && s.part !== "handoff").length;
+              const count = open.filter((q) => q.section === s.key && s.part !== "instructions").length;
               return (
                 <button key={s.key} role="tab" aria-selected={s.key === current?.key} onClick={() => go({ section: s.key })}>
                   {s.title}
@@ -197,12 +202,12 @@ export function Spec() {
       </nav>
 
       <div className="wrap sheet">
-        <main className={part === "handoff" ? "handoff" : undefined}>
+        <main className={part === "instructions" ? "handoff" : undefined}>
           {v.revision.number !== (v.approvedRevisionNumber ?? v.revision.number) ? (
             <p className="for-agent">You are looking at revision {v.revision.number}. The approved revision is {v.approvedRevisionNumber}.</p>
           ) : null}
-          {part !== "handoff" && v.document.waitingForMe && v.document.status === "in_review" && v.revision.state === "proposed" ? <Review view={v} /> : null}
-          {part === "handoff" ? <p className="for-agent">Detail for the agent that builds this. It is not part of the review; reviewers approve the Product and Implementation parts.</p> : null}
+          {part !== "instructions" && v.document.waitingForMe && v.document.status === "in_review" && v.revision.state === "proposed" ? <Review view={v} parts={parts} /> : null}
+          {part === "instructions" ? <p className="for-agent">Detail for whoever builds this, person or agent. It is not part of the review; reviewers approve the Design and Implementation parts.</p> : null}
           {current ? (
             <section>
               <h2>{current.title}</h2>

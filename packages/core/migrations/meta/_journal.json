@@ -29,6 +29,13 @@
       "when": 1795709212389,
       "tag": "0003_rename-readable-part",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795772857997,
+      "tag": "0004_rename-parts",
+      "breakpoints": true
     }
   ]
 }

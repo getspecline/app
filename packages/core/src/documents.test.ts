@@ -33,7 +33,7 @@ A company sets a limit. Transfers above it wait for approval.
 # Behaviour
 Held until a second person approves.
 
-<!-- agent-handoff -->
+<!-- instructions -->
 
 # Data
 One new approval record per held transfer.
@@ -67,7 +67,7 @@ describe("createDocument", () => {
     const view = await db.run(getDocument(created.id));
     expect(view.document.status).toBe("draft");
     expect(view.revision).toMatchObject({ number: 1, state: "draft", viaAgent: true, clientName: "Claude Code" });
-    expect(view.sections.map((s) => `${s.part}:${s.key}`)).toEqual(["product:overview", "product:behaviour", "handoff:data"]);
+    expect(view.sections.map((s) => `${s.part}:${s.key}`)).toEqual(["design:overview", "design:behaviour", "instructions:data"]);
   });
 
   it("refuses a file without a title and writes nothing", async () => {
@@ -168,8 +168,8 @@ describe("review", () => {
 describe("reading", () => {
   it("returns one part or one section on request", async () => {
     const { id } = await db.run(createDocument(ilse, spec("Saved recipients")));
-    const handoff = await db.run(getDocument(id, { part: "handoff" }));
-    expect(handoff.sections.map((s) => s.key)).toEqual(["data"]);
+    const instructions = await db.run(getDocument(id, { part: "instructions" }));
+    expect(instructions.sections.map((s) => s.key)).toEqual(["data"]);
     const one = await db.run(getDocument("saved-recipients", { section: "behaviour" }));
     expect(one.sections.map((s) => s.key)).toEqual(["behaviour"]);
   });

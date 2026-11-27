@@ -57,7 +57,7 @@ export const sections = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     revisionId: uuid("revision_id").notNull().references(() => revisions.id, { onDelete: "cascade" }),
-    part: text("part", { enum: ["product", "implementation", "handoff"] }).notNull(),
+    part: text("part", { enum: ["design", "implementation", "instructions"] }).notNull(),
     key: text("key").notNull(),
     title: text("title").notNull(),
     position: integer("position").notNull(),
