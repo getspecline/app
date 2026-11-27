@@ -18,9 +18,8 @@ import { CARD_HEIGHT, layout, type Placed, type Route } from "./layout";
 import { type FlowModel, type FlowNode, toModel } from "./model";
 
 const STATUS_LABEL = { new: "New", changed: "Changed", separate: "Separate", unchanged: null } as const;
-export const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-type CardData = FlowNode & { order: number; horizontal: boolean; dim: boolean } & Record<string, unknown>;
+type CardData = FlowNode & { order: number; horizontal: boolean; dim: boolean; linked: boolean } & Record<string, unknown>;
 type GroupData = { title: string } & Record<string, unknown>;
 type ArrowData = { label: string | null; dashed: boolean; order: number; points: Route["points"] | null; active?: boolean; dim?: boolean } & Record<string, unknown>;
 
@@ -33,7 +32,8 @@ function Card({ data }: NodeProps<Node<CardData>>) {
       data-status={data.status ?? "none"}
       data-shape={data.shape}
       data-dim={data.dim || undefined}
-      style={{ animationDelay: `${data.order * 70}ms`, height: CARD_HEIGHT }}
+      data-linked={data.linked || undefined}
+      style={{ height: CARD_HEIGHT }}
       title={[data.title, data.detail].filter(Boolean).join(" · ")}
     >
       <Handle type="target" position={targetAt} />
@@ -86,7 +86,6 @@ export function Arrow({ id, sourceX, sourceY, targetX, targetY, sourcePosition, 
   const [path, labelX, labelY] = data?.points
     ? routedPath(data.points)
     : getSmoothStepPath({ sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, borderRadius: 12, offset: 18 });
-  const delay = `${(data?.order ?? 0) * 90 + 250}ms`;
   return (
     <>
       <BaseEdge
@@ -94,16 +93,10 @@ export function Arrow({ id, sourceX, sourceY, targetX, targetY, sourcePosition, 
         path={path}
         markerEnd={markerEnd}
         className={`fd-edge${data?.dashed ? " fd-edge-dashed" : ""}${data?.active ? " fd-edge-active" : ""}${data?.dim ? " fd-edge-dim" : ""}`}
-        style={{ animationDelay: delay }}
       />
-      {!data?.dashed && !reducedMotion() ? (
-        <circle r="3" className="fd-pulse">
-          <animateMotion dur="3.2s" begin={delay} repeatCount="indefinite" path={path} />
-        </circle>
-      ) : null}
       {data?.label && data.active ? (
         <EdgeLabelRenderer>
-          <div className="fd-label nodrag nopan" style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`, animationDelay: delay }}>
+          <div className="fd-label nodrag nopan" style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}>
             {data.label}
           </div>
         </EdgeLabelRenderer>
@@ -138,7 +131,7 @@ function toFlow(model: FlowModel, placed: Placed[], routes: Route[]) {
       return { ...common, type: "area", data: { title: g.title }, style: { width: p.width, height: p.height }, zIndex: -1 };
     }
     const n = model.nodes.find((x) => x.id === p.id)!;
-    return { ...common, type: "card", data: { ...n, order: order.get(n.id) ?? 0, horizontal, dim: false }, style: { width: p.width } };
+    return { ...common, type: "card", data: { ...n, order: order.get(n.id) ?? 0, horizontal, dim: false, linked: false }, style: { width: p.width } };
   });
   const edges: Edge[] = model.edges.map((e) => ({
     id: e.id,
@@ -202,26 +195,19 @@ export function FlowDiagram({ source }: { source: string }) {
       for (const e of state.edges) if (e.source === hovered || e.target === hovered) linked.add(e.source).add(e.target);
     }
     return {
-      nodes: state.nodes.map((n) => (n.type === "card" ? { ...n, data: { ...n.data, dim: !!hovered && !linked.has(n.id) } } : n)),
+      nodes: state.nodes.map((n) => (n.type === "card" ? { ...n, data: { ...n.data, dim: !!hovered && !linked.has(n.id), linked: !!hovered && linked.has(n.id) } } : n)),
       edges: state.edges.map((e) => {
         const active = !!hovered && (e.source === hovered || e.target === hovered);
         return { ...e, data: { ...e.data, active, dim: !!hovered && !active } };
       }),
     };
   }, [state, hovered]);
-  // The entrance plays once; after that nothing re-animates when hovering changes the view.
-  const [settled, setSettled] = useState(false);
-  useEffect(() => {
-    if (!state || state === "fallback") return;
-    const id = window.setTimeout(() => setSettled(true), 2500);
-    return () => window.clearTimeout(id);
-  }, [state]);
   const onEnter = useCallback((_: unknown, node: Node) => node.type === "card" && setHovered(node.id), []);
   const onLeave = useCallback(() => setHovered(null), []);
 
   if (state === "fallback") return <Mermaid source={source} />;
   return (
-    <div className="fd" ref={box} style={{ height }} data-motion={reducedMotion() ? "reduced" : "full"} data-pannable={pannable || undefined} data-settled={settled || undefined}>
+    <div className="fd" ref={box} style={{ height }} data-pannable={pannable || undefined}>
       {pannable ? <span className="fd-hint">Drag to explore · full screen ⤢</span> : null}
       {state ? (
         <ReactFlow

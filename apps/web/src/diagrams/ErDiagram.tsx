@@ -1,10 +1,10 @@
 import "@xyflow/react/dist/style.css";
 import { Controls, Handle, Position, ReactFlow, type Edge, type Node, type NodeProps } from "@xyflow/react";
 import ELK, { type ElkNode } from "elkjs/lib/elk.bundled.js";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Mermaid, parseDiagram } from "../Mermaid";
 import { type ErModel, type ErTable, toEr } from "./er";
-import { edgeTypes, reducedMotion } from "./FlowDiagram";
+import { edgeTypes } from "./FlowDiagram";
 import type { Route } from "./layout";
 
 const TABLE_WIDTH = 330;
@@ -13,12 +13,12 @@ const HEAD = 42;
 const STATUS_LABEL = { new: "New", changed: "Changed", separate: "Separate", unchanged: null } as const;
 const elk = new ELK();
 
-type TableData = ErTable & { order: number; vertical: boolean } & Record<string, unknown>;
+type TableData = ErTable & { order: number; vertical: boolean; dim: boolean; linked: boolean } & Record<string, unknown>;
 
 function Table({ data }: NodeProps<Node<TableData>>) {
   const label = data.status ? STATUS_LABEL[data.status] : null;
   return (
-    <div className="er-table" data-status={data.status ?? "none"} style={{ animationDelay: `${data.order * 60}ms` }}>
+    <div className="er-table" data-status={data.status ?? "none"} data-dim={data.dim || undefined} data-linked={data.linked || undefined}>
       <Handle type="target" position={data.vertical ? Position.Top : Position.Left} />
       <div className="er-head">
         <span className="er-name">{data.name}</span>
@@ -88,7 +88,7 @@ export function ErDiagram({ source }: { source: string }) {
           id: c.id,
           type: "table",
           position: { x: c.x ?? 0, y: c.y ?? 0 },
-          data: { ...model.tables.find((t) => t.id === c.id)!, order: order.get(c.id) ?? 0, vertical },
+          data: { ...model.tables.find((t) => t.id === c.id)!, order: order.get(c.id) ?? 0, vertical, dim: false, linked: false },
           style: { width: TABLE_WIDTH },
           draggable: false,
           selectable: false,
@@ -113,14 +113,36 @@ export function ErDiagram({ source }: { source: string }) {
   const height = useMemo(() => (state && state !== "fallback" ? Math.min(Math.max(state.height + 40, 200), 900) : 240), [state]);
   const pannable = !!state && state !== "fallback" && (state.width * state.zoom > (box.current?.clientWidth ?? 0) || state.height + 40 > 900);
 
+  // Hovering a table shows its references and their columns, and dims the rest.
+  const [hovered, setHovered] = useState<string | null>(null);
+  const view = useMemo(() => {
+    if (!state || state === "fallback") return null;
+    const linked = new Set<string>();
+    if (hovered) {
+      linked.add(hovered);
+      for (const e of state.edges) if (e.source === hovered || e.target === hovered) linked.add(e.source).add(e.target);
+    }
+    return {
+      nodes: state.nodes.map((n) => ({ ...n, data: { ...n.data, dim: !!hovered && !linked.has(n.id), linked: !!hovered && linked.has(n.id) } })),
+      edges: state.edges.map((e) => {
+        const active = !!hovered && (e.source === hovered || e.target === hovered);
+        return { ...e, data: { ...e.data, active, dim: !!hovered && !active } };
+      }),
+    };
+  }, [state, hovered]);
+  const onEnter = useCallback((_: unknown, node: Node) => setHovered(node.id), []);
+  const onLeave = useCallback(() => setHovered(null), []);
+
   if (state === "fallback") return <Mermaid source={source} />;
   return (
-    <div className="fd" ref={box} style={{ height }} data-motion={reducedMotion() ? "reduced" : "full"} data-pannable={pannable || undefined}>
+    <div className="fd" ref={box} style={{ height }} data-pannable={pannable || undefined}>
       {pannable ? <span className="fd-hint">Drag to explore · full screen ⤢</span> : null}
       {state ? (
         <ReactFlow
-          nodes={state.nodes}
-          edges={state.edges}
+          nodes={view!.nodes}
+          edges={view!.edges}
+          onNodeMouseEnter={onEnter}
+          onNodeMouseLeave={onLeave}
           nodeTypes={nodeTypes}
           edgeTypes={edgeTypes}
           {...(pannable ? { defaultViewport: { x: 16, y: 16, zoom: state.zoom } } : { fitView: true, fitViewOptions: { padding: 0.04, maxZoom: 1 } })}

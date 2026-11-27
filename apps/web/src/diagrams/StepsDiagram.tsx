@@ -81,14 +81,12 @@ export function StepsDiagram({ source }: { source: string }) {
             return (
               <div key={step.id} className="steps-item">
                 {i > 0 ? (
-                  <span className="steps-link" style={{ width: SIZE.gap, animationDelay: `${index * 120}ms` }}>
-                    <span className="steps-dot" style={{ animationDelay: `${index * 120 + 400}ms` }} />
-                  </span>
+                  <span className="steps-link" style={{ width: SIZE.gap }} />
                 ) : null}
                 <div
                   className="steps-card"
                   data-status={step.status ?? "none"}
-                  style={{ width: cardWidth, height: SIZE.height, animationDelay: `${index * 120}ms` }}
+                  style={{ width: cardWidth, height: SIZE.height }}
                   title={[step.title, step.detail].filter(Boolean).join(": ")}
                 >
                   <div className="steps-top">

@@ -4,8 +4,6 @@ import { type SeqItem, type SeqModel, toSequence } from "./sequence";
 
 const HEADER = 64;
 const BOX_LABEL = 26;
-const STEP_MS = 420;
-const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 interface SequenceDb {
   getActors(): Map<string, { name: string; description: string; type: string }>;
@@ -70,15 +68,14 @@ function place(model: SeqModel, column: number) {
 }
 
 /**
- * Draws a Mermaid sequence diagram as an animated walkthrough: participants grouped by owner, steps that
- * play in order the first time the diagram scrolls into view, and a Replay button.
+ * Draws a Mermaid sequence diagram: participants grouped by owner, every step numbered. Hovering a
+ * participant highlights the messages to and from it.
  */
 export function SequenceDiagram({ source }: { source: string }) {
   const [model, setModel] = useState<SeqModel | "fallback" | null>(null);
   const [width, setWidth] = useState(900);
-  const [shown, setShown] = useState(reducedMotion() ? Number.POSITIVE_INFINITY : 0);
+  const [hovered, setHovered] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
-  const timer = useRef<number | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -110,61 +107,13 @@ export function SequenceDiagram({ source }: { source: string }) {
     return { column, ...place(model, column), total: column * model.actors.length };
   }, [model, width]);
 
-  const play = () => {
-    if (!layout) return;
-    if (timer.current) window.clearInterval(timer.current);
-    if (reducedMotion()) return setShown(Number.POSITIVE_INFINITY);
-    setShown(0);
-    timer.current = window.setInterval(() => {
-      setShown((n) => {
-        if (n >= layout.steps) {
-          if (timer.current) window.clearInterval(timer.current);
-          return n;
-        }
-        return n + 1;
-      });
-    }, STEP_MS);
-  };
-
-  // Play once, the first time the diagram is on screen.
-  useEffect(() => {
-    const el = box.current;
-    if (!el || !layout) return;
-    // A page in the background never reports scrolling: show every step rather than an empty diagram.
-    if (document.visibilityState === "hidden") {
-      setShown(Number.POSITIVE_INFINITY);
-      return;
-    }
-    const rect = el.getBoundingClientRect();
-    if (rect.top < window.innerHeight * 0.7 && rect.bottom > 0) {
-      play();
-      return () => {
-        if (timer.current) window.clearInterval(timer.current);
-      };
-    }
-    const io = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          play();
-          io.disconnect();
-        }
-      },
-      // Start once the top of the diagram is well on screen; a tall flow never gets to a fixed share visible.
-      { threshold: 0, rootMargin: "0px 0px -30% 0px" },
-    );
-    io.observe(el);
-    return () => {
-      io.disconnect();
-      if (timer.current) window.clearInterval(timer.current);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [layout?.steps, layout?.total]);
-
   if (model === "fallback") return <Mermaid source={source} />;
   if (!model || !layout) return <div className="sq" ref={box} style={{ height: 220 }}><div className="fd-loading">Drawing diagram…</div></div>;
 
   const { x, rows, frames, column, total, height, top } = layout;
-  const visible = (step: number) => step < shown;
+  const involves = (item: SeqItem) =>
+    item.kind === "message" ? item.from === hovered || item.to === hovered : item.kind === "note" ? item.actors.includes(hovered ?? "") : false;
+  const dim = (item: SeqItem) => !!hovered && !involves(item);
   const boxSpans = model.boxes.map((b, i) => {
     const members = model.actors.filter((a) => a.box === i).map((a) => x.get(a.id)!);
     return { ...b, left: Math.min(...members) - column / 2 + 6, right: Math.max(...members) + column / 2 - 6 };
@@ -172,14 +121,6 @@ export function SequenceDiagram({ source }: { source: string }) {
 
   return (
     <div className="sq" ref={box}>
-      <div className="sq-bar">
-        <span>
-          {Math.min(shown, layout.steps)} of {layout.steps} steps
-        </span>
-        <button className="sq-replay" onClick={play} aria-label="Replay the flow">
-          ↻ Replay
-        </button>
-      </div>
       <div className="sq-scroll">
         <div className="sq-canvas" style={{ width: total, height }}>
           {boxSpans.map((b) => (
@@ -200,7 +141,7 @@ export function SequenceDiagram({ source }: { source: string }) {
             {frames.map((f, i) => {
               const inset = 8 + f.depth * 10;
               return (
-                <g key={i} className="sq-frame" data-on={visible(f.step) || undefined}>
+                <g key={i} className="sq-frame">
                   <rect x={inset} y={f.start} width={total - inset * 2} height={f.end - f.start} rx="12" />
                   {f.elses.map((e, j) => (
                     <line key={j} x1={inset} x2={total - inset} y1={e.y} y2={e.y} className="sq-else" />
@@ -214,24 +155,27 @@ export function SequenceDiagram({ source }: { source: string }) {
               const x1 = x.get(m.from)!;
               const x2 = x.get(m.to)!;
               const arrowY = r.y + r.arrow;
-              const on = visible(r.step);
-              const latest = r.step === shown - 1;
+              const active = !!hovered && involves(m);
               const path = x1 === x2 ? `M ${x1} ${arrowY} h 44 v 22 h -40` : `M ${x1} ${arrowY} L ${x2 + (x2 > x1 ? -4 : 4)} ${arrowY}`;
               return (
-                <g key={i} className="sq-msg" data-on={on || undefined} data-latest={latest || undefined}>
+                <g key={i} className="sq-msg" data-active={active || undefined} data-dim={dim(m) || undefined}>
                   <path d={path} className={m.dashed ? "sq-line sq-dashed" : "sq-line"} markerEnd="url(#sq-arrow)" />
-                  {on && latest && !reducedMotion() ? (
-                    <circle r="4" className="sq-dot">
-                      <animateMotion dur="0.5s" fill="freeze" path={path} />
-                    </circle>
-                  ) : null}
+
                 </g>
               );
             })}
           </svg>
 
           {model.actors.map((a) => (
-            <div key={a.id} className="sq-actor" data-status={a.status ?? "none"} data-person={a.person || undefined} style={{ left: x.get(a.id)! - column / 2 + 12, width: column - 24, top: model.boxes.length ? BOX_LABEL : 0 }}>
+            <div
+              key={a.id}
+              className="sq-actor"
+              data-status={a.status ?? "none"}
+              data-person={a.person || undefined}
+              data-active={hovered === a.id || undefined}
+              data-dim={(!!hovered && hovered !== a.id) || undefined}
+              onMouseEnter={() => setHovered(a.id)}
+              onMouseLeave={() => setHovered(null)} style={{ left: x.get(a.id)! - column / 2 + 12, width: column - 24, top: model.boxes.length ? BOX_LABEL : 0 }}>
               {a.person ? <span className="sq-person" aria-hidden="true" /> : null}
               {a.name}
             </div>
@@ -240,7 +184,7 @@ export function SequenceDiagram({ source }: { source: string }) {
           {frames.map((f, i) => {
             const inset = 8 + f.depth * 10;
             return (
-              <div key={i} className="sq-frame-labels" data-on={visible(f.step) || undefined}>
+              <div key={i} className="sq-frame-labels">
                 <span className="sq-frame-tag" style={{ left: inset + 10, top: f.start + 8 }}>
                   <b>{f.type}</b> {f.label}
                 </span>
@@ -254,7 +198,7 @@ export function SequenceDiagram({ source }: { source: string }) {
           })}
 
           {rows.map((r, i) => {
-            const on = visible(r.step);
+            const faded = dim(r.item);
             if (r.item.kind === "message") {
               const m = r.item;
               const x1 = x.get(m.from)!;
@@ -263,7 +207,7 @@ export function SequenceDiagram({ source }: { source: string }) {
               const left = self ? x1 + 52 : Math.max(0, Math.min(x1, x2) - column * 0.3);
               const w = self ? column * 1.4 : Math.abs(x2 - x1) + column * 0.6;
               return (
-                <div key={i} className="sq-label" data-on={on || undefined} data-self={self || undefined} style={{ left, width: w, top: r.y + (self ? 10 : 8) }}>
+                <div key={i} className="sq-label" data-dim={faded || undefined} data-self={self || undefined} style={{ left, width: w, top: r.y + (self ? 10 : 8) }}>
                   {m.number !== null ? <span className="sq-num">{m.number}</span> : null}
                   <span>{m.text}</span>
                 </div>
@@ -274,7 +218,7 @@ export function SequenceDiagram({ source }: { source: string }) {
               const left = Math.min(...xs) - (xs.length > 1 ? column * 0.4 : column * 0.45);
               const right = Math.max(...xs) + (xs.length > 1 ? column * 0.4 : column * 0.45);
               return (
-                <div key={i} className="sq-note" data-on={on || undefined} style={{ left: Math.max(4, left), width: Math.min(right, total - 4) - Math.max(4, left), top: r.y + 6 }}>
+                <div key={i} className="sq-note" data-dim={faded || undefined} style={{ left: Math.max(4, left), width: Math.min(right, total - 4) - Math.max(4, left), top: r.y + 6 }}>
                   {r.item.text}
                 </div>
               );
