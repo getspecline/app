@@ -1,7 +1,7 @@
 import { Loading, Mark, PageHead, Problem, TopBar } from "@specline/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link, Outlet, useRouter } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { ApiError, call } from "../api";
 import { authClient } from "../auth";
 import { NotificationsBell } from "../notifications";
@@ -52,6 +52,35 @@ const signOut = async () => {
   window.location.href = "/login";
 };
 
+interface WorkspaceRef {
+  id: string;
+  name: string;
+  slug: string;
+}
+
+/** The workspace this page is in, opening in place to the other ones and to creating one. */
+function WorkspaceSwitch({ current, others }: { current: WorkspaceRef; others: WorkspaceRef[] }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" role="menuitem" className="menu-workspace" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span>
+          <small>Workspace</small>
+          <b>{current.name}</b>
+        </span>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" /></svg>
+      </button>
+      {open ? (
+        <div className="menu-sub" role="group" aria-label="Switch workspace">
+          {/* Plain links, so switching loads the page afresh and no cached data crosses workspaces. */}
+          {others.map((w) => <a key={w.id} role="menuitem" href={`/${encodeURIComponent(w.slug)}`}>{w.name}</a>)}
+          <a role="menuitem" href="/new" className="menu-add">Create workspace</a>
+        </div>
+      ) : null}
+    </>
+  );
+}
+
 /** The top bar around every page of a workspace. Signed-out visitors go to the sign-in page. */
 export function Layout() {
   const me = useMe();
@@ -88,17 +117,12 @@ export function Layout() {
         }
         person={{ id: membership.memberId, name: membership.name }}
         inbox={<NotificationsBell />}
-        menuHeader={membership.workspace.name}
         menu={
           <>
-            {/* Plain links, so switching loads the page afresh and no cached data crosses workspaces. */}
-            {me.data!.workspaces
-              .filter((m) => m.workspace.id !== membership.workspace.id)
-              .map((m) => <a key={m.workspace.id} role="menuitem" href={`/${encodeURIComponent(m.workspace.slug)}`}>{m.workspace.name}</a>)}
-            <a role="menuitem" href="/new">Create workspace</a>
-            <button type="button" role="menuitem" onClick={() => void signOut()}>
-              Sign out
-            </button>
+            <WorkspaceSwitch current={membership.workspace} others={me.data.workspaces.filter((m) => m.workspace.id !== membership.workspace.id).map((m) => m.workspace)} />
+            <hr className="menu-rule" />
+            <Link role="menuitem" to="/$workspace/agents" params={{ workspace }}>Your agents</Link>
+            <button type="button" role="menuitem" onClick={() => void signOut()}>Sign out</button>
           </>
         }
       />

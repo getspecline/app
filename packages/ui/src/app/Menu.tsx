@@ -2,7 +2,8 @@ import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 
 /**
  * A button that opens a popup menu. Closes on Escape (focus returns to the button), on a click
- * outside and after choosing an item. Arrow keys move between items.
+ * outside and after choosing an item, except an item with `aria-expanded`, which shows more items
+ * in place. Arrow keys move between items.
  */
 export function Menu({ button, label, children, header, className }: { button: ReactNode; label: string; children: ReactNode; header?: ReactNode; className?: string }) {
   const [open, setOpen] = useState(false);
@@ -40,7 +41,9 @@ export function Menu({ button, label, children, header, className }: { button: R
         }
       }}
       onClick={(e) => {
-        if (!(e.target as HTMLElement).closest('[role="menuitem"]')) return;
+        const item = (e.target as HTMLElement).closest('[role="menuitem"]');
+        // An item that expands more items in place keeps the menu open.
+        if (!item || item.hasAttribute("aria-expanded")) return;
         setOpen(false);
         // So a dialog the item opens gives focus back here when it closes. A link that navigates away is unaffected.
         trigger.current?.focus();

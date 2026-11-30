@@ -1,20 +1,43 @@
-import { PageHead } from "@specline/ui";
-import { Link, Outlet } from "@tanstack/react-router";
-import { useWorkspaceSlug } from "../workspace";
+import { EditableText, PageHead } from "@specline/ui";
+import { useQueryClient } from "@tanstack/react-query";
+import { call } from "../api";
+import { useMembership } from "./Layout";
+import { Team } from "./SettingsTeam";
 
-/** Settings: the workspace, the team and this person's agents, each at its own address. */
+/** Settings on one page: the workspace's name and address, then the team and their agents. */
 export function Settings() {
-  const workspace = useWorkspaceSlug();
+  const { workspace, role } = useMembership()!;
+  const queryClient = useQueryClient();
   return (
     <>
       <PageHead title="Settings" />
       <div className="wrap">
-        <nav className="big-tabs" aria-label="Settings">
-          <Link to="/$workspace/settings/workspace" params={{ workspace }} activeProps={{ "aria-current": "page" }}>Workspace</Link>
-          <Link to="/$workspace/settings/team" params={{ workspace }} activeProps={{ "aria-current": "page" }}>Team</Link>
-          <Link to="/$workspace/settings/agents" params={{ workspace }} activeProps={{ "aria-current": "page" }}>Agents</Link>
-        </nav>
-        <Outlet />
+        <h2 className="group-title">Workspace</h2>
+        <dl className="facts">
+          <div>
+            <dt>Name</dt>
+            <dd>
+              {role === "admin" ? (
+                <EditableText
+                  value={workspace.name}
+                  label="the workspace"
+                  maxLength={60}
+                  onSave={async (name) => {
+                    await call((api) => api.workspaces.renameWorkspace({ payload: { name } }));
+                    await queryClient.invalidateQueries({ queryKey: ["me"] });
+                  }}
+                />
+              ) : (
+                <b>{workspace.name}</b>
+              )}
+            </dd>
+          </div>
+          <div>
+            <dt>Address</dt>
+            <dd><span className="facts-dim">{window.location.host}/</span><b>{workspace.slug}</b></dd>
+          </div>
+        </dl>
+        <Team />
         <div className="list-end" />
       </div>
     </>

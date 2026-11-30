@@ -9,10 +9,8 @@ import { Layout, OpenWorkspace } from "./pages/Layout";
 import { Login } from "./pages/Login";
 import { NewWorkspace, newWorkspaceSearch } from "./pages/NewWorkspace";
 import { Spec } from "./pages/Spec";
+import { Agents } from "./pages/Agents";
 import { Settings } from "./pages/Settings";
-import { SettingsAgents } from "./pages/SettingsAgents";
-import { SettingsTeam } from "./pages/SettingsTeam";
-import { SettingsWorkspace } from "./pages/SettingsWorkspace";
 import { Specs } from "./pages/Specs";
 import { useLiftSplash } from "./splash";
 import "@specline/ui/styles.css";
@@ -35,12 +33,10 @@ const dashboard = createRoute({ getParentRoute: () => app, path: "/", component:
 const specs = createRoute({ getParentRoute: () => app, path: "/specs", component: Specs });
 const spec = createRoute({ getParentRoute: () => app, path: "/specs/$slug", component: Spec });
 const settings = createRoute({ getParentRoute: () => app, path: "/settings", component: Settings });
-const settingsIndex = createRoute({ getParentRoute: () => settings, path: "/", beforeLoad: ({ params }) => { throw redirect({ to: "/$workspace/settings/team", params, replace: true }); } });
-const settingsWorkspace = createRoute({ getParentRoute: () => settings, path: "/workspace", component: SettingsWorkspace });
-const settingsTeam = createRoute({ getParentRoute: () => settings, path: "/team", component: SettingsTeam });
-const settingsAgents = createRoute({ getParentRoute: () => settings, path: "/agents", component: SettingsAgents });
-// The old Agents page lives in Settings now.
-const agents = createRoute({ getParentRoute: () => app, path: "/agents", beforeLoad: ({ params }) => { throw redirect({ to: "/$workspace/settings/agents", params, replace: true }); } });
+// Settings used to have a tab at each of these; the workspace and the team share one page now, agents have their own.
+const oldSettings = ["/settings/workspace", "/settings/team"].map((path) => createRoute({ getParentRoute: () => app, path, beforeLoad: ({ params }) => { throw redirect({ to: "/$workspace/settings", params, replace: true }); } }));
+const oldSettingsAgents = createRoute({ getParentRoute: () => app, path: "/settings/agents", beforeLoad: ({ params }) => { throw redirect({ to: "/$workspace/agents", params, replace: true }); } });
+const agents = createRoute({ getParentRoute: () => app, path: "/agents", component: Agents });
 // Not linked anywhere: the elements a spec can contain, for agents and people writing specs.
 const components = createRoute({ getParentRoute: () => app, path: "/_components", component: Components });
 const router = createRouter({
@@ -50,7 +46,7 @@ const router = createRouter({
     newWorkspace,
     home,
     ...oldAddresses,
-    app.addChildren([dashboard, specs, spec, agents, settings.addChildren([settingsIndex, settingsWorkspace, settingsTeam, settingsAgents]), components]),
+    app.addChildren([dashboard, specs, spec, agents, settings, ...oldSettings, oldSettingsAgents, components]),
   ]),
 });
 

@@ -1,49 +1,31 @@
 import { AGENT_GUIDE, type ConnectedAgent } from "@specline/contract";
-import { AgentMark, Button, ConfirmDialog, CopyField, EditableText, formatDate, Loading, Markdown, Problem, usedAgo } from "@specline/ui";
+import { AgentMark, Button, ConfirmDialog, EditableText, formatDate, Loading, Markdown, PageHead, Problem, usedAgo } from "@specline/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { call } from "../api";
 import { ConnectAgent } from "../ConnectAgent";
 import { useAgents } from "../documents";
 
-/** This person's agents: rename, disconnect, the MCP address, and connecting another one. */
-export function SettingsAgents() {
+/** This person's agents, from the account menu: rename, disconnect, and connecting another one. */
+export function Agents() {
   const agents = useAgents();
   const queryClient = useQueryClient();
-  const [connecting, setConnecting] = useState(false);
+  // Starts the connect steps over after each agent is connected.
+  const [round, setRound] = useState(0);
   const [disconnecting, setDisconnecting] = useState<ConnectedAgent | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const refresh = () => Promise.all([queryClient.invalidateQueries({ queryKey: ["agents"] }), queryClient.invalidateQueries({ queryKey: ["team"] })]);
 
-  if (agents.isLoading) return <Loading inline />;
-  if (agents.error) return <Problem inline error={agents.error} />;
-  const { mcpUrl, agents: mine } = agents.data!;
+  if (agents.isLoading) return <Loading />;
+  if (agents.error) return <Problem error={agents.error} />;
+  const { agents: mine } = agents.data!;
 
   return (
-    <div className="settings-section">
-      {connecting ? (
-        <ConnectAgent
-          title="Connect another agent"
-          onClose={() => setConnecting(false)}
-          onDone={() => {
-            setConnecting(false);
-            void refresh();
-          }}
-        />
-      ) : (
-        <div className="section-bar">
-          <p>Agents write specs as you, marked “via agent”. They can never approve, request changes or delete.</p>
-          <Button variant="fill" onClick={() => setConnecting(true)}>Connect another agent</Button>
-        </div>
-      )}
-
-      <div className="address">
-        <h3>MCP address</h3>
-        <CopyField text={mcpUrl} label="Copy the MCP address" />
-      </div>
-
-      <h2 className="group-title">Your agents</h2>
+    <>
+    <PageHead title="Your agents" note="Agents write specs as you, marked “via agent”. They can never approve, request changes or delete." />
+    <div className="wrap">
+      <h2 className="group-title">Connected</h2>
       {mine.length ? (
         <ul className="agent-rows">
           {mine.map((a) => (
@@ -67,8 +49,17 @@ export function SettingsAgents() {
           ))}
         </ul>
       ) : (
-        <p className="empty">No agent is connected. Connect one to let it write specs for you.</p>
+        <p className="empty">No agent is connected yet. Connect one below to let it write specs for you.</p>
       )}
+
+      <ConnectAgent
+        key={round}
+        title={mine.length ? "Connect another agent" : "Connect an agent"}
+        onDone={() => {
+          setRound(round + 1);
+          void refresh();
+        }}
+      />
 
       <details className="guide">
         <summary>What your agent is told: the guide specline gives every agent</summary>
@@ -99,6 +90,8 @@ export function SettingsAgents() {
       >
         <p>It stops working at once. What it wrote keeps its name, and you can connect it again any time.</p>
       </ConfirmDialog>
+      <div className="list-end" />
     </div>
+    </>
   );
 }

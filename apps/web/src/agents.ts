@@ -9,8 +9,9 @@ export type AgentId = "claude" | "codex" | "cursor" | "gemini" | "vscode" | "ope
 export interface AgentSetup {
   id: AgentId;
   name: string;
-  /** The mark drawn for it next to specline. */
-  glyph: "terminal" | "cursor" | "vscode" | "other";
+  /** Its tile in the picker and next to specline: a short monogram on a pastel. */
+  mono: string;
+  tone: "peach" | "mint" | "butter" | "sky" | "lilac" | "fog";
   /** False when `setup` is not a terminal command but a snippet for a configuration file, or the bare address. */
   command: boolean;
   setup: (mcpUrl: string, name: string) => string;
@@ -29,7 +30,8 @@ export const AGENTS: ReadonlyArray<AgentSetup> = [
     // https://code.claude.com/docs/en/mcp
     id: "claude",
     name: "Claude Code",
-    glyph: "terminal",
+    mono: "Cl",
+    tone: "peach",
     command: true,
     setup: (url, name) => `claude mcp add --transport http --scope user ${shellQuote(name)} ${shellQuote(url)} && claude mcp login ${shellQuote(name)}`,
     next: "Run it in a terminal. It opens this site for you to sign in.",
@@ -38,7 +40,8 @@ export const AGENTS: ReadonlyArray<AgentSetup> = [
     // https://learn.chatgpt.com/docs/extend/mcp?surface=cli, https://learn.chatgpt.com/docs/developer-commands?surface=cli
     id: "codex",
     name: "Codex",
-    glyph: "terminal",
+    mono: "Cx",
+    tone: "mint",
     command: true,
     setup: (url, name) => `codex mcp add ${shellQuote(name)} --url ${shellQuote(url)} && codex mcp login ${shellQuote(name)}`,
     next: "Run it in a terminal. It opens this site for you to sign in.",
@@ -47,7 +50,8 @@ export const AGENTS: ReadonlyArray<AgentSetup> = [
     // https://cursor.com/docs/context/mcp
     id: "cursor",
     name: "Cursor",
-    glyph: "cursor",
+    mono: "Cu",
+    tone: "butter",
     command: false,
     setup: (url, name) => JSON.stringify({ mcpServers: { [name]: { url } } }, null, 2),
     next: "Put it in ~/.cursor/mcp.json (inside mcpServers if the file has one), then sign in when Cursor asks.",
@@ -56,7 +60,8 @@ export const AGENTS: ReadonlyArray<AgentSetup> = [
     // https://geminicli.com/docs/tools/mcp-server/
     id: "gemini",
     name: "Gemini CLI",
-    glyph: "terminal",
+    mono: "Ge",
+    tone: "sky",
     command: true,
     setup: (url, name) => `gemini mcp add --transport http --scope user ${shellQuote(name)} ${shellQuote(url)}`,
     next: "Run it in a terminal, then type /mcp auth specline in Gemini CLI to sign in.",
@@ -65,7 +70,8 @@ export const AGENTS: ReadonlyArray<AgentSetup> = [
     // https://code.visualstudio.com/docs/agents/reference/mcp-configuration
     id: "vscode",
     name: "VS Code",
-    glyph: "vscode",
+    mono: "VS",
+    tone: "lilac",
     command: true,
     setup: (url, name) => `code --add-mcp ${shellQuote(JSON.stringify({ name, type: "http", url }))}`,
     next: "Run it in a terminal. VS Code asks you to sign in when Copilot first uses it.",
@@ -74,7 +80,8 @@ export const AGENTS: ReadonlyArray<AgentSetup> = [
     // https://opencode.ai/docs/mcp-servers/
     id: "opencode",
     name: "opencode",
-    glyph: "terminal",
+    mono: "oc",
+    tone: "mint",
     command: true,
     setup: (url, name) => `opencode mcp add ${shellQuote(name)} --url ${shellQuote(url)} --global && opencode mcp auth ${shellQuote(name)}`,
     next: "Run it in a terminal. It opens this site for you to sign in.",
@@ -83,7 +90,8 @@ export const AGENTS: ReadonlyArray<AgentSetup> = [
     // https://ampcode.com/docs/customize/mcp
     id: "amp",
     name: "Amp",
-    glyph: "terminal",
+    mono: "Amp",
+    tone: "butter",
     command: true,
     setup: (url, name) => `amp mcp add ${shellQuote(name)} ${shellQuote(url)}`,
     next: "Run it in a terminal. Amp opens this site for you to sign in the next time it starts.",
@@ -91,7 +99,8 @@ export const AGENTS: ReadonlyArray<AgentSetup> = [
   {
     id: "other",
     name: "Another agent",
-    glyph: "other",
+    mono: "+",
+    tone: "fog",
     command: false,
     setup: (url) => url,
     next: "Add this address to your agent as a remote MCP server (Streamable HTTP, OAuth).",

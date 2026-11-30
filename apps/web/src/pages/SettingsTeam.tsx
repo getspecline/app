@@ -62,7 +62,7 @@ function InviteDialog({ open, onClose }: { open: boolean; onClose: () => void })
 }
 
 /** Everyone in the workspace with their agents. Admins invite, change roles, remove people and disconnect agents. */
-export function SettingsTeam() {
+export function Team() {
   const me = useMembership()!;
   const team = useTeam();
   const queryClient = useQueryClient();
@@ -108,11 +108,11 @@ export function SettingsTeam() {
   };
 
   return (
-    <div className="settings-section">
-      <div className="section-bar">
-        <p>Everyone who can sign in to this workspace, and the agents they have connected.</p>
-        {isAdmin ? <Button variant="fill" onClick={() => setInviting(true)}>Invite someone</Button> : null}
-      </div>
+    <section>
+      <h2 className="group-title">
+        Team
+        {isAdmin ? <Button small variant="fill" onClick={() => setInviting(true)}>Invite someone</Button> : null}
+      </h2>
 
       {team.isLoading ? <Loading inline /> : null}
       {team.error ? <Problem inline error={team.error} /> : null}
@@ -201,6 +201,6 @@ export function SettingsTeam() {
           </p>
         ) : null}
       </ConfirmDialog>
-    </div>
+    </section>
   );
 }
