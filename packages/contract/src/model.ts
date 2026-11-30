@@ -161,6 +161,8 @@ export const Comment = Schema.Struct({
   clientName: Schema.NullOr(Schema.String),
   /** Empty when deleted. */
   body: Schema.String,
+  /** The people the body mentions (as `<@id>` tokens), with their current names, in order of first appearance. Empty when deleted. */
+  mentions: Schema.Array(Person),
   /** A deleted first comment of a thread that has replies; shown as "deleted". */
   deleted: Schema.Boolean,
   /** True when the current member wrote it, so they may delete it. */
@@ -236,9 +238,10 @@ export type TeamMember = typeof TeamMember.Type;
 /**
  * Why a member is told: a spec waits for their review; their spec was approved, had changes
  * requested, was rejected or was reopened; someone started a thread on their spec; someone replied
- * in a thread they took part in; someone else resolved a thread they started.
+ * in a thread they took part in; someone mentioned them in a comment; someone else resolved a thread
+ * they started.
  */
-export const NotificationKind = Schema.Literals(["review_requested", "approved", "changes_requested", "rejected", "reopened", "thread_started", "replied", "resolved"]);
+export const NotificationKind = Schema.Literals(["review_requested", "approved", "changes_requested", "rejected", "reopened", "thread_started", "replied", "mentioned", "resolved"]);
 export type NotificationKind = typeof NotificationKind.Type;
 
 export const Notification = Schema.Struct({

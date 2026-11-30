@@ -77,7 +77,7 @@ export function useCommentActions(documentId: string, revision: number, part: Pa
             ? threads.filter((t) => !t.comments.some((c) => c.id === commentId))
             : threads.map((t) => ({
                 ...t,
-                comments: t.comments.flatMap((c) => (c.id !== commentId ? [c] : c === t.comments[0] ? [{ ...c, body: "", deleted: true, reactions: [] }] : [])),
+                comments: t.comments.flatMap((c) => (c.id !== commentId ? [c] : c === t.comments[0] ? [{ ...c, body: "", mentions: [], deleted: true, reactions: [] }] : [])),
               })),
         );
         refresh(true);

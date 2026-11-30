@@ -1,4 +1,4 @@
-import type { Actor } from "@specline/contract";
+import { type Actor, mentionToken } from "@specline/contract";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -200,6 +200,24 @@ describe("deleteComment", () => {
     const thread = await db.run(startThread(ilse, slug, { part: "design", section: "overview", body: "Mine" }));
     expect((await outcome(deleteComment(tomas, thread.comments[0]!.id))).error?._tag).toBe("NotAllowed");
     expect((await outcome(deleteComment(ilseAgent, thread.comments[0]!.id))).error?._tag).toBe("NotAllowed");
+  });
+});
+
+describe("mentions", () => {
+  it("lists the people a comment mentions, with their names, and none once it is deleted", async () => {
+    const thread = await db.run(
+      startThread(ana, slug, { part: "design", section: "overview", body: `${mentionToken(tomas.memberId)} and ${mentionToken(ana.memberId)}: agreed?` }),
+    );
+    expect(thread.comments[0]!.mentions).toEqual([
+      { id: tomas.memberId, name: tomas.name },
+      { id: ana.memberId, name: ana.name },
+    ]);
+    const answer = await db.run(reply(tomas, thread.id, "No mention here."));
+    expect(answer.mentions).toEqual([]);
+
+    await db.run(deleteComment(ana, thread.comments[0]!.id));
+    const after = (await db.run(listThreads(ana, slug, { revision: "latest" }))).find((t) => t.id === thread.id)!;
+    expect(after.comments[0]).toMatchObject({ deleted: true, mentions: [] });
   });
 });
 

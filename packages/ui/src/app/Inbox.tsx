@@ -12,6 +12,7 @@ const VERB: Record<Notification["kind"], string> = {
   reopened: "reopened",
   thread_started: "commented on",
   replied: "replied on",
+  mentioned: "mentioned you on",
   resolved: "resolved your comment on",
 };
 

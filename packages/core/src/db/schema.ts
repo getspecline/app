@@ -195,15 +195,15 @@ export const agentUsage = pgTable(
 );
 
 /**
- * Tells a member something needs them: a review, a decision on their spec, a comment, a reply or a
- * resolved thread. Written in the same transaction as the action. Never for one's own actions.
+ * Tells a member something needs them: a review, a decision on their spec, a comment, a reply, a
+ * mention or a resolved thread. Written in the same transaction as the action. Never for one's own actions.
  */
 export const notifications = pgTable(
   "notifications",
   {
     id: uuid("id").primaryKey().defaultRandom(),
     recipientId: uuid("recipient_id").notNull().references(() => members.id),
-    kind: text("kind", { enum: ["review_requested", "approved", "changes_requested", "rejected", "reopened", "thread_started", "replied", "resolved"] }).notNull(),
+    kind: text("kind", { enum: ["review_requested", "approved", "changes_requested", "rejected", "reopened", "thread_started", "replied", "mentioned", "resolved"] }).notNull(),
     documentId: uuid("document_id").notNull().references(() => documents.id, { onDelete: "cascade" }),
     threadId: uuid("thread_id").references(() => commentThreads.id, { onDelete: "set null" }),
     commentId: uuid("comment_id").references(() => comments.id, { onDelete: "set null" }),
