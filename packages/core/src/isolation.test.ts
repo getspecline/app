@@ -1,11 +1,12 @@
 import type { Actor } from "@specline/contract";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import { and, eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
-import { connectedAgents, disconnectAgent, disconnectMemberAgent, everConnectedAgent, renameAgent } from "./agents.ts";
+import { agentMember, connectedAgents, disconnectAgent, disconnectMemberAgent, everConnectedAgent, renameAgent } from "./agents.ts";
 import { deleteComment, listThreads, reply, setResolved, startThread, toggleReaction } from "./comments.ts";
-import { oauthClient, oauthConsent, user } from "./db/auth-schema.ts";
-import { query } from "./db/index.ts";
+import { oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken, user } from "./db/auth-schema.ts";
+import { query, schema } from "./db/index.ts";
 import {
   createDocument,
   decide,
@@ -34,6 +35,7 @@ let ana: Actor;
 let aki: Actor;
 /** An admin of another workspace, Bolt. */
 let bo: Actor;
+let boltId: string;
 
 let slug: string;
 let documentId: string;
@@ -61,6 +63,7 @@ beforeAll(async () => {
   const bolt = await db.run(testWorkspace("bolt"));
   ana = await db.run(testMember(acme.id, { email: "ana@acme.example", name: "Ana", role: "admin", userId: "user-ana" }));
   aki = await db.run(testMember(acme.id, { email: "aki@acme.example", name: "Aki", userId: "user-aki" }));
+  boltId = bolt.id;
   bo = await db.run(testMember(bolt.id, { email: "bo@bolt.example", name: "Bo", role: "admin", userId: "user-bo" }));
 
   const doc = await db.run(createDocument(ana, spec("Approval limits")));
@@ -71,13 +74,17 @@ beforeAll(async () => {
   commentId = thread.comments[0]!.id;
   fileId = (await db.run(saveFile(ana, { filename: "shot.png", bytes: new Uint8Array([1, 2, 3]) }))).id;
 
-  // Aki has an agent connected.
+  // Aki has an agent connected in Acme.
   const now = new Date();
+  const later = new Date(Date.now() + 3600_000);
   await db.run(
     query(async (d) => {
       await d.insert(user).values({ id: "user-aki", name: "Aki", email: "aki@acme.example" });
       await d.insert(oauthClient).values({ id: "c-aki", clientId: "c-aki", name: "Claude Code", redirectUris: ["http://127.0.0.1/cb"] });
       await d.insert(oauthConsent).values({ id: "consent-aki", clientId: "c-aki", userId: "user-aki", scopes: ["openid"], createdAt: now, updatedAt: now });
+      await d.insert(oauthRefreshToken).values({ id: "r-aki", token: "r-aki", clientId: "c-aki", userId: "user-aki", expiresAt: later, createdAt: now, scopes: ["openid"] });
+      await d.insert(oauthAccessToken).values({ id: "a-aki", token: "a-aki", clientId: "c-aki", userId: "user-aki", expiresAt: later, createdAt: now, scopes: ["openid"] });
+      await d.insert(schema.agentWorkspaces).values({ userId: "user-aki", clientId: "c-aki", memberId: aki.memberId });
     }),
   );
 });
@@ -185,5 +192,44 @@ describe("another workspace's agents", () => {
     expect(await tag(renameAgent(bo, "c-aki", "Mine now"))).toBe("NotFound");
     expect(await db.run(everConnectedAgent(bo))).toBe(false);
     expect((await db.run(connectedAgents(aki))).map((a) => a.name)).toEqual(["Claude Code"]);
+  });
+
+  describe("of someone whose account is in both workspaces", () => {
+    /** Aki's own account, also a member of Bolt. */
+    let akiAtBolt: Actor;
+    const agentIntact = async () => {
+      const consents = await db.run(query((d) => d.select().from(oauthConsent).where(eq(oauthConsent.id, "consent-aki"))));
+      expect(consents).toHaveLength(1);
+      for (const table of [oauthRefreshToken, oauthAccessToken]) {
+        const [token] = await db.run(query((d) => d.select().from(table).where(and(eq(table.userId, "user-aki"), eq(table.clientId, "c-aki")))));
+        expect(token!.revoked).toBeNull();
+      }
+      expect(await db.run(agentMember("user-aki", "c-aki"))).toMatchObject({ workspaceId: aki.workspaceId, memberId: aki.memberId });
+      expect((await db.run(connectedAgents(aki))).map((a) => a.clientId)).toEqual(["c-aki"]);
+    };
+
+    beforeAll(async () => {
+      akiAtBolt = await db.run(testMember(boltId, { email: "aki@bolt.example", name: "Aki at Bolt", userId: "user-aki" }));
+    });
+
+    it("are not shown in the other workspace", async () => {
+      const team = await db.run(listTeam(bo));
+      expect(team.find((m) => m.id === akiAtBolt.memberId)?.agents).toEqual([]);
+      expect(await db.run(connectedAgents(akiAtBolt))).toEqual([]);
+      expect(await db.run(everConnectedAgent(akiAtBolt))).toBe(false);
+    });
+
+    it("cannot be renamed or disconnected from the other workspace", async () => {
+      expect(await tag(disconnectMemberAgent(bo, akiAtBolt.memberId, "c-aki"))).toBe("NotFound");
+      expect(await tag(disconnectAgent(akiAtBolt, "c-aki"))).toBe("NotFound");
+      expect(await tag(renameAgent(akiAtBolt, "c-aki", "Mine now"))).toBe("NotFound");
+      await agentIntact();
+    });
+
+    it("are untouched when the other workspace removes the person", async () => {
+      await db.run(removeMember(bo, akiAtBolt.memberId));
+      expect(await tag(disconnectMemberAgent(bo, akiAtBolt.memberId, "c-aki"))).toBe("NotFound");
+      await agentIntact();
+    });
   });
 });

@@ -52,5 +52,5 @@ ALTER TABLE "agent_workspaces" ADD CONSTRAINT "agent_workspaces_member_id_member
 INSERT INTO "agent_workspaces" ("user_id", "client_id", "member_id")
 SELECT c."user_id", c."client_id", m."id"
 FROM "oauth_consent" c
-JOIN "members" m ON m."user_id" = c."user_id"
+JOIN "members" m ON m."user_id" = c."user_id" AND m."removed_at" IS NULL
 ON CONFLICT DO NOTHING;

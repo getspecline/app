@@ -1,0 +1,2 @@
+ALTER TABLE "agent_workspaces" ADD CONSTRAINT "agent_workspaces_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "agent_workspaces_member_idx" ON "agent_workspaces" USING btree ("member_id");

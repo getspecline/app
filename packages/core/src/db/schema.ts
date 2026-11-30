@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { boolean, customType, index, integer, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import { oauthClient } from "./auth-schema.ts";
+import { oauthClient, user } from "./auth-schema.ts";
 
 const tsvector = customType<{ data: string }>({ dataType: () => "tsvector" });
 const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({ dataType: () => "bytea" });
@@ -223,12 +223,12 @@ export const agentUsage = pgTable(
 export const agentWorkspaces = pgTable(
   "agent_workspaces",
   {
-    userId: text("user_id").notNull(),
+    userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
     clientId: text("client_id").notNull().references(() => oauthClient.clientId, { onDelete: "cascade" }),
     memberId: uuid("member_id").notNull().references(() => members.id),
     createdAt: createdAt(),
   },
-  (t) => [primaryKey({ columns: [t.userId, t.clientId] })],
+  (t) => [primaryKey({ columns: [t.userId, t.clientId] }), index("agent_workspaces_member_idx").on(t.memberId)],
 );
 
 /**

@@ -1,7 +1,8 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import { Api, type Actor, type Me, NotFound } from "@specline/contract";
 import {
-  agentConnected,
+  agentMember,
+  bindOnFirstUse,
   changeRole,
   connectedAgents,
   decide,
@@ -121,17 +122,21 @@ const revisionParam = (value: string | undefined) =>
   value === undefined ? undefined : value === "latest" || value === "approved" ? value : Number(value);
 
 /**
- * The member behind an OAuth access token, acting as an agent. "disconnected" when the member has
- * since revoked the agent: its JWT is still valid, but the consent behind it is gone. Also notes
- * when the agent was last used, for Settings.
+ * The member behind an OAuth access token, acting as an agent: the one its connection is bound to,
+ * in that member's workspace. "disconnected" when there is no such member any more (the agent was
+ * disconnected, or the member removed): its JWT is still valid, but what it acted for is gone. Also
+ * notes when the agent was last used, for Settings.
  */
 const agentActor = async (db: Database, claims: Record<string, unknown>): Promise<Actor | "disconnected" | null> => {
   const run = <A, E>(effect: Effect.Effect<A, E, Db>) => Effect.runPromise(Effect.provideService(effect, Db, db));
   const userId = typeof claims.sub === "string" ? claims.sub : null;
-  const member = userId ? await run(firstMembership(userId)) : null;
-  if (!userId || !member) return null;
+  if (!userId) return null;
   const clientId = typeof claims.azp === "string" ? claims.azp : typeof claims.client_id === "string" ? claims.client_id : null;
-  if (!clientId || !(await run(agentConnected(userId, clientId)))) return "disconnected";
+  if (!clientId) return "disconnected";
+  // TEMPORARY until the consent page binds (plan Task 13): binds an allowed connection that has no binding yet.
+  await run(bindOnFirstUse(userId, clientId));
+  const member = await run(agentMember(userId, clientId));
+  if (!member) return "disconnected";
   const [client] = await db.select({ name: oauthClient.name }).from(oauthClient).where(eq(oauthClient.clientId, clientId));
   const actor: Actor = { ...member, viaAgent: true, clientName: client?.name ?? clientId };
   // Throttled in core: written at most once a minute per agent.
