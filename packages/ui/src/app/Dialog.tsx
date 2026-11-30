@@ -7,7 +7,19 @@ import { Button } from "./primitives";
  */
 export function Dialog({ open, onClose, title, children, actions }: { open: boolean; onClose: () => void; title: ReactNode; children?: ReactNode; actions?: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const before = useRef<HTMLElement | null>(null);
   const titleId = useId();
+  // Taking an open dialog off the page skips its close, and with it handing focus back; do that here.
+  // Declared before the effect that opens it, so it sees what had focus first.
+  useEffect(() => {
+    if (!open) return;
+    // Run twice (as React's strict mode does), the second run finds focus already inside the dialog.
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && !ref.current?.contains(active)) before.current = active;
+    return () => {
+      if (before.current?.isConnected) before.current.focus();
+    };
+  }, [open]);
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;

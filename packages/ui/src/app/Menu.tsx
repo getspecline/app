@@ -40,7 +40,10 @@ export function Menu({ button, label, children, header, className }: { button: R
         }
       }}
       onClick={(e) => {
-        if ((e.target as HTMLElement).closest('[role="menuitem"]')) setOpen(false);
+        if (!(e.target as HTMLElement).closest('[role="menuitem"]')) return;
+        setOpen(false);
+        // So a dialog the item opens gives focus back here when it closes. A link that navigates away is unaffected.
+        trigger.current?.focus();
       }}
     >
       <button ref={trigger} type="button" className="menu-button" aria-haspopup="menu" aria-expanded={open} aria-controls={open ? id : undefined} aria-label={label} onClick={() => setOpen(!open)}>
