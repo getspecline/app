@@ -63,6 +63,11 @@ button.c-quote:hover { color: var(--ink); }
 
 .c-composer { display: grid; gap: 8px; }
 .c-composer textarea { resize: vertical; font-size: 15px; padding: 9px 12px; min-height: 40px; }
+/* people to mention, under the text box while "@" is typed; in the flow, since the card and the panel scroll */
+.c-mentions { margin: 0; padding: 4px; list-style: none; background: var(--card); border-radius: 12px; box-shadow: 0 0 0 1px var(--line), 0 12px 32px rgb(0 0 0 / .08); }
+.c-mentions [role="option"] { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 8px; font-weight: 600; font-size: 14px; color: var(--ink); cursor: pointer; }
+.c-mentions [role="option"][aria-selected="true"] { background: var(--fog); }
+.c-mention { font-weight: 700; color: var(--ink); background: var(--fog); padding: 0 4px; border-radius: 5px; white-space: nowrap; }
 .c-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .c-end { justify-content: flex-end; }
 .c-thread .error-text { margin: 0; font-size: 13.5px; }

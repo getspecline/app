@@ -22,4 +22,4 @@ export { Showcase } from "./showcase/Showcase";
 
 // Comments
 export { CommentTools, Commentable } from "./comments/Commentable";
-export type { CommentActions } from "./comments/Thread";
+export { type CommentActions, MentionPeople } from "./comments/Thread";

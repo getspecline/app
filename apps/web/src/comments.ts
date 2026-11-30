@@ -21,6 +21,9 @@ export const useThreads = (documentId: string | undefined, revision: number | un
     refetchOnWindowFocus: true,
   });
 
+/** Who can be mentioned: the workspace's active people. Rarely changes, so it is fetched once and kept. */
+export const usePeople = () => useQuery({ queryKey: ["people"], queryFn: () => call((api) => api.comments.listPeople()), staleTime: 5 * 60_000 });
+
 /** Flips the current member's reaction, so the pill changes before the server answers. */
 const flip = (reactions: ReadonlyArray<Reaction>, emoji: Reaction["emoji"]): Reaction[] => {
   const found = reactions.find((r) => r.emoji === emoji);

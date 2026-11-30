@@ -1,10 +1,10 @@
-import type { CommentThread, DocumentView, Part } from "@specline/contract";
-import { ago, CommentTools, Commentable, InstructionsView, Loading, openQuestions, PartsRow, Problem, RejectDialog, RequestReviewDialog, ReviewBanner, SectionTabs, SectionView, SpecFooter, SpecHero, type SpecMove, STATUS_LABEL } from "@specline/ui";
+import { type CommentThread, type DocumentView, mentionsAsText, type Part } from "@specline/contract";
+import { ago, CommentTools, Commentable, InstructionsView, Loading, MentionPeople, openQuestions, PartsRow, Problem, RejectDialog, RequestReviewDialog, ReviewBanner, SectionTabs, SectionView, SpecFooter, SpecHero, type SpecMove, STATUS_LABEL } from "@specline/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
 import { call } from "../api";
-import { useCommentActions, useThreads } from "../comments";
+import { useCommentActions, usePeople, useThreads } from "../comments";
 import { useDocuments, useTeam } from "../documents";
 
 interface SpecSearch {
@@ -32,7 +32,7 @@ function Review({ view, parts, threads, threadLink }: { view: DocumentView; part
   // The reviewer's own open threads on this revision (not their agent's): what requesting changes sends back.
   const mine = open
     .filter((t) => t.revisionNumber === view.revision.number && t.comments[0]?.mine && !t.comments[0].viaAgent && t.part !== null)
-    .map((t) => ({ id: t.id, where: `${PART_LABEL[t.part!]} · ${t.sectionTitle ?? t.section}`, text: t.comments[0]!.deleted ? "Comment deleted" : t.comments[0]!.body }));
+    .map((t) => ({ id: t.id, where: `${PART_LABEL[t.part!]} · ${t.sectionTitle ?? t.section}`, text: t.comments[0]!.deleted ? "Comment deleted" : mentionsAsText(t.comments[0]!.body, t.comments[0]!.mentions) }));
   return (
     <ReviewBanner
       revision={view.revision.number}
@@ -162,6 +162,7 @@ export function Spec() {
     placeholderData: (previous) => (previous?.document.slug === slug ? previous : undefined),
   });
   const threadsQuery = useThreads(view.data?.document.id, view.data?.revision.number);
+  const people = usePeople();
 
   // A link to a thread opens the part and tab it is on.
   useEffect(() => {
@@ -213,7 +214,7 @@ export function Spec() {
   const approved = v.approvedRevisionNumber;
 
   return (
-    <>
+    <MentionPeople.Provider value={people.data ?? []}>
       <section className="wrap">
         <SpecHero
           title={doc.title}
@@ -257,6 +258,6 @@ export function Spec() {
         <button type="button" aria-expanded={about} onClick={() => setAbout(!about)}>about this spec</button>
         <a download={`${doc.slug}.md`} href={`data:text/markdown;charset=utf-8,${encodeURIComponent(v.source)}`}>download markdown</a>
       </SpecFooter>
-    </>
+    </MentionPeople.Provider>
   );
 }

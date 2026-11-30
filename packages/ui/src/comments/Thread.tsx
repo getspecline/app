@@ -1,7 +1,8 @@
-import { type Comment, type CommentThread, type Quote, REACTIONS, type ReactionEmoji } from "@specline/contract";
-import { type FormEvent, type KeyboardEvent, type MouseEvent, useState } from "react";
+import { type Comment, type CommentThread, type Quote, REACTIONS, type ReactionEmoji, splitMentions } from "@specline/contract";
+import { createContext, type FormEvent, Fragment, type KeyboardEvent, type MouseEvent, useContext, useId, useLayoutEffect, useRef, useState } from "react";
 import { Avatar } from "../app/Avatar";
 import { ago, Button } from "../app/primitives";
+import { encodeMentions, insertMention, matchPeople, mentionAt, type MentionPerson, type MentionQuery } from "./mentions";
 
 /** What the comments can do; the app wires these to the API. Each rejects with a readable error. */
 export interface CommentActions {
@@ -23,19 +24,59 @@ export const Bubble = () => (
   </svg>
 );
 
-/** A text box with a submit button. Cmd/Ctrl+Enter sends, Escape cancels. Keeps the text when sending fails. */
+/** Who can be mentioned in a comment. Empty by default: then typing "@" offers nothing. */
+export const MentionPeople = createContext<ReadonlyArray<MentionPerson>>([]);
+
+/**
+ * A text box with a submit button. Cmd/Ctrl+Enter sends, Escape cancels. Keeps the text when sending fails.
+ * Typing "@" offers people to mention; a picked "@Name" is sent as their token.
+ */
 export function Composer({ label, placeholder, submit, onSubmit, onCancel, autoFocus, compact }: { label: string; placeholder: string; submit: string; onSubmit: (body: string) => Promise<void>; onCancel?: () => void; autoFocus?: boolean; compact?: boolean }) {
   const [body, setBody] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const people = useContext(MentionPeople);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const listId = useId();
+  /** Everyone picked so far; names still in the text become tokens on send. */
+  const [picked, setPicked] = useState<ReadonlyArray<MentionPerson>>([]);
+  const [mention, setMention] = useState<MentionQuery | null>(null);
+  const [active, setActive] = useState(0);
+  const options = mention ? matchPeople(people, mention.query) : [];
+  /** Where the caret goes once React has written a picked name into the text box. */
+  const caretTo = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const at = caretTo.current;
+    if (at === null) return;
+    caretTo.current = null;
+    field.current?.setSelectionRange(at, at);
+  }, [body]);
+
+  const track = (el: HTMLTextAreaElement) => {
+    const at = mentionAt(el.value, el.selectionStart);
+    // Just after a picked "@Ana ", a longer "Ana Silva" would still match; that mention is done.
+    setMention(at && picked.some((p) => at.query.startsWith(`${p.name} `)) ? null : at);
+    setActive(0);
+  };
+  const pick = (person: MentionPerson) => {
+    const el = field.current;
+    if (!el || !mention) return;
+    const next = insertMention(body, mention, el.selectionStart, person);
+    caretTo.current = next.caret;
+    setBody(next.text);
+    setPicked((before) => [...before.filter((p) => p.id !== person.id), person]);
+    setMention(null);
+  };
   const send = async (e?: FormEvent) => {
     e?.preventDefault();
     if (!body.trim() || busy) return;
     setBusy(true);
     setError(null);
     try {
-      await onSubmit(body.trim());
+      await onSubmit(encodeMentions(body.trim(), picked));
       setBody("");
+      setPicked([]);
+      setMention(null);
     } catch (err) {
       setError(message(err));
     } finally {
@@ -43,6 +84,24 @@ export function Composer({ label, placeholder, submit, onSubmit, onCancel, autoF
     }
   };
   const onKeyDown = (e: KeyboardEvent) => {
+    // With the list open, the keys work the list: Escape closes it without cancelling, Enter picks instead of a new line.
+    if (options.length && !e.nativeEvent.isComposing) {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        setActive((active + (e.key === "ArrowDown" ? 1 : -1) + options.length) % options.length);
+        return;
+      }
+      if ((e.key === "Enter" && !e.metaKey && !e.ctrlKey) || e.key === "Tab") {
+        e.preventDefault();
+        pick(options[active] ?? options[0]!);
+        return;
+      }
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setMention(null);
+        return;
+      }
+    }
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void send();
     if (e.key === "Escape" && onCancel) {
       e.stopPropagation();
@@ -53,16 +112,47 @@ export function Composer({ label, placeholder, submit, onSubmit, onCancel, autoF
   return (
     <form className="c-composer" onSubmit={send}>
       <textarea
+          ref={field}
           aria-label={label}
           className="input"
           rows={open ? 3 : 1}
           maxLength={MAX_BODY}
           placeholder={placeholder}
           value={body}
-          onChange={(e) => setBody(e.target.value)}
+          onChange={(e) => {
+            setBody(e.target.value);
+            track(e.target);
+          }}
+          onSelect={(e) => track(e.currentTarget)}
+          onBlur={() => setMention(null)}
           onKeyDown={onKeyDown}
           autoFocus={autoFocus}
+          aria-autocomplete="list"
+          aria-expanded={options.length > 0}
+          aria-controls={options.length ? listId : undefined}
+          aria-activedescendant={options.length ? `${listId}-${active}` : undefined}
         />
+      {options.length ? (
+        <ul className="c-mentions" id={listId} role="listbox" aria-label="People to mention">
+          {options.map((p, i) => (
+            // mousedown, not click: the text box keeps its focus and caret.
+            <li
+              key={p.id}
+              id={`${listId}-${i}`}
+              role="option"
+              aria-selected={i === active}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                pick(p);
+              }}
+              onMouseEnter={() => setActive(i)}
+            >
+              <Avatar seed={p.id} size={20} />
+              {p.name}
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {open ? (
         <div className="c-actions">
           <Button small variant="fill" type="submit" disabled={busy || !body.trim()}>{busy ? "Sending…" : submit}</Button>
@@ -84,8 +174,19 @@ export function QuoteLine({ quote, onClick }: { quote: Quote | null; onClick?: (
   );
 }
 
-/** Comments are plain text; only `inline code`, which agents use a lot, is drawn as code. */
-const withCode = (body: string) => body.split(/(`[^`\n]+`)/).map((part, i) => (i % 2 ? <code key={i}>{part.slice(1, -1)}</code> : part));
+/** Comments are plain text; only `inline code`, which agents use a lot, and mentions are drawn. */
+const drawBody = (body: string, mentions: Comment["mentions"]) =>
+  body.split(/(`[^`\n]+`)/).map((part, i) =>
+    i % 2 ? (
+      <code key={i}>{part.slice(1, -1)}</code>
+    ) : (
+      <Fragment key={i}>
+        {splitMentions(part).map((piece, j) =>
+          "text" in piece ? piece.text : <span key={j} className="c-mention">@{mentions.find((p) => p.id === piece.mention)?.name ?? "someone"}</span>,
+        )}
+      </Fragment>
+    ),
+  );
 
 const names = (people: ReadonlyArray<{ name: string }>) => people.map((p) => p.name).join(", ");
 
@@ -143,7 +244,7 @@ function CommentItem({ comment, full, actions, onError }: { comment: Comment; fu
         {comment.viaAgent ? <span className="pill c-via">via {comment.clientName ?? "agent"}</span> : null}
         <time dateTime={comment.createdAt} title={new Date(comment.createdAt).toLocaleString()}>{ago(comment.createdAt)}</time>
       </header>
-      {comment.deleted ? <p className="c-body c-deleted">Comment deleted</p> : <p className="c-body" data-clamp={full ? undefined : "true"}>{withCode(comment.body)}</p>}
+      {comment.deleted ? <p className="c-body c-deleted">Comment deleted</p> : <p className="c-body" data-clamp={full ? undefined : "true"}>{drawBody(comment.body, comment.mentions)}</p>}
       {comment.deleted ? null : (
         <Reactions comment={comment} picking={full && picking} onPick={setPicking} react={(emoji) => void run(() => actions.react(comment.id, emoji))} />
       )}
