@@ -7,6 +7,7 @@ import { Consent } from "./pages/Consent";
 import { Dashboard } from "./pages/Dashboard";
 import { Layout, OpenWorkspace } from "./pages/Layout";
 import { Login } from "./pages/Login";
+import { NewWorkspace, newWorkspaceSearch } from "./pages/NewWorkspace";
 import { Spec } from "./pages/Spec";
 import { Settings } from "./pages/Settings";
 import { SettingsAgents } from "./pages/SettingsAgents";
@@ -17,6 +18,7 @@ import "@specline/ui/styles.css";
 const root = createRootRoute({ component: Outlet });
 const login = createRoute({ getParentRoute: () => root, path: "/login", component: Login });
 const consent = createRoute({ getParentRoute: () => root, path: "/consent", component: Consent });
+const newWorkspace = createRoute({ getParentRoute: () => root, path: "/new", validateSearch: newWorkspaceSearch, component: NewWorkspace });
 // Opens the last workspace this browser was in, or the account's first one.
 const home = createRoute({ getParentRoute: () => root, path: "/", component: OpenWorkspace });
 // Addresses from before workspaces: the same page in the last or first workspace.
@@ -37,6 +39,7 @@ const router = createRouter({
   routeTree: root.addChildren([
     login,
     consent,
+    newWorkspace,
     home,
     ...oldAddresses,
     app.addChildren([dashboard, specs, spec, agents, settings.addChildren([settingsIndex, settingsTeam, settingsAgents]), components]),

@@ -65,7 +65,7 @@ export function Login() {
   return (
     <AuthLayout headline={<>Specs your agents write.<br />Decisions <em>people</em> make.</>}>
       <h1>{creating ? "Create your account" : "Sign in"}</h1>
-      <p className="auth-note">Only people invited to this workspace can {creating ? "create an account" : "sign in"}.</p>
+      {creating ? <p className="auth-note">Create an account, then create a workspace or join one you were invited to.</p> : null}
       {demo.data?.enabled ? (
         <div className="auth-demo">
           <button className="btn fill" type="button" disabled={busy} onClick={() => void signInAsDemo()}>Continue as demo user</button>

@@ -18,7 +18,7 @@ export const useMembership = () => {
 };
 
 /** True while `me` says nobody is signed in, after sending the visitor to sign in. */
-const useSignInRedirect = (me: ReturnType<typeof useMe>) => {
+export const useSignInRedirect = (me: ReturnType<typeof useMe>) => {
   const signedOut = me.error instanceof ApiError && me.error.tag === "Unauthorized";
   // One hard redirect, taken from the address the visitor actually opened. A router redirect here
   // re-ran while the navigation was pending and wrapped its own URL into `next` again and again.
@@ -75,8 +75,14 @@ export function Layout() {
         }
         person={{ id: membership.memberId, name: membership.name }}
         inbox={<NotificationsBell />}
+        menuHeader={membership.workspace.name}
         menu={
           <>
+            {/* Plain links, so switching loads the page afresh and no cached data crosses workspaces. */}
+            {me.data!.workspaces
+              .filter((m) => m.workspace.id !== membership.workspace.id)
+              .map((m) => <a key={m.workspace.id} role="menuitem" href={`/${encodeURIComponent(m.workspace.slug)}`}>{m.workspace.name}</a>)}
+            <a role="menuitem" href="/new">Create workspace</a>
             <button
               type="button"
               role="menuitem"
