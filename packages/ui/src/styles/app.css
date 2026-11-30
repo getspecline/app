@@ -18,6 +18,12 @@
 .menu-list [role="menuitem"] { display: block; width: 100%; text-align: left; font: 600 15px/1.2 var(--font); color: var(--ink); text-decoration: none; background: none; border: 0; padding: 10px 12px; border-radius: 10px; cursor: pointer; }
 .menu-list [role="menuitem"]:hover, .menu-list [role="menuitem"]:focus-visible { background: var(--fog); outline: none; }
 .menu-list .menu-who { padding: 8px 12px 10px; font-size: 13px; font-weight: 600; color: var(--grey); border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.status-menu .menu-button { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; cursor: pointer; border-radius: 999px; }
+.status-menu .menu-button:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.status-caret { width: 12px; height: 12px; fill: none; stroke: var(--grey); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.choices { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; min-width: 0; max-height: 40vh; overflow-y: auto; }
+.choices legend { padding: 0; margin-bottom: 8px; font-weight: 700; font-size: 14px; }
+.choices label { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 16px; cursor: pointer; }
 
 /* ---------- inbox: the bell and its popup ---------- */
 .top-end { position: relative; display: flex; gap: 6px; align-items: center; }
@@ -89,9 +95,6 @@
 
 /* ---------- page head (pages other than a spec) ---------- */
 .page-head { padding-top: 44px; padding-bottom: 28px; }
-.crumbs { font-weight: 600; font-size: 15px; color: var(--grey); }
-.crumbs a { color: var(--grey); text-decoration: none; }
-.crumbs a:hover { color: var(--ink); }
 .page-title { display: flex; align-items: end; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
 .page-head h1 { margin: 6px 0 0; font-weight: 800; font-size: clamp(44px, 5.2vw, 88px); line-height: 0.94; letter-spacing: -0.05em; }
 .page-head p { margin: 14px 0 0; font-weight: 600; font-size: 19px; color: var(--grey); max-width: 60ch; }

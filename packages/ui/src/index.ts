@@ -15,7 +15,7 @@ export { Celebrate, Steps } from "./app/Steps";
 export { Diagram } from "./spec/diagrams/Diagram";
 export { Markdown } from "./spec/Markdown";
 export { type OpenQuestion, openQuestions } from "./spec/open-questions";
-export { InstructionsView, PartsRow, ReviewBanner, type ReviewThread, SectionTabs, SectionView, SpecFooter, SpecHero } from "./spec/SpecPage";
+export { InstructionsView, PartsRow, RejectDialog, RequestReviewDialog, ReviewBanner, type ReviewThread, SectionTabs, SectionView, SpecFooter, SpecHero, type SpecMove, StatusMenu } from "./spec/SpecPage";
 export { Stepper } from "./spec/Stepper";
 export { Viewer } from "./spec/Viewer";
 export { Showcase } from "./showcase/Showcase";

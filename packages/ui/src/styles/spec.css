@@ -1,6 +1,6 @@
 /* ---------- spec page: head ---------- */
 .hero { padding-top: 44px; }
-.hero h1 { margin: 10px 0 0; font-weight: 800; font-size: clamp(48px, 6.4vw, 112px); line-height: 0.92; letter-spacing: -0.05em; overflow-wrap: anywhere; }
+.hero h1 { margin: 6px 0 0; font-weight: 800; font-size: clamp(48px, 6.4vw, 112px); line-height: 0.92; letter-spacing: -0.05em; overflow-wrap: anywhere; }
 .summary { margin: 18px 0 0; font-weight: 600; font-size: clamp(19px, 1.5vw, 24px); line-height: 1.3; letter-spacing: -0.02em; color: var(--grey); max-width: 44ch; }
 
 /* parts: big words, lighter weight */
@@ -11,6 +11,8 @@
 .parts button:hover { color: var(--grey); }
 .parts button[aria-pressed="true"] { color: var(--ink); }
 .parts button[aria-pressed="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--ink); }
+.parts-row .status-menu { margin-bottom: 14px; }
+.parts-row .status-menu .status { margin: 0; }
 .tabs-bar { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--paper) 90%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
 .tabs-bar .tabs { padding-top: 12px; padding-bottom: 12px; }
 
@@ -199,6 +201,8 @@ footer nav a:hover, footer nav button:hover { color: var(--ink); }
 @media (max-width: 600px) {
   .parts-row { gap: 0; }
   .parts-row .status { order: -1; margin: 0 0 18px; }
+  .parts-row .status-menu { order: -1; margin: 0 0 18px; }
+  .parts-row .status-menu .menu-list { left: 0; right: auto; }
   .parts { flex-basis: 100%; gap: 18px; }
   .parts button { font-size: 21px; }
 }

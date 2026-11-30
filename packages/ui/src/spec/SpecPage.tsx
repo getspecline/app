@@ -1,24 +1,56 @@
 import { type ReactNode, useState } from "react";
 import { Dialog } from "../app/Dialog";
-import { Button, type DocStatus, Field, StatusPill } from "../app/primitives";
+import { Menu } from "../app/Menu";
+import { Button, type DocStatus, Field, STATUS_LABEL, StatusPill } from "../app/primitives";
 import { Tabs } from "../app/Tabs";
 import { Bubble } from "../comments/Thread";
 import { Markdown } from "./Markdown";
 import { slug } from "./rehype-specline";
 
-/** The spec's head: where it sits, its title and its one-line summary. */
-export function SpecHero({ crumbs, title, summary }: { crumbs: ReactNode; title: string; summary?: string }) {
+/** The spec's head: its title and its one-line summary. */
+export function SpecHero({ title, summary }: { title: string; summary?: string }) {
   return (
     <div className="hero">
-      <div className="crumbs">{crumbs}</div>
       <h1>{title}</h1>
       {summary ? <p className="summary">{summary}</p> : null}
     </div>
   );
 }
 
-/** The three parts as big words, and the spec's status at the end of the row. */
-export function PartsRow<P extends string>({ parts, selected, onSelect, status, statusTitle }: { parts: ReadonlyArray<{ key: P; label: string }>; selected: P; onSelect: (part: P) => void; status: DocStatus; statusTitle?: string }) {
+export type SpecMove = "request_review" | "withdraw" | "reject" | "reopen";
+
+const MOVE_LABEL: Record<SpecMove, string> = {
+  request_review: "Request review…",
+  withdraw: "Withdraw from review",
+  reject: "Reject…",
+  reopen: "Reopen",
+};
+
+/** The status pill. For someone who may change the spec's state it opens a menu of the moves that fit now. */
+export function StatusMenu({ status, title, moves, onMove }: { status: DocStatus; title?: string; moves: ReadonlyArray<SpecMove>; onMove: (move: SpecMove) => void }) {
+  if (!moves.length) return <StatusPill status={status} title={title} />;
+  return (
+    <Menu
+      className="status-menu"
+      label={`Status: ${STATUS_LABEL[status]}. Change`}
+      button={
+        <>
+          <StatusPill status={status} title={title} />
+          <svg className="status-caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" /></svg>
+        </>
+      }
+    >
+      {moves.map((move) => (
+        <button key={move} type="button" role="menuitem" onClick={() => onMove(move)}>
+          {MOVE_LABEL[move]}
+        </button>
+      ))}
+    </Menu>
+  );
+}
+
+/** The three parts as big words, and the spec's status at the end of the row: a menu when `moves` are given. */
+export function PartsRow<P extends string>({ parts, selected, onSelect, status, statusTitle, moves, onMove }: { parts: ReadonlyArray<{ key: P; label: string }>; selected: P; onSelect: (part: P) => void; status: DocStatus; statusTitle?: string; moves?: ReadonlyArray<SpecMove>; onMove?: (move: SpecMove) => void }) {
   return (
     <div className="parts-row">
       <div className="parts" role="group" aria-label="Part of the spec">
@@ -28,7 +60,7 @@ export function PartsRow<P extends string>({ parts, selected, onSelect, status, 
           </button>
         ))}
       </div>
-      <StatusPill status={status} title={statusTitle} />
+      <StatusMenu status={status} title={statusTitle} moves={moves ?? []} onMove={onMove ?? (() => {})} />
     </div>
   );
 }
@@ -164,6 +196,63 @@ export function ReviewBanner({ revision, note, busy, error, openThreads, myThrea
         </form>
       </Dialog>
     </>
+  );
+}
+
+/** Asks who should review the spec. Mount it only while it is open, so it starts empty each time. */
+export function RequestReviewDialog({ people, busy, error, onClose, onSubmit }: { people: ReadonlyArray<{ id: string; name: string }>; busy?: boolean; error?: string | null; onClose: () => void; onSubmit: (reviewers: string[]) => void }) {
+  const [picked, setPicked] = useState<ReadonlyArray<string>>([]);
+  const toggle = (id: string) => setPicked(picked.includes(id) ? picked.filter((p) => p !== id) : [...picked, id]);
+  return (
+    <Dialog open onClose={onClose} title="Request review">
+      <form
+        className="form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          onSubmit([...picked]);
+        }}
+      >
+        <fieldset className="choices">
+          <legend>Who should review it?</legend>
+          {people.map((p) => (
+            <label key={p.id}>
+              <input type="checkbox" checked={picked.includes(p.id)} onChange={() => toggle(p.id)} /> {p.name}
+            </label>
+          ))}
+        </fieldset>
+        {error ? <p className="error-text" role="alert">{error}</p> : null}
+        <div className="actions dialog-actions">
+          <Button variant="fill" type="submit" disabled={busy || picked.length === 0}>{busy ? "Sending…" : "Request review"}</Button>
+          <Button onClick={onClose}>Cancel</Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+/** Asks for an optional reason before rejecting. With `proposal`, only that revision is rejected and the approved one stays. Mount it only while it is open. */
+export function RejectDialog({ proposal, busy, error, onClose, onSubmit }: { proposal?: number; busy?: boolean; error?: string | null; onClose: () => void; onSubmit: (reason: string) => void }) {
+  const [reason, setReason] = useState("");
+  return (
+    <Dialog open onClose={onClose} title={proposal ? `Reject revision ${proposal}?` : "Reject this spec?"}>
+      <form
+        className="form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          onSubmit(reason.trim());
+        }}
+      >
+        <p className="dialog-text">{proposal ? "The approved revision stays. To propose again, submit a new revision." : "It is marked as not going ahead. You can reopen it later."}</p>
+        <Field label="Why" hint="Optional. Shown as a comment on the spec.">
+          <textarea className="input" rows={3} maxLength={10000} value={reason} onChange={(e) => setReason(e.target.value)} />
+        </Field>
+        {error ? <p className="error-text" role="alert">{error}</p> : null}
+        <div className="actions dialog-actions">
+          <Button variant="danger" type="submit" disabled={busy}>{busy ? "Rejecting…" : "Reject"}</Button>
+          <Button onClick={onClose}>Cancel</Button>
+        </div>
+      </form>
+    </Dialog>
   );
 }
 
