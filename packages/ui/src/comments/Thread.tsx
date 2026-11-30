@@ -9,6 +9,8 @@ import { encodeMentions, insertMention, justPicked, matchPeople, mentionAt, type
 export interface CommentActions {
   /** Starts a thread on the section, on a quote or the whole section. Resolves to the new thread's id. */
   start: (quote: Quote | null, body: string) => Promise<string>;
+  /** Starts a general thread, on the whole spec. Without it, only sections and passages can be commented on. */
+  startGeneral?: (body: string) => Promise<string>;
   reply: (threadId: string, body: string) => Promise<void>;
   resolve: (threadId: string, resolved: boolean) => Promise<void>;
   react: (commentId: string, emoji: ReactionEmoji) => Promise<void>;

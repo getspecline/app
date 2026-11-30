@@ -12,13 +12,15 @@ const CLOSE_DELAY = 300;
 interface Draft {
   quote: Quote | null;
   range: Range | null;
+  /** On the whole spec rather than this section. */
+  general?: boolean;
 }
 
 type Offer = Selected & { x: number; y: number };
 
-const ToolsContext = createContext<{ commentOnSection: () => void } | null>(null);
+const ToolsContext = createContext<{ commentOnSection: () => void; commentOnSpec?: () => void } | null>(null);
 
-/** The section's quiet comment control: comment on the whole section. */
+/** The section's quiet comment controls: comment on the whole section, or on the whole spec. */
 export function CommentTools() {
   const tools = useContext(ToolsContext);
   if (!tools) return null;
@@ -27,6 +29,11 @@ export function CommentTools() {
       <button type="button" onClick={tools.commentOnSection} title="Comment on this section">
         <Bubble /> Comment
       </button>
+      {tools.commentOnSpec ? (
+        <button type="button" onClick={tools.commentOnSpec} title="Comment on the whole spec, shown on every tab">
+          On the whole spec
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -337,15 +344,15 @@ export function Commentable({ threads, focused, onFocus, actions, children }: { 
 
   const draftCard = draft ? (
     <section className="c-thread c-draft" aria-label="New comment">
-      <QuoteLine quote={draft.quote} />
+      {draft.general ? <p className="c-on c-general">On the whole spec</p> : <QuoteLine quote={draft.quote} />}
       <Composer
         autoFocus
         label="Comment"
-        placeholder={draft.quote ? "Comment on this passage…" : "Comment on this section…"}
+        placeholder={draft.general ? "Comment on the whole spec…" : draft.quote ? "Comment on this passage…" : "Comment on this section…"}
         submit="Comment"
         onCancel={() => setDraft(null)}
         onSubmit={async (body) => {
-          const id = await actions.start(draft.quote, body);
+          const id = draft.general && actions.startGeneral ? await actions.startGeneral(body) : await actions.start(draft.quote, body);
           setDraft(null);
           onFocus(id);
         }}
@@ -358,7 +365,7 @@ export function Commentable({ threads, focused, onFocus, actions, children }: { 
   );
 
   return (
-    <ToolsContext.Provider value={{ commentOnSection: () => startDraft({ quote: null, range: null }) }}>
+    <ToolsContext.Provider value={{ commentOnSection: () => startDraft({ quote: null, range: null }), commentOnSpec: actions.startGeneral ? () => startDraft({ quote: null, range: null, general: true }) : undefined }}>
       <div
         ref={box}
         onClick={(e) => {

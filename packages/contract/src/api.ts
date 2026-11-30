@@ -112,9 +112,10 @@ export const StartThread = HttpApiEndpoint.post("startThread", "/api/documents/:
   payload: Schema.Struct({
     /** The revision number being read; defaults to the latest. */
     revision: Schema.optional(Schema.Number),
-    part: Part,
+    /** Null for a general thread, on the whole document: then no section or quote. */
+    part: Schema.NullOr(Part),
     /** The section's key within the part. */
-    section: Schema.String,
+    section: Schema.optional(Schema.String),
     /** Leave out to comment on the whole section. */
     quote: Schema.optional(Quote),
     body: CommentBody,

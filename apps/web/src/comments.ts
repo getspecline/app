@@ -54,6 +54,12 @@ export function useCommentActions(documentId: string, revision: number, part: Pa
         refresh(true);
         return thread.id;
       },
+      startGeneral: async (body) => {
+        const thread = await call((api) => api.comments.startThread({ params: { id: documentId }, payload: { revision, part: null, body } }));
+        update((threads) => [...threads, thread]);
+        refresh(true);
+        return thread.id;
+      },
       reply: async (threadId, body) => {
         const comment = await call((api) => api.comments.reply({ params: { id: threadId }, payload: { body } }));
         update((threads) => threads.map((t) => (t.id === threadId ? { ...t, comments: [...t.comments, comment] } : t)));

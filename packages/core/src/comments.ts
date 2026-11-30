@@ -233,9 +233,10 @@ export const listThreads = (actor: Actor, idOrSlug: string, options: ListThreads
 export interface StartThreadInput {
   /** The revision number being read; defaults to the latest. */
   revision?: number;
-  part: Part;
+  /** Null for a general thread, on the whole document: then no section or quote. */
+  part: Part | null;
   /** The section's key within the part. */
-  section: string;
+  section?: string;
   quote?: Quote;
   body: string;
 }
@@ -252,19 +253,24 @@ export const startThread = (actor: Actor, idOrSlug: string, input: StartThreadIn
       const mentions = yield* mentioned(actor, body);
       const document = yield* findDocument(actor, idOrSlug);
       const revision = yield* findRevision(document, input.revision ?? "latest");
+      if (input.part === null) {
+        if (input.quote || input.section) return yield* new InvalidInput({ reason: "A general thread is on the whole document: leave out the section and the quote." });
+        return yield* insertThread(actor, document, revision.id, { part: null, sectionKey: null, quote: null }, body, mentions);
+      }
+      const part = input.part;
       const inPart = yield* query((db) =>
         db
           .select({ key: sections.key, title: sections.title, markdown: sections.markdown })
           .from(sections)
-          .where(and(eq(sections.revisionId, revision.id), eq(sections.part, input.part)))
+          .where(and(eq(sections.revisionId, revision.id), eq(sections.part, part)))
           .orderBy(asc(sections.position)),
       );
       const section = inPart.find((s) => s.key === input.section);
       if (!section) {
         return yield* new InvalidInput({
           reason: inPart.length
-            ? `There is no section "${input.section}" in the ${input.part} part of revision ${revision.number}. Its sections are: ${inPart.map((s) => s.key).join(", ")}.`
-            : `Revision ${revision.number} has no ${input.part} part.`,
+            ? `There is no section "${input.section}" in the ${part} part of revision ${revision.number}. Its sections are: ${inPart.map((s) => s.key).join(", ")}.`
+            : `Revision ${revision.number} has no ${part} part.`,
         });
       }
 
@@ -276,7 +282,7 @@ export const startThread = (actor: Actor, idOrSlug: string, input: StartThreadIn
         if (actor.viaAgent) {
           if (!found) {
             return yield* new InvalidInput({
-              reason: `The quote "${text.slice(0, 80)}" does not occur in the "${section.title}" section (${input.part}, revision ${revision.number}). Quote the exact words from that section (get_document with part and section shows it), or leave quote out to comment on the whole section.`,
+              reason: `The quote "${text.slice(0, 80)}" does not occur in the "${section.title}" section (${part}, revision ${revision.number}). Quote the exact words from that section (get_document with part and section shows it), or leave quote out to comment on the whole section.`,
             });
           }
           quote = found;
@@ -285,36 +291,42 @@ export const startThread = (actor: Actor, idOrSlug: string, input: StartThreadIn
         }
       }
 
-      const [thread] = yield* query((db) =>
-        db
-          .insert(commentThreads)
-          .values({
-            documentId: document.id,
-            revisionId: revision.id,
-            part: input.part,
-            sectionKey: section.key,
-            quote: quote?.text ?? null,
-            quotePrefix: quote?.prefix ?? null,
-            quoteSuffix: quote?.suffix ?? null,
-            authorId: actor.memberId,
-          })
-          .returning(),
-      );
-      const [first] = yield* query((db) =>
-        db
-          .insert(comments)
-          .values({ threadId: thread!.id, authorId: actor.memberId, viaAgent: actor.viaAgent, clientName: actor.clientName, body })
-          .returning({ id: comments.id }),
-      );
-      const about = { documentId: document.id, threadId: thread!.id, commentId: first!.id };
-      // An agent that mentions the person it works for is asking them: they are told as well.
-      yield* notify(actor, mentions, { kind: "mentioned", ...about }, actor.viaAgent);
-      // Someone mentioned has heard already.
-      yield* notify(actor, [document.ownerId].filter((id) => !mentions.includes(id)), { kind: "thread_started", ...about });
-      const [view] = yield* threadViews(actor, document, revision.id, [thread!]);
-      return view!;
+      return yield* insertThread(actor, document, revision.id, { part, sectionKey: section.key, quote }, body, mentions);
     }),
   );
+
+/** Inserts a thread with its first comment and tells the people concerned; for `startThread`. */
+const insertThread = (actor: Actor, document: DocumentRow, revisionId: string, at: { part: Part | null; sectionKey: string | null; quote: Quote | null }, body: string, mentions: ReadonlyArray<string>) =>
+  Effect.gen(function* () {
+    const [thread] = yield* query((db) =>
+      db
+        .insert(commentThreads)
+        .values({
+          documentId: document.id,
+          revisionId,
+          part: at.part,
+          sectionKey: at.sectionKey,
+          quote: at.quote?.text ?? null,
+          quotePrefix: at.quote?.prefix ?? null,
+          quoteSuffix: at.quote?.suffix ?? null,
+          authorId: actor.memberId,
+        })
+        .returning(),
+    );
+    const [first] = yield* query((db) =>
+      db
+        .insert(comments)
+        .values({ threadId: thread!.id, authorId: actor.memberId, viaAgent: actor.viaAgent, clientName: actor.clientName, body })
+        .returning({ id: comments.id }),
+    );
+    const about = { documentId: document.id, threadId: thread!.id, commentId: first!.id };
+    // An agent that mentions the person it works for is asking them: they are told as well.
+    yield* notify(actor, mentions, { kind: "mentioned", ...about }, actor.viaAgent);
+    // Someone mentioned has heard already.
+    yield* notify(actor, [document.ownerId].filter((id) => !mentions.includes(id)), { kind: "thread_started", ...about });
+    const [view] = yield* threadViews(actor, document, revisionId, [thread!]);
+    return view!;
+  });
 
 /**
  * Replies to a thread. Replies are flat; replying does not change whether the thread is resolved.

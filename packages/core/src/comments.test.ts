@@ -109,6 +109,15 @@ describe("startThread", () => {
     expect(summary.openThreads).toBe(3);
     expect((await db.run(getDocument(ana, slug))).document.openThreads).toBe(3);
   });
+
+  it("starts a general thread on the whole document, with no section or quote", async () => {
+    const thread = await db.run(startThread(ana, slug, { part: null, body: "Is this the right scope overall?" }));
+    expect(thread.part).toBeNull();
+    expect(thread.quote).toBeNull();
+    expect(thread.outdated).toBe(false);
+    const mixed = await outcome(startThread(ana, slug, { part: null, section: "overview", body: "?" }));
+    expect(mixed.error?._tag).toBe("InvalidInput");
+  });
 });
 
 describe("reply", () => {
