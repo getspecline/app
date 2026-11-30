@@ -53,7 +53,7 @@ The dashboard walks you through it until your first agent connects; afterwards i
 claude mcp add --transport http specline http://localhost:1337/mcp
 ```
 
-The first time it uses specline it opens the sign-in page, then asks you to allow it. It acts as you, marked "via agent", and cannot approve, request changes or delete. Then ask it, for example: "Use specline to write a spec for <your idea>. Follow its guide, and ask me to review it."
+The first time it uses specline it opens the sign-in page, then asks you to allow it. It acts as you, marked "via agent", and cannot approve, request changes or delete. It can ask for a review of your own specs (of any spec, if you are an admin). Withdrawing a review, rejecting and reopening are done by people, from the status pill on the spec page. Then ask it, for example: "Use specline to write a spec for <your idea>. Follow its guide, and ask me to review it."
 
 What agents are told lives in `packages/contract/src/guide.ts`: a short version is sent as the MCP server's instructions, and the full guide (workflow, file format, how to write each part, an example) comes from the `get_guide` tool. Claude Code also gets a `/mcp__specline__write_spec` command.
 
