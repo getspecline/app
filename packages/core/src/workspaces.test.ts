@@ -1,0 +1,60 @@
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import { describe, expect, it } from "vitest";
+import { testDatabase } from "./test/db.ts";
+import { testMember, testWorkspace } from "./test/workspace.ts";
+import { createWorkspace, membership, membershipsOf, renameWorkspace } from "./workspaces.ts";
+
+const db = await testDatabase();
+
+const tag = async <A, E>(effect: Effect.Effect<A, E, any>) => {
+  const exit = await db.exit(effect);
+  if (Exit.isSuccess(exit)) return undefined;
+  const reason = exit.cause.reasons.find((r) => r._tag === "Fail");
+  return reason && "error" in reason ? (reason.error as { _tag: string })._tag : undefined;
+};
+
+const ada = { id: "user-ada", name: "Ada Lovelace", email: "Ada@Example.com" };
+
+describe("createWorkspace", () => {
+  it("makes the workspace and its first admin, the account that made it", async () => {
+    const made = await db.run(createWorkspace(ada, "Acme Payments"));
+    expect(made.workspace).toMatchObject({ slug: "acme-payments", name: "Acme Payments" });
+    expect(made).toMatchObject({ name: "Ada Lovelace", role: "admin" });
+    expect(await db.run(membership(ada.id, "acme-payments"))).toMatchObject({ memberId: made.memberId, role: "admin" });
+  });
+
+  it("gives a second workspace with the same name its own address", async () => {
+    const again = await db.run(createWorkspace(ada, "Acme Payments"));
+    expect(again.workspace.slug).toBe("acme-payments-2");
+    expect((await db.run(membershipsOf(ada.id))).map((m) => m.workspace.slug)).toEqual(["acme-payments", "acme-payments-2"]);
+  });
+
+  it("refuses an empty name, and steps around addresses the app uses itself", async () => {
+    expect(await tag(createWorkspace(ada, "   "))).toBe("InvalidInput");
+    expect((await db.run(createWorkspace(ada, "Settings"))).workspace.slug).toBe("settings-2");
+    expect((await db.run(createWorkspace(ada, "!!!"))).workspace.slug).toBe("workspace");
+  });
+});
+
+describe("membership", () => {
+  it("is null for a stranger, a removed member and an unknown workspace", async () => {
+    const ws = await db.run(testWorkspace("lookups"));
+    await db.run(testMember(ws.id, { email: "in@example.com", name: "In", userId: "user-in" }));
+    expect(await db.run(membership("user-in", "lookups"))).toMatchObject({ name: "In", role: "member" });
+    expect(await db.run(membership("user-out", "lookups"))).toBeNull();
+    expect(await db.run(membership("user-in", "nowhere"))).toBeNull();
+  });
+});
+
+describe("renameWorkspace", () => {
+  it("lets an admin rename it and keeps the address", async () => {
+    const ws = await db.run(testWorkspace("rename-me"));
+    const admin = await db.run(testMember(ws.id, { email: "a@example.com", name: "A", role: "admin" }));
+    const member = await db.run(testMember(ws.id, { email: "m@example.com", name: "M" }));
+    expect(await db.run(renameWorkspace(admin, "  New Name  "))).toMatchObject({ slug: "rename-me", name: "New Name" });
+    expect(await tag(renameWorkspace(member, "Mine"))).toBe("NotAllowed");
+    expect(await tag(renameWorkspace({ ...admin, viaAgent: true, clientName: "Claude Code" }, "Agent's"))).toBe("NotAllowed");
+    expect(await tag(renameWorkspace(admin, ""))).toBe("InvalidInput");
+  });
+});

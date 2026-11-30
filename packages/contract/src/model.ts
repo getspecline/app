@@ -22,9 +22,18 @@ export type Move = typeof Move.Type;
 export const Role = Schema.Literals(["admin", "member"]);
 export type Role = typeof Role.Type;
 
+export const Workspace = Schema.Struct({ id: Schema.String, slug: Schema.String, name: Schema.String });
+export type Workspace = typeof Workspace.Type;
+
+/** One of the workspaces an account is in, and who they are there. */
+export const Membership = Schema.Struct({ workspace: Workspace, memberId: Schema.String, name: Schema.String, role: Role });
+export type Membership = typeof Membership.Type;
+
 /** Who is acting. Every core function takes one; `viaAgent` marks work done over MCP. */
 export const Actor = Schema.Struct({
   memberId: Schema.String,
+  /** The workspace the actor is acting in. Everything they read or write belongs to it. */
+  workspaceId: Schema.String,
   name: Schema.String,
   role: Role,
   viaAgent: Schema.Boolean,

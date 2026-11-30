@@ -64,7 +64,7 @@ const findParent = (slug: string) =>
     ),
   );
 
-const slugify = (title: string) =>
+export const slugify = (title: string) =>
   title
     .toLowerCase()
     .normalize("NFKD")
