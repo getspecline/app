@@ -221,12 +221,19 @@ export const submitRevision = (actor: Actor, idOrSlug: string, markdown: string)
 
 /**
  * Asks members to review the latest revision. With no reviewers named, it asks the person the actor
- * is (for an agent: the person it works for). Agents may request review; only people decide.
+ * is (for an agent: the person it works for). Only the owner or an admin may ask. Agents may request
+ * review; only people decide.
  */
 export const requestReview = (actor: Actor, idOrSlug: string, named: ReadonlyArray<string>) =>
   transaction(
     Effect.gen(function* () {
       const document = yield* findDocument(idOrSlug);
+      if (!mayManage(actor, document)) {
+        return yield* new NotAllowed({ reason: "Only the document's owner or an admin can ask for a review." });
+      }
+      if (document.status === "rejected") {
+        return yield* new WrongStatus({ status: document.status, reason: "This document was rejected. A person has to reopen it first." });
+      }
       if (document.status === "in_review") {
         return yield* new WrongStatus({ status: document.status, reason: "This document is already in review." });
       }
