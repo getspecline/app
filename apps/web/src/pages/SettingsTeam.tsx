@@ -1,5 +1,5 @@
 import type { ConnectedAgent, Role, TeamMember } from "@specline/contract";
-import { AgentMark, Avatar, Button, ConfirmDialog, Dialog, Field, formatDate, Loading, Problem, Tag, usedAgo } from "@specline/ui";
+import { AgentMark, Avatar, Button, ConfirmDialog, Dialog, Field, formatDate, Loading, Problem, Select, type SelectOption, Tag, usedAgo } from "@specline/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { call } from "../api";
@@ -7,6 +7,16 @@ import { useTeam } from "../documents";
 import { useMembership } from "./Layout";
 
 const ROLE_LABEL: Record<Role, string> = { admin: "Admin", member: "Member" };
+const ROLES: ReadonlyArray<SelectOption<Role>> = [
+  { value: "member", label: "Member", hint: "Reads, comments, reviews and connects agents." },
+  { value: "admin", label: "Admin", hint: "Also invites and removes people and changes roles." },
+];
+
+/** The role picker of the invite form, sent with it as `role`. */
+function RolePicker() {
+  const [role, setRole] = useState<Role>("member");
+  return <Select name="role" label="Role" value={role} options={ROLES} onChange={setRole} />;
+}
 
 type Pending =
   | { kind: "remove"; member: TeamMember }
@@ -45,11 +55,8 @@ function InviteDialog({ open, onClose }: { open: boolean; onClose: () => void })
         <p className="dialog-text">They can then create an account with this email on the sign-in page.</p>
         <Field label="Email"><input className="input" name="email" type="email" required autoComplete="off" autoFocus /></Field>
         <Field label="Name"><input className="input" name="name" required maxLength={200} autoComplete="off" /></Field>
-        <Field label="Role" hint="Admins can invite and remove people and change roles.">
-          <select className="input" name="role" defaultValue="member">
-            <option value="member">Member</option>
-            <option value="admin">Admin</option>
-          </select>
+        <Field label="Role">
+          <RolePicker />
         </Field>
         {error ? <p className="error-text" role="alert">{error}</p> : null}
         <div className="actions dialog-actions">
@@ -135,10 +142,7 @@ export function Team() {
                   </div>
                   <div className="member-role">
                     {isAdmin ? (
-                      <select className="input select-small" aria-label={`Role of ${m.name}`} value={m.role} disabled={busy} onChange={(e) => void changeRole(m, e.target.value as Role)}>
-                        <option value="member">Member</option>
-                        <option value="admin">Admin</option>
-                      </select>
+                      <Select small label={`Role of ${m.name}`} value={m.role} options={ROLES} disabled={busy} onChange={(role) => void changeRole(m, role)} />
                     ) : (
                       <Tag tone={m.role === "admin" ? "sky" : undefined}>{ROLE_LABEL[m.role]}</Tag>
                     )}

@@ -1,4 +1,4 @@
-import { AuthLayout, Field, Loading, Problem } from "@specline/ui";
+import { AuthLayout, Field, Loading, Problem, Select } from "@specline/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useSearch } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
@@ -74,9 +74,7 @@ export function Consent() {
       <h1>{`${name} wants to work as you${several ? "" : ` in ${workspaceName}`}`}</h1>
       {several ? (
         <Field label="Workspace">
-          <select className="input" value={workspace.workspace.slug} disabled={busy !== null} onChange={(e) => setChosen(e.target.value)}>
-            {workspaces!.map((m) => <option key={m.workspace.slug} value={m.workspace.slug}>{m.workspace.name}</option>)}
-          </select>
+          <Select label="Workspace" value={workspace.workspace.slug} disabled={busy !== null} options={workspaces!.map((m) => ({ value: m.workspace.slug, label: m.workspace.name }))} onChange={setChosen} />
         </Field>
       ) : null}
       <p className="auth-note">Everything it does shows as yours, marked “via agent”.</p>
