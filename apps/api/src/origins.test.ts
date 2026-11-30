@@ -11,6 +11,18 @@ describe("trustUnverifiedEmails", () => {
       expect(trustUnverifiedEmails(true, base)).toBe(false);
     }
   });
+
+  it("counts a *.localhost name as local over http or https, since it always resolves to loopback (RFC 6761)", () => {
+    for (const base of ["https://specline.localhost", "http://specline.localhost:1355", "https://api.specline.localhost", "https://localhost"]) {
+      expect(trustUnverifiedEmails(true, base)).toBe(true);
+    }
+  });
+
+  it("does not count a .local (mDNS) name or a lookalike as local", () => {
+    for (const base of ["http://specline.local", "https://specline.local:1337", "https://specline.localhost.example", "https://speclinelocalhost", "ftp://specline.localhost"]) {
+      expect(trustUnverifiedEmails(true, base)).toBe(false);
+    }
+  });
 });
 
 describe("demoOriginAllowed", () => {
@@ -29,5 +41,12 @@ describe("demoOriginAllowed", () => {
     expect(demoOriginAllowed("http://localhost:5173", "http://localhost:1337")).toBe(true);
     expect(demoOriginAllowed("http://127.0.0.1:5173", "http://localhost:1337")).toBe(true);
     expect(demoOriginAllowed("https://evil.example", "http://localhost:1337")).toBe(false);
+  });
+
+  it("allows the local dev server when the site runs on a named .localhost address", () => {
+    expect(demoOriginAllowed("https://specline.localhost", "https://specline.localhost")).toBe(true);
+    expect(demoOriginAllowed("http://localhost:5173", "https://specline.localhost")).toBe(true);
+    expect(demoOriginAllowed("http://specline.local", "https://specline.localhost")).toBe(false);
+    expect(demoOriginAllowed("https://evil.example", "https://specline.localhost")).toBe(false);
   });
 });

@@ -1,8 +1,9 @@
 // End-to-end check against the local stack: signs in as a seeded member, runs the OAuth flow an MCP
-// client runs (discovery, registration, consent, token), then calls the tools. Run: bun scripts/mcp-smoke.ts
+// client runs (discovery, registration, consent, token), then calls the tools. Run: bun scripts/mcp-smoke.ts [base URL],
+// e.g. bun scripts/mcp-smoke.ts https://specline.localhost for `pnpm dev:named`. Defaults to http://localhost:1337.
 // Needs DEMO_SIGN_IN=true: it signs in as the demo user. Creates an "Account nicknames" spec with a few comments,
 // requests changes on it, then disconnects the agent it connected.
-const BASE = "http://localhost:1337";
+const BASE = (process.argv[2] ?? "http://localhost:1337").replace(/\/$/, "");
 const REDIRECT = "http://127.0.0.1:9999/callback";
 const cookies = new Map<string, string>();
 const jar = () => [...cookies].map(([k, v]) => `${k}=${v}`).join("; ");

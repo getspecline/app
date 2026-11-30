@@ -6,10 +6,15 @@ const originOf = (url: string): URL | null => {
   }
 };
 
-/** http://localhost, 127.0.0.1 or [::1] on any port: a site only this machine can reach. */
+/**
+ * localhost, any *.localhost name (always loopback, RFC 6761), 127.0.0.1 or [::1], over http or https
+ * on any port: a site only this machine can reach. A .local name is not: mDNS answers it from the network.
+ */
 export const isLoopback = (url: string) => {
   const parsed = originOf(url);
-  return parsed?.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(parsed.hostname);
+  if (parsed?.protocol !== "http:" && parsed?.protocol !== "https:") return false;
+  const host = parsed.hostname;
+  return host === "localhost" || host.endsWith(".localhost") || host === "127.0.0.1" || host === "[::1]";
 };
 
 /**

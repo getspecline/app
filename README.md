@@ -37,6 +37,14 @@ pnpm dev
 
 Open http://localhost:1337 and click **Continue as demo user**. It lands in the demo user's workspace, at `/demo` on a new database. The workspace starts empty; the dashboard walks you through connecting your agent. The demo button shows only while `DEMO_SIGN_IN=true` is in `.env`; never turn that on for a real workspace.
 
+To use a named address instead of a port, start the Worker with `pnpm dev:named` in place of `pnpm dev`:
+
+```bash
+pnpm dev:named
+```
+
+It runs the same Worker behind [portless](https://github.com/vercel-labs/portless) (installed with `pnpm install`) at https://specline.localhost, and that address replaces `BASE_URL` for the run. The first time, portless asks for your password once to trust its local certificate and listen on port 443; nothing else to set up, since any `*.localhost` name points at this machine. Agents then connect to `https://specline.localhost/mcp`, and `bun scripts/mcp-smoke.ts https://specline.localhost` runs the smoke test against it.
+
 Anyone can create an account on the sign-in page and then create a workspace of their own; one account can be in several workspaces and switches between them from the account menu. Each workspace has its own address (`/acme/...`), people, specs, files and agents, and nothing is shared between workspaces. Locally an account is email and password; Google replaces it when specline is deployed.
 
 To add someone to an existing workspace, an admin invites their email in **Settings → Team**, or from the command line with the workspace's address first:

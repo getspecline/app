@@ -45,6 +45,7 @@ import { eq } from "drizzle-orm";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Redacted from "effect/Redacted";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
@@ -140,10 +141,20 @@ const agentActor = async (db: Database, claims: Record<string, unknown>): Promis
 
 export default Cloudflare.Worker(
   "Api",
-  { main: import.meta.url, assets: { directory: "apps/web/dist", notFoundHandling: "single-page-application", runWorkerFirst: ["/api/*", "/mcp", "/.well-known/*", "/files/*"] } },
+  Effect.gen(function* () {
+    // `pnpm dev` listens on 1337. Under portless (`pnpm dev:named`) the port comes from PORT, and must be
+    // exactly that one: portless routes the named address to it.
+    const port = yield* Config.option(Config.Port("PORT"));
+    return {
+      main: import.meta.url,
+      assets: { directory: "apps/web/dist", notFoundHandling: "single-page-application", runWorkerFirst: ["/api/*", "/mcp", "/.well-known/*", "/files/*"] },
+      ...(Option.isSome(port) ? { dev: { port: port.value, strictPort: true } } : {}),
+    } as const;
+  }),
   Effect.gen(function* () {
     const hyperdrive = yield* Cloudflare.Hyperdrive.Connect(DatabaseConnection);
-    const baseURL = yield* Config.String("BASE_URL").pipe(Config.withDefault("http://localhost:1337"));
+    // Under portless, the address it serves (e.g. https://specline.localhost) wins over BASE_URL in .env.
+    const baseURL = yield* Config.String("PORTLESS_URL").pipe(Config.orElse(() => Config.String("BASE_URL")), Config.withDefault("http://localhost:1337"));
     const settings: AuthSettings = {
       baseURL,
       secret: Redacted.value(yield* Config.Redacted("BETTER_AUTH_SECRET")),
