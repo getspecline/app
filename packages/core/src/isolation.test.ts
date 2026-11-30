@@ -23,7 +23,7 @@ import {
 } from "./documents.ts";
 import { getFile, saveFile } from "./files.ts";
 import { changeRole, inviteMember, listMembers, listTeam, removeMember } from "./members.ts";
-import { listNotifications, markNotificationRead, notify } from "./notifications.ts";
+import { listNotifications, markAllNotificationsRead, markNotificationRead, notify } from "./notifications.ts";
 import { testDatabase } from "./test/db.ts";
 import { testMember, testWorkspace } from "./test/workspace.ts";
 
@@ -128,6 +128,20 @@ describe("another workspace's documents", () => {
     expect((await db.run(getTree(ana))).map((d) => d.id)).toEqual([documentId]);
     expect((await db.run(searchDocuments(ana, "zebrafinch"))).map((h) => h.document.id)).toEqual([documentId]);
   });
+
+  it("with the same slug in both, act on the actor's own document only", async () => {
+    const theirs = await db.run(getDocument(bo, slug));
+    expect(theirs.document.id).not.toBe(documentId);
+    await db.run(submitRevision(bo, slug, spec("Bolt's limits")));
+    expect((await db.run(getDocument(bo, slug))).document.title).toBe("Bolt's limits");
+    expect((await db.run(getDocument(ana, slug))).document.title).toBe("Approval limits");
+    const thread = await db.run(startThread(bo, slug, { part: "design", section: "overview", body: "Bolt's question" }));
+    expect((await db.run(listThreads(bo, slug, { revision: "latest" }))).map((t) => t.id)).toEqual([thread.id]);
+    expect((await db.run(listThreads(ana, slug, { revision: "latest" }))).map((t) => t.id)).toEqual([threadId]);
+    await db.run(rejectDocument(bo, slug));
+    expect((await db.run(getDocument(bo, slug))).document.status).toBe("rejected");
+    expect((await db.run(getDocument(ana, slug))).document.status).not.toBe("rejected");
+  });
 });
 
 describe("another workspace's comments", () => {
@@ -175,6 +189,19 @@ describe("another workspace's people, files and notifications", () => {
     const [n] = (await db.run(listNotifications(ana))).notifications;
     expect(n).toBeDefined();
     expect(await tag(markNotificationRead(bo, n!.id))).toBe("NotFound");
+    expect(await tag(markNotificationRead(bo, "not-a-uuid"))).toBe("NotFound");
+    expect(await tag(getFile(bo, "not-a-uuid"))).toBe("NotFound");
+    expect(await tag(reply(bo, "not-a-uuid", "Hello"))).toBe("NotFound");
+  });
+
+  it("listing and marking all read in one workspace leave the other's unread", async () => {
+    const unread = (await db.run(listNotifications(ana))).unread;
+    expect(unread).toBeGreaterThan(0);
+    expect((await db.run(listNotifications(bo))).notifications.map((x) => x.document.id)).not.toContain(documentId);
+    await db.run(markAllNotificationsRead(bo));
+    const after = await db.run(listNotifications(ana));
+    expect(after.unread).toBe(unread);
+    expect(after.notifications.every((x) => x.readAt === null)).toBe(true);
   });
 
   it("never notifies someone in another workspace", async () => {

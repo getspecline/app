@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { testDatabase } from "./test/db.ts";
 import { testMember, testWorkspace } from "./test/workspace.ts";
 import { query, schema } from "./db/index.ts";
+import { removeMember } from "./members.ts";
 import { createWorkspace, ensureDemoMember, membership, membershipsOf, renameWorkspace } from "./workspaces.ts";
 
 const db = await testDatabase();
@@ -39,11 +40,24 @@ describe("createWorkspace", () => {
   });
 });
 
+describe("createWorkspace at the same moment", () => {
+  it("gives two workspaces made at once with the same name their own addresses", async () => {
+    const made = await Promise.all(Array.from({ length: 4 }, () => db.run(createWorkspace(ada, "Race"))));
+    expect(made.map((m) => m.workspace.slug).sort()).toEqual(["race", "race-2", "race-3", "race-4"]);
+  });
+});
+
 describe("membership", () => {
   it("is null for a stranger, a removed member and an unknown workspace", async () => {
     const ws = await db.run(testWorkspace("lookups"));
+    const admin = await db.run(testMember(ws.id, { email: "admin@example.com", name: "Admin", role: "admin" }));
+    const gone = await db.run(testMember(ws.id, { email: "gone@example.com", name: "Gone", userId: "user-gone" }));
     await db.run(testMember(ws.id, { email: "in@example.com", name: "In", userId: "user-in" }));
     expect(await db.run(membership("user-in", "lookups"))).toMatchObject({ name: "In", role: "member" });
+    expect(await db.run(membership("user-gone", "lookups"))).toMatchObject({ memberId: gone.memberId });
+    await db.run(removeMember(admin, gone.memberId));
+    expect(await db.run(membership("user-gone", "lookups"))).toBeNull();
+    expect(await db.run(membershipsOf("user-gone"))).toEqual([]);
     expect(await db.run(membership("user-out", "lookups"))).toBeNull();
     expect(await db.run(membership("user-in", "nowhere"))).toBeNull();
   });

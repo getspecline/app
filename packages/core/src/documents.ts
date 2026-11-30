@@ -316,7 +316,7 @@ export const requestReview = (actor: Actor, idOrSlug: string, named: ReadonlyArr
             ),
           ),
       );
-      const missing = reviewers.filter((r) => !found.some((m) => m.email === r.toLowerCase() || m.id === r));
+      const missing = reviewers.filter((r) => !found.some((m) => m.email === r.toLowerCase() || m.id === r.toLowerCase()));
       if (missing.length > 0) return yield* new NotFound({ what: "member", id: missing.join(", ") });
 
       // Someone who already decided on this revision is asked again.

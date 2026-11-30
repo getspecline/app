@@ -42,8 +42,13 @@ export const createWorkspace = (user: { id: string; name: string; email: string 
   transaction(
     Effect.gen(function* () {
       const trimmed = yield* checkName(name);
-      const slug = yield* freeSlug(trimmed);
-      const [workspace] = yield* query((db) => db.insert(workspaces).values({ slug, name: trimmed }).returning());
+      // Someone creating a workspace with the same name at the same moment can take the free slug
+      // first; the insert then does nothing, and the next free slug is tried.
+      let workspace: typeof workspaces.$inferSelect | undefined;
+      while (!workspace) {
+        const slug = yield* freeSlug(trimmed);
+        [workspace] = yield* query((db) => db.insert(workspaces).values({ slug, name: trimmed }).onConflictDoNothing().returning());
+      }
       const [member] = yield* query((db) =>
         db
           .insert(members)

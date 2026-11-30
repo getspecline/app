@@ -159,6 +159,12 @@ describe("review", () => {
     expect((await db.run(listDocuments(ilse))).find((d) => d.id === id)?.waitingForMe).toBe(true);
   });
 
+  it("finds a reviewer named by id in upper case", async () => {
+    const { id } = await db.run(createDocument(ilse, spec("Shouted ids")));
+    const result = await db.run(requestReview(ilse, id, [tomas.memberId.toUpperCase()]));
+    expect(result.reviewers).toEqual(["Tomás Reyes"]);
+  });
+
   it("refuses to request review on a document already in review", async () => {
     const { id } = await db.run(createDocument(ilse, spec("Virtual cards")));
     await db.run(requestReview(ilse, id, ["tomas@frontyr.example"]));

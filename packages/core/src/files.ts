@@ -44,8 +44,11 @@ export const saveFile = (actor: Actor, input: { filename: string; contentType?: 
     return { id: row!.id, url: `/files/${row!.id}`, contentType };
   });
 
-/** A file of the actor's workspace. One elsewhere is not found. */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** A file of the actor's workspace. One elsewhere, or a malformed id, is not found. */
 export const getFile = (actor: Actor, id: string) =>
-  query((db) => db.select().from(schema.files).where(and(eq(schema.files.id, id), eq(schema.files.workspaceId, actor.workspaceId)))).pipe(
-    Effect.flatMap((rows) => (rows[0] ? Effect.succeed(rows[0]) : Effect.fail(new NotFound({ what: "file", id })))),
-  );
+  (UUID.test(id)
+    ? query((db) => db.select().from(schema.files).where(and(eq(schema.files.id, id), eq(schema.files.workspaceId, actor.workspaceId))))
+    : Effect.succeed([])
+  ).pipe(Effect.flatMap((rows) => (rows[0] ? Effect.succeed(rows[0]) : Effect.fail(new NotFound({ what: "file", id })))));
