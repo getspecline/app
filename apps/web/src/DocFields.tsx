@@ -1,9 +1,11 @@
 import type { DocumentSummary } from "@specline/contract";
-import { DueBadge, type Priority, PriorityBadge, Select, type SelectOption } from "@specline/ui";
+import { Avatar, DueBadge, type Priority, PriorityBadge, Select, type SelectOption } from "@specline/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { call } from "./api";
+import { usePeople } from "./comments";
 import { useDocuments } from "./documents";
+import { useMembership } from "./pages/Layout";
 
 type Fields = { tags?: ReadonlyArray<string>; dueDate?: string | null; priority?: Priority | null };
 
@@ -98,11 +100,95 @@ function TagEditor({ tags, all, busy, onChange }: { tags: ReadonlyArray<string>;
   );
 }
 
+const DECISION_LABEL = { pending: "waiting for their review", approved: "approved", changes_requested: "asked for changes" } as const;
+
 /**
- * A document's priority, due date and tags, under its title. Anyone in the workspace changes them in
- * place; an unset field shows only as a quiet way to set it.
+ * Who reviews the document, as faces marked with where each one stands. The owner or an admin opens
+ * the team to add or remove reviewers; everyone else sees who they are.
+ */
+function ReviewersField({ doc, editable }: { doc: DocumentSummary; editable: boolean }) {
+  const queryClient = useQueryClient();
+  const people = usePeople();
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLSpanElement>(null);
+  const ids = doc.reviewers.map((r) => r.id);
+  const set = useMutation({
+    mutationFn: (reviewers: string[]) => call((api) => api.documents.setReviewers({ params: { id: doc.id }, payload: { reviewers } })),
+    onSuccess: (summary) => {
+      queryClient.setQueryData<ReadonlyArray<DocumentSummary>>(["documents"], (old) => old?.map((d) => (d.id === summary.id ? summary : d)));
+      // A change while in review can approve it, or ask someone new: the page and the reviewers' queues change.
+      void queryClient.invalidateQueries();
+    },
+  });
+
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const escape = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [open]);
+
+  const faces = doc.reviewers.length ? (
+    <span className="reviewer-faces">
+      {doc.reviewers.map((r) => (
+        <span key={r.id} className="reviewer-face" data-decision={r.decision ?? undefined} title={`${r.name}${r.decision ? `: ${DECISION_LABEL[r.decision]}` : ""}`}>
+          <Avatar seed={r.id} size={22} />
+        </span>
+      ))}
+      <span className="reviewer-names">{doc.reviewers.length === 1 ? doc.reviewers[0]!.name : `${doc.reviewers.length} reviewers`}</span>
+    </span>
+  ) : (
+    <><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="5.5" r="2.5" /><path d="M3.5 13c.6-2.3 2.4-3.5 4.5-3.5s3.9 1.2 4.5 3.5" /></svg>Reviewers</>
+  );
+
+  if (!editable) return doc.reviewers.length ? <span className="field-chip field-static">{faces}</span> : null;
+  return (
+    <span className="field-reviewers" ref={root}>
+      <button type="button" className="field-chip" aria-haspopup="true" aria-expanded={open} onClick={() => setOpen(!open)} aria-label={`Reviewers: ${doc.reviewers.map((r) => r.name).join(", ") || "none"}. Change`}>
+        {faces}
+      </button>
+      {open ? (
+        <div className="reviewer-pick" role="group" aria-label="Reviewers">
+          <p>Everyone picked has to approve.</p>
+          {(people.data ?? []).map((p) => {
+            const on = ids.includes(p.id);
+            const decision = doc.reviewers.find((r) => r.id === p.id)?.decision;
+            return (
+              <label key={p.id}>
+                <input
+                  type="checkbox"
+                  checked={on}
+                  disabled={set.isPending}
+                  onChange={() => set.mutate(on ? ids.filter((id) => id !== p.id) : [...ids, p.id])}
+                />
+                <Avatar seed={p.id} size={22} />
+                <span>{p.name}</span>
+                {decision ? <small data-decision={decision}>{DECISION_LABEL[decision]}</small> : null}
+              </label>
+            );
+          })}
+          {set.error ? <p className="error-text" role="alert">{set.error.message}</p> : null}
+        </div>
+      ) : null}
+    </span>
+  );
+}
+
+/**
+ * A document's reviewers, priority, due date and tags, under its title. Anyone in the workspace changes
+ * the priority, due date and tags in place; the owner or an admin, the reviewers. An unset field shows
+ * only as a quiet way to set it.
  */
 export function DocFields({ doc }: { doc: DocumentSummary }) {
+  const membership = useMembership();
+  const manages = membership?.role === "admin" || membership?.memberId === doc.owner.id;
   const queryClient = useQueryClient();
   const documents = useDocuments();
   const dateInput = useRef<HTMLInputElement>(null);
@@ -123,6 +209,7 @@ export function DocFields({ doc }: { doc: DocumentSummary }) {
 
   return (
     <div className="doc-fields">
+      <ReviewersField doc={doc} editable={manages} />
       <Select
         small
         className="field-priority"

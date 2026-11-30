@@ -112,6 +112,20 @@ export const reviews = pgTable(
   (t) => [uniqueIndex("reviews_revision_reviewer_idx").on(t.revisionId, t.reviewerId)],
 );
 
+/**
+ * The people a document goes to for review. Asking for a review with no one named asks them, and a
+ * revision is approved once every reviewer asked on it has approved.
+ */
+export const documentReviewers = pgTable(
+  "document_reviewers",
+  {
+    documentId: uuid("document_id").notNull().references(() => documents.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id").notNull().references(() => members.id),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.documentId, t.memberId] })],
+);
+
 /** Audit trail, the "last change" column, and agent progress notes. */
 export const events = pgTable(
   "events",

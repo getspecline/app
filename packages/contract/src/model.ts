@@ -15,6 +15,10 @@ export type Part = typeof Part.Type;
 export const Decision = Schema.Literals(["approved", "changes_requested"]);
 export type Decision = typeof Decision.Type;
 
+/** Where one reviewer's review of a revision stands. */
+export const ReviewDecision = Schema.Literals(["pending", "approved", "changes_requested"]);
+export type ReviewDecision = typeof ReviewDecision.Type;
+
 /** What a person can do to a document's state from the spec page. */
 export const Move = Schema.Literals(["request_review", "withdraw", "reject", "reopen"]);
 export type Move = typeof Move.Type;
@@ -80,6 +84,11 @@ export const DocumentSummary = Schema.Struct({
   /** When a decision is needed by, as YYYY-MM-DD. */
   dueDate: Schema.NullOr(Schema.String),
   priority: Schema.NullOr(Priority),
+  /**
+   * Who reviews it, by name: its assigned reviewers and anyone asked on the latest revision, each with
+   * their decision on that revision (null when they have not been asked on it).
+   */
+  reviewers: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String, decision: Schema.NullOr(ReviewDecision) })),
 });
 export type DocumentSummary = typeof DocumentSummary.Type;
 
@@ -105,7 +114,7 @@ export type RevisionInfo = typeof RevisionInfo.Type;
 
 export const Review = Schema.Struct({
   reviewer: Person,
-  decision: Schema.Literals(["pending", "approved", "changes_requested"]),
+  decision: ReviewDecision,
   reason: Schema.NullOr(Schema.String),
   decidedAt: Schema.NullOr(Schema.String),
 });

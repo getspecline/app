@@ -18,16 +18,13 @@ import {
   WrongStatus,
 } from "@specline/contract";
 import { type SpecFile, parseSpecFile, SpecFileError } from "@specline/markdown";
-import { and, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { type Database, Db, query, schema, transaction } from "./db/index.ts";
 import { notify } from "./notifications.ts";
 
-const { documents, revisions, sections, reviews, events, members, commentThreads, comments, notifications } = schema;
-
-/** How many approvals a revision needs. One for now; a workspace setting later. */
-export const REQUIRED_APPROVALS = 1;
+const { documents, documentReviewers, revisions, sections, reviews, events, members, commentThreads, comments, notifications } = schema;
 /** How long an agent's progress note shows on the dashboard. */
 const ACTIVITY_MINUTES = 10;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -274,6 +271,19 @@ export const submitRevision = (actor: Actor, idOrSlug: string, markdown: string)
     }),
   );
 
+/** Sets a document's reviewers to exactly these members. */
+const replaceReviewers = (documentId: string, memberIds: ReadonlyArray<string>) =>
+  Effect.gen(function* () {
+    yield* query((db) => db.delete(documentReviewers).where(eq(documentReviewers.documentId, documentId)));
+    if (memberIds.length) yield* query((db) => db.insert(documentReviewers).values(memberIds.map((memberId) => ({ documentId, memberId }))));
+  });
+
+/** True when a revision has reviewers and every one of them has approved it. */
+const everyoneApproved = (revisionId: string) =>
+  query((db) => db.select({ decision: reviews.decision }).from(reviews).where(eq(reviews.revisionId, revisionId))).pipe(
+    Effect.map((all) => all.length > 0 && all.every((r) => r.decision === "approved")),
+  );
+
 /**
  * Asks members to review the latest revision. With no reviewers named, it asks the person the actor
  * is (for an agent: the person it works for). Only the owner or an admin may ask. Agents may request
@@ -300,7 +310,9 @@ export const requestReview = (actor: Actor, idOrSlug: string, named: ReadonlyArr
       if (latest?.state === "rejected") {
         return yield* new WrongStatus({ status: document.status, reason: "This proposal was rejected. Submit a new revision first." });
       }
-      const reviewers = named.length > 0 ? named : [actor.memberId];
+      // No one named: the document's reviewers, else the person asking (or the person an agent works for).
+      const assigned = named.length > 0 ? [] : yield* query((db) => db.select({ id: documentReviewers.memberId }).from(documentReviewers).where(eq(documentReviewers.documentId, document.id)));
+      const reviewers = named.length > 0 ? named : assigned.length > 0 ? assigned.map((a) => a.id) : [actor.memberId];
 
       const found = yield* query((db) =>
         db
@@ -320,6 +332,10 @@ export const requestReview = (actor: Actor, idOrSlug: string, named: ReadonlyArr
       const missing = reviewers.filter((r) => !found.some((m) => m.email === r.toLowerCase() || m.id === r.toLowerCase()));
       if (missing.length > 0) return yield* new NotFound({ what: "member", id: missing.join(", ") });
 
+      // Named reviewers become the document's reviewers, for its next reviews too.
+      if (named.length > 0) yield* replaceReviewers(document.id, found.map((m) => m.id));
+      // The revision waits for exactly these people: anyone asked on it before and not now is not waited for.
+      yield* query((db) => db.delete(reviews).where(and(eq(reviews.revisionId, revisionId), notInArray(reviews.reviewerId, found.map((m) => m.id)))));
       // Someone who already decided on this revision is asked again.
       yield* query((db) =>
         db
@@ -401,14 +417,9 @@ export const decide = (actor: Actor, idOrSlug: string, decision: Decision, reaso
           threadId = thread!.id;
           yield* query((db) => db.insert(comments).values({ threadId: thread!.id, authorId: actor.memberId, viaAgent: false, clientName: null, body: note }));
         }
-      } else {
-        const approvals = yield* query((db) =>
-          db.select().from(reviews).where(and(eq(reviews.revisionId, revisionId), eq(reviews.decision, "approved"))),
-        );
-        if (approvals.length >= REQUIRED_APPROVALS) {
-          status = "approved";
-          yield* query((db) => db.update(revisions).set({ state: "approved" }).where(eq(revisions.id, revisionId)));
-        }
+      } else if (yield* everyoneApproved(revisionId)) {
+        status = "approved";
+        yield* query((db) => db.update(revisions).set({ state: "approved" }).where(eq(revisions.id, revisionId)));
       }
       yield* query((db) =>
         db
@@ -519,7 +530,7 @@ export const listDocuments = (actor: Actor) =>
   Effect.gen(function* () {
     const db = yield* Db;
     // One connection runs one query at a time, so these run in sequence.
-    const { docs, people, lastEvents, progress, pending, open } = yield* Effect.promise(async () => {
+    const { docs, people, lastEvents, progress, pending, open, assigned, asked } = yield* Effect.promise(async () => {
       const docs = await db.select().from(documents).where(inWorkspace(actor));
       const people = await db.select({ id: members.id, name: members.name }).from(members).where(eq(members.workspaceId, actor.workspaceId));
       const lastEvents = await db
@@ -545,7 +556,17 @@ export const listDocuments = (actor: Actor) =>
         .innerJoin(documents, eq(documents.id, commentThreads.documentId))
         .where(and(inWorkspace(actor), isNull(commentThreads.resolvedAt)))
         .groupBy(commentThreads.documentId);
-      return { docs, people, lastEvents, progress, pending, open };
+      const assigned = await db
+        .select({ documentId: documentReviewers.documentId, memberId: documentReviewers.memberId })
+        .from(documentReviewers)
+        .innerJoin(documents, eq(documents.id, documentReviewers.documentId))
+        .where(inWorkspace(actor));
+      const asked = await db
+        .select({ documentId: documents.id, memberId: reviews.reviewerId, decision: reviews.decision })
+        .from(reviews)
+        .innerJoin(documents, eq(documents.latestRevisionId, reviews.revisionId))
+        .where(inWorkspace(actor));
+      return { docs, people, lastEvents, progress, pending, open, assigned, asked };
     });
     const byId = new Map(docs.map((d) => [d.id, d]));
     const names = new Map(people.map((p) => [p.id, p.name]));
@@ -553,6 +574,11 @@ export const listDocuments = (actor: Actor) =>
     const activity = new Map(progress.map((e) => [e.documentId, e.detail]));
     const waiting = new Set(pending.map((p) => p.revisionId));
     const openThreads = new Map(open.map((o) => [o.documentId, o.count]));
+    // Each document's reviewers: assigned ones, and anyone asked on its latest revision, with their decision there.
+    const reviewersOf = new Map<string, Map<string, DocumentSummary["reviewers"][number]["decision"]>>();
+    const reviewer = (documentId: string) => reviewersOf.get(documentId) ?? reviewersOf.set(documentId, new Map()).get(documentId)!;
+    for (const a of assigned) if (!reviewer(a.documentId).has(a.memberId)) reviewer(a.documentId).set(a.memberId, null);
+    for (const a of asked) reviewer(a.documentId).set(a.memberId, a.decision);
 
     const path = (doc: DocumentRow): string[] => {
       const titles: string[] = [];
@@ -584,6 +610,9 @@ export const listDocuments = (actor: Actor) =>
           tags: doc.tags,
           dueDate: doc.dueDate,
           priority: doc.priority,
+          reviewers: [...(reviewersOf.get(doc.id) ?? new Map())]
+            .map(([id, decision]) => ({ id, name: names.get(id) ?? "Unknown", decision }))
+            .sort((a, b) => a.name.localeCompare(b.name)),
         }),
       )
       .sort((a, b) => b.changedAt.localeCompare(a.changedAt));
@@ -633,6 +662,52 @@ export const updateFields = (actor: Actor, idOrSlug: string, input: { tags?: Rea
     if (Object.keys(change).length) yield* query((db) => db.update(documents).set(change).where(eq(documents.id, document.id)));
     return yield* summaryOf(actor, document.id);
   });
+
+/**
+ * Sets who a document goes to for review: the owner or an admin, people only. While it is in review,
+ * someone added is asked on the revision and told, and someone removed is no longer waited for; once
+ * everyone left has approved, the revision is approved. A review always keeps at least one reviewer.
+ */
+export const setReviewers = (actor: Actor, idOrSlug: string, memberIds: ReadonlyArray<string>) =>
+  transaction(
+    Effect.gen(function* () {
+      if (actor.viaAgent) return yield* new NotAllowed({ reason: "People choose who reviews a document." });
+      const document = yield* findDocumentToMove(actor, idOrSlug);
+      if (!mayManage(actor, document)) return yield* new NotAllowed({ reason: "Only the document's owner or an admin can choose its reviewers." });
+      const ids = [...new Set(memberIds)];
+      const found = ids.length
+        ? yield* query((db) =>
+            db
+              .select({ id: members.id })
+              .from(members)
+              .where(and(eq(members.workspaceId, actor.workspaceId), isNull(members.removedAt), inArray(members.id, ids.filter((id) => UUID.test(id))))),
+          )
+        : [];
+      const missing = ids.filter((id) => !found.some((m) => m.id === id));
+      if (missing.length) return yield* new NotFound({ what: "member", id: missing.join(", ") });
+
+      if (document.status === "in_review") {
+        if (!ids.length) return yield* new InvalidInput({ reason: "A spec in review needs at least one reviewer. Withdraw it from review instead." });
+        const revisionId = document.latestRevisionId!;
+        const before = yield* query((db) => db.select({ memberId: reviews.reviewerId }).from(reviews).where(eq(reviews.revisionId, revisionId)));
+        const added = ids.filter((id) => !before.some((b) => b.memberId === id));
+        yield* query((db) => db.delete(reviews).where(and(eq(reviews.revisionId, revisionId), notInArray(reviews.reviewerId, ids))));
+        if (added.length) {
+          yield* query((db) => db.insert(reviews).values(added.map((reviewerId) => ({ revisionId, reviewerId }))));
+          yield* notify(actor, added, { kind: "review_requested", documentId: document.id });
+        }
+        // Removing the last person still to decide can leave everyone else's approval.
+        if (yield* everyoneApproved(revisionId)) {
+          yield* query((db) => db.update(revisions).set({ state: "approved" }).where(eq(revisions.id, revisionId)));
+          yield* query((db) => db.update(documents).set({ status: "approved", approvedRevisionId: revisionId, updatedAt: new Date() }).where(eq(documents.id, document.id)));
+        }
+      }
+      yield* replaceReviewers(document.id, ids);
+      const names = ids.length ? yield* query((db) => db.select({ name: members.name }).from(members).where(inArray(members.id, ids))) : [];
+      yield* record(actor, document.id, "reviewers_changed", names.map((m) => m.name).join(", ") || null);
+      return yield* summaryOf(actor, document.id);
+    }),
+  );
 
 export interface GetDocumentOptions {
   /** "approved" (the default, falling back to the latest when nothing is approved), "latest", or a number. */

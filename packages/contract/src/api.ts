@@ -106,7 +106,19 @@ export const UpdateFields = HttpApiEndpoint.post("updateFields", "/api/documents
   error: [HttpApiError.Unauthorized, NotFound, NotAllowed, InvalidInput],
 });
 
-export class DocumentsGroup extends HttpApiGroup.make("documents").add(GetMe).add(ListDocuments).add(GetDocument).add(Decide).add(RequestReview).add(MoveDocument).add(ListAgents).add(UpdateFields) {}
+/**
+ * The owner or an admin, people only: who the document goes to for review, by member id. While it is
+ * in review, someone added is asked on the revision and someone removed is no longer waited for; when
+ * everyone left has approved, it is approved. Answers the document's summary as it now is.
+ */
+export const SetReviewers = HttpApiEndpoint.post("setReviewers", "/api/documents/:id/reviewers", {
+  params: IdParams,
+  payload: Schema.Struct({ reviewers: Schema.Array(Schema.String) }),
+  success: DocumentSummary,
+  error: [HttpApiError.Unauthorized, NotFound, NotAllowed, InvalidInput],
+});
+
+export class DocumentsGroup extends HttpApiGroup.make("documents").add(GetMe).add(ListDocuments).add(GetDocument).add(Decide).add(RequestReview).add(MoveDocument).add(ListAgents).add(UpdateFields).add(SetReviewers) {}
 
 // ---------- Comments ----------
 

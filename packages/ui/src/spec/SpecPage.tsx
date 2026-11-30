@@ -122,7 +122,7 @@ export interface ReviewThread {
  * takes an optional overall note, required only when they left none. Approving always asks first, and
  * says so when threads are still open.
  */
-export function ReviewBanner({ revision, note, busy, error, openThreads, myThreads, threadLink, onApprove, onRequestChanges }: { revision: number; note: string; busy?: boolean; error?: string | null; openThreads: number; myThreads: ReadonlyArray<ReviewThread>; threadLink: (id: string, children: ReactNode) => ReactNode; onApprove: () => void; onRequestChanges: (note: string) => void }) {
+export function ReviewBanner({ revision, note, waitingOn = 0, busy, error, openThreads, myThreads, threadLink, onApprove, onRequestChanges }: { revision: number; note: string; waitingOn?: number; busy?: boolean; error?: string | null; openThreads: number; myThreads: ReadonlyArray<ReviewThread>; threadLink: (id: string, children: ReactNode) => ReactNode; onApprove: () => void; onRequestChanges: (note: string) => void }) {
   const [asking, setAsking] = useState<"approve" | "changes" | null>(null);
   const [reason, setReason] = useState("");
   const noteRequired = myThreads.length === 0;
@@ -155,7 +155,9 @@ export function ReviewBanner({ revision, note, busy, error, openThreads, myThrea
         }
       >
         <p className="dialog-text">
-          Your approval is recorded on revision {revision}. Once approved, it is the version builders, people and agents, work from.
+          {waitingOn
+            ? `Your approval is recorded on revision ${revision}. ${waitingOn === 1 ? "One more reviewer has" : `${waitingOn} more reviewers have`} to approve before builders work from it.`
+            : `This approves revision ${revision}: it becomes the version builders, people and agents, work from.`}
           {openThreads ? ` ${openThreads === 1 ? "One comment thread is" : `${openThreads} comment threads are`} still open on this spec. ${openThreads === 1 ? "It stays" : "They stay"} open after you approve.` : ""}
         </p>
         {failed}
@@ -204,8 +206,8 @@ export function ReviewBanner({ revision, note, busy, error, openThreads, myThrea
 }
 
 /** Asks who should review the spec. Mount it only while it is open, so it starts empty each time. */
-export function RequestReviewDialog({ people, busy, error, onClose, onSubmit }: { people: ReadonlyArray<{ id: string; name: string }>; busy?: boolean; error?: string | null; onClose: () => void; onSubmit: (reviewers: string[]) => void }) {
-  const [picked, setPicked] = useState<ReadonlyArray<string>>([]);
+export function RequestReviewDialog({ people, initial = [], busy, error, onClose, onSubmit }: { people: ReadonlyArray<{ id: string; name: string }>; initial?: ReadonlyArray<string>; busy?: boolean; error?: string | null; onClose: () => void; onSubmit: (reviewers: string[]) => void }) {
+  const [picked, setPicked] = useState<ReadonlyArray<string>>(initial);
   const toggle = (id: string) => setPicked(picked.includes(id) ? picked.filter((p) => p !== id) : [...picked, id]);
   return (
     <Dialog open onClose={onClose} title="Request review">
@@ -217,7 +219,7 @@ export function RequestReviewDialog({ people, busy, error, onClose, onSubmit }: 
         }}
       >
         <fieldset className="choices">
-          <legend>Who should review it?</legend>
+          <legend>Who should review it? Everyone you pick has to approve.</legend>
           {people.map((p) => (
             <label key={p.id}>
               <input type="checkbox" checked={picked.includes(p.id)} onChange={() => toggle(p.id)} /> {p.name}

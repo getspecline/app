@@ -8,6 +8,7 @@ import { useCommentActions, usePeople, useThreads } from "../comments";
 import { DocFields } from "../DocFields";
 import { useDocuments, useTeam } from "../documents";
 import { useWorkspaceSlug } from "../workspace";
+import { useMembership } from "./Layout";
 
 interface SpecSearch {
   part?: Part;
@@ -22,14 +23,18 @@ const STATE_LABEL = { draft: "draft", proposed: "in review", approved: "approved
 
 function Review({ view, parts, threads, threadLink }: { view: DocumentView; parts: ReadonlyArray<Part>; threads: ReadonlyArray<CommentThread>; threadLink: (id: string, children: ReactNode) => ReactNode }) {
   const queryClient = useQueryClient();
+  const me = useMembership();
   const decide = useMutation({
     mutationFn: (payload: { decision: "approved" | "changes_requested"; reason?: string }) =>
       call((api) => api.documents.decide({ params: { id: view.document.id }, payload })),
     onSuccess: () => queryClient.invalidateQueries(),
   });
-  const note = parts.includes("implementation")
+  const asked = view.document.reviewers.filter((r) => r.decision !== null);
+  const approved = asked.filter((r) => r.decision === "approved").length;
+  const others = asked.filter((r) => r.decision === "pending" && r.id !== me?.memberId).length;
+  const note = `${parts.includes("implementation")
     ? `You review Design and Implementation${parts.includes("instructions") ? "; the Instructions go to the agent as written" : ""}.`
-    : "You review this document.";
+    : "You review this document."}${asked.length > 1 ? ` ${approved} of ${asked.length} reviewers approved; everyone has to.` : ""}`;
   const open = threads.filter((t) => !t.resolved);
   // The reviewer's own open threads on this revision (not their agent's): what requesting changes sends back.
   const mine = open
@@ -39,6 +44,7 @@ function Review({ view, parts, threads, threadLink }: { view: DocumentView; part
     <ReviewBanner
       revision={view.revision.number}
       note={note}
+      waitingOn={others}
       busy={decide.isPending}
       error={decide.error?.message}
       openThreads={open.length}
@@ -91,7 +97,7 @@ function Parts({ view, parts, part, onSelect }: { view: DocumentView; parts: Rea
       />
       {asking === null && move.error ? <p className="error-text" role="alert">{move.error.message}</p> : null}
       {asking === "request_review" ? (
-        <RequestReviewDialog people={team.data ?? []} busy={request.isPending} error={request.error?.message ?? team.error?.message} onClose={close} onSubmit={(reviewers) => request.mutate(reviewers)} />
+        <RequestReviewDialog people={team.data ?? []} initial={view.document.reviewers.map((r) => r.id)} busy={request.isPending} error={request.error?.message ?? team.error?.message} onClose={close} onSubmit={(reviewers) => request.mutate(reviewers)} />
       ) : null}
       {asking === "reject" ? (
         <RejectDialog proposal={view.approvedRevisionNumber !== null ? view.revision.number : undefined} busy={move.isPending} error={move.error?.message} onClose={close} onSubmit={(reason) => move.mutate({ move: "reject", ...(reason ? { reason } : {}) })} />

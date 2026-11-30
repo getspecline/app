@@ -11,6 +11,7 @@ import {
   reportProgress,
   requestReview,
   searchDocuments,
+  setReviewers,
   submitRevision,
   updateFields,
 } from "./documents.ts";
@@ -171,6 +172,47 @@ describe("review", () => {
     await db.run(requestReview(ilse, id, ["tomas@frontyr.example"]));
     const again = await outcome(requestReview(ilse, id, ["tomas@frontyr.example"]));
     expect(again.error?._tag).toBe("WrongStatus");
+  });
+});
+
+describe("reviewers", () => {
+  it("needs every reviewer's approval, and shows where each one stands", async () => {
+    const { id } = await db.run(createDocument(ilse, spec("Two reviewers")));
+    await db.run(requestReview(ilse, id, ["tomas@frontyr.example", "ilse@frontyr.example"]));
+    await db.run(decide(tomas, id, "approved"));
+    let row = (await db.run(listDocuments(ilse))).find((d) => d.id === id)!;
+    expect(row.status).toBe("in_review");
+    expect(row.reviewers.map((r) => [r.name, r.decision])).toEqual([
+      ["Ilse Brandt", "pending"],
+      ["Tomás Reyes", "approved"],
+    ]);
+    await db.run(decide(ilse, id, "approved"));
+    row = (await db.run(listDocuments(ilse))).find((d) => d.id === id)!;
+    expect(row.status).toBe("approved");
+  });
+
+  it("asks the document's reviewers when no one is named, the person asking when it has none", async () => {
+    const { id } = await db.run(createDocument(ilseAgent, spec("Assigned reviewers")));
+    await db.run(setReviewers(ilse, id, [tomas.memberId]));
+    expect((await db.run(listDocuments(ilse))).find((d) => d.id === id)!.reviewers).toEqual([{ id: tomas.memberId, name: "Tomás Reyes", decision: null }]);
+    const asked = await db.run(requestReview(ilseAgent, id, []));
+    expect(asked.reviewers).toEqual(["Tomás Reyes"]);
+  });
+
+  it("changes who is waited for while in review, approving once everyone left has approved", async () => {
+    const { id } = await db.run(createDocument(ilse, spec("Reviewers in review")));
+    await db.run(requestReview(ilse, id, [tomas.memberId, ilse.memberId]));
+    await db.run(decide(tomas, id, "approved"));
+    expect((await outcome(setReviewers(ilse, id, []))).error?._tag).toBe("InvalidInput");
+    const after = await db.run(setReviewers(ilse, id, [tomas.memberId]));
+    expect(after.status).toBe("approved");
+    expect(after.reviewers).toEqual([{ id: tomas.memberId, name: "Tomás Reyes", decision: "approved" }]);
+  });
+
+  it("is for people who manage the document", async () => {
+    const { id } = await db.run(createDocument(ilse, spec("Reviewers refused")));
+    expect((await outcome(setReviewers(ilseAgent, id, [tomas.memberId]))).error?._tag).toBe("NotAllowed");
+    expect((await outcome(setReviewers(ilse, id, ["00000000-0000-0000-0000-000000000000"]))).error?._tag).toBe("NotFound");
   });
 });
 

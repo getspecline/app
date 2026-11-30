@@ -36,6 +36,7 @@ import {
   reply,
   requestReview,
   setResolved,
+  setReviewers,
   startThread,
   toggleReaction,
   updateFields,
@@ -204,6 +205,7 @@ export default Cloudflare.Worker(
         )
         .handle("list", () => asMember((actor) => listDocuments(actor)))
         .handle("updateFields", ({ params, payload }) => asMember((actor) => updateFields(actor, params.id, payload)))
+        .handle("setReviewers", ({ params, payload }) => asMember((actor) => setReviewers(actor, params.id, payload.reviewers)))
         .handle("get", ({ params, query }) =>
           asMember((actor) => getDocument(actor, params.id, { revision: revisionParam(query.revision) })),
         )
