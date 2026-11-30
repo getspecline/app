@@ -8,29 +8,31 @@ import { Changed, DocRows, Owner, useAgents, useDocuments } from "../documents";
 import { useWorkspaceSlug } from "../workspace";
 import { useMembership } from "./Layout";
 
-/** A spec waiting for this person's decision, as a card that opens it. */
-function ReviewCard({ doc }: { doc: DocumentSummary }) {
+/** A spec waiting for this person's decision: one row of the review queue, opening it. */
+function ReviewRow({ doc }: { doc: DocumentSummary }) {
   const workspace = useWorkspaceSlug();
   return (
     <li>
-      <Link className="review-card" to="/$workspace/specs/$slug" params={{ workspace, slug: doc.slug }}>
-        {doc.path.length ? <small className="review-card-path">{doc.path.join(" / ")}</small> : null}
-        <h3>{doc.title}</h3>
-        {doc.summary ? <p>{doc.summary}</p> : null}
-        <div className="review-card-foot">
-          <Owner person={doc.owner} />
-          <span className="review-card-when"><Changed doc={doc} /></span>
+      <Link className="review-row" to="/$workspace/specs/$slug" params={{ workspace, slug: doc.slug }}>
+        <span className="review-row-main">
+          <b>{doc.title}</b>
+          <small>{[doc.path.join(" / "), doc.summary].filter(Boolean).join(" · ")}</small>
+        </span>
+        <span className="review-row-meta">
+          <Owner person={doc.owner} size={22} />
+          <span className="review-row-when"><Changed doc={doc} /></span>
           <CommentCount count={doc.openThreads} />
-        </div>
+        </span>
+        <span className="review-row-go" aria-hidden="true">Review</span>
       </Link>
     </li>
   );
 }
 
-function Section({ title, extra, children }: { title: string; extra?: React.ReactNode; children: React.ReactNode }) {
+function Section({ title, count, extra, children }: { title: string; count?: number; extra?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section className="dash-section" aria-label={title}>
-      <h2 className="group-title">{title}{extra}</h2>
+      <h2 className="group-title">{title}{count ? <span className="group-count">{count}</span> : null}{extra}</h2>
       {children}
     </section>
   );
@@ -84,8 +86,8 @@ export function Dashboard() {
 
         {all.length > 0 ? (
           <>
-            <Section title="Waiting for your review">
-              {mine.length ? <ul className="review-cards">{mine.map((d) => <ReviewCard key={d.id} doc={d} />)}</ul> : <p className="empty">Nothing is waiting for you.</p>}
+            <Section title="Waiting for your review" count={mine.length}>
+              {mine.length ? <ul className="review-queue">{mine.map((d) => <ReviewRow key={d.id} doc={d} />)}</ul> : <p className="empty">Nothing is waiting for you.</p>}
             </Section>
             <Section title="In progress">
               {progress.length ? <DocRows docs={progress} /> : <p className="empty">No spec is being written or reviewed right now.</p>}

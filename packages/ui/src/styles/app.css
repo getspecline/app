@@ -178,16 +178,18 @@ button.twist:hover { background: var(--fog); color: var(--ink); }
 }
 
 /* the dashboard */
-.review-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 12px; }
-.review-card { display: flex; flex-direction: column; gap: 8px; height: 100%; min-height: 200px; padding: 22px 24px 20px; border-radius: 22px; background: var(--sky); color: var(--ink); text-decoration: none; transition: transform .2s, box-shadow .2s; }
-.review-card:hover { transform: translateY(-3px); box-shadow: 0 14px 30px -18px rgb(31 79 143 / .5); }
-.review-card-path { color: var(--sky-ink); font-weight: 600; font-size: 13.5px; }
-.review-card h3 { margin: 0; font-weight: 800; font-size: clamp(24px, 2vw, 30px); line-height: 1.02; letter-spacing: -0.04em; }
-.review-card p { margin: 0; color: #42618a; font-weight: 600; font-size: 15.5px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.review-card-foot { margin-top: auto; padding-top: 14px; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; font-size: 14px; }
-.review-card-when { color: #42618a; font-weight: 600; }
-.review-card .live { color: var(--sky-ink); }
-.review-card .live i { background: var(--sky-ink); }
+/* the review queue: what waits for this person's decision, a highlighted band of rows */
+.review-queue { list-style: none; margin: 0; padding: 6px; display: grid; gap: 6px; background: var(--sky); border-radius: 22px; }
+.review-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px 24px; align-items: center; padding: 16px 16px 16px 20px; border-radius: 16px; background: var(--card); color: var(--ink); text-decoration: none; transition: box-shadow .15s; }
+.review-row:hover { box-shadow: 0 0 0 1.5px var(--sky-ink); }
+.review-row-main { display: grid; gap: 3px; min-width: 0; }
+.review-row-main b { font-weight: 800; font-size: 18px; letter-spacing: -0.02em; line-height: 1.2; }
+.review-row-main small { color: var(--grey); font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.review-row-meta { display: flex; gap: 14px; align-items: center; font-size: 14px; }
+.review-row-when { color: var(--grey); font-weight: 600; white-space: nowrap; }
+.review-row-go { font-weight: 700; font-size: 14px; padding: 9px 16px; border-radius: 999px; background: var(--ink); color: var(--paper); }
+.review-row:hover .review-row-go { background: var(--sky-ink); }
+.group-count { align-self: center; font-size: 14px; font-weight: 800; letter-spacing: 0; min-width: 26px; height: 26px; padding: 0 8px; border-radius: 999px; display: inline-grid; place-items: center; background: var(--sky); color: var(--sky-ink); }
 .dash > .onboard + .dash-section .group-title { margin-top: 44px; }
 
 /* ---------- segmented choice ---------- */
@@ -336,6 +338,9 @@ label { display: grid; gap: 6px; font-weight: 700; font-size: 14px; }
 .ob-wire-row[data-state="connected"] .ob-wire { background: var(--mint-ink); }
 
 @media (max-width: 900px) {
+  .review-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .review-row-meta { grid-column: 1; grid-row: 2; flex-wrap: wrap; }
+  .review-row-go { grid-column: 2; grid-row: 1 / 3; }
   .top { grid-template-columns: 1fr auto; gap: 16px; }
   .top .nav { grid-column: 1 / -1; grid-row: 2; }
   .menu-button .menu-name { display: none; }
@@ -390,8 +395,7 @@ label { display: grid; gap: 6px; font-weight: 700; font-size: 14px; }
 @media (prefers-reduced-motion: reduce) {
   .live i, .skeleton i, .dialog[open], .dialog[open]::backdrop, .ob-panel[data-moved], .ob-wire i, .auth-spark, .auth-panel, .page, .content[data-enter], .select-list, .menu-list { animation: none !important; }
   .ob-wire-row[data-state="waiting"] .ob-wire i { left: calc(50% - 5px); }
-  .btn, .doc-row, .review-card, .seg button, .twist svg, .copy-button, .ob-wire, .agent-option, .agent-option .agent-logo, .tabs-pill, .tabs[data-pill] button { transition: none !important; }
-  .review-card:hover { transform: none; }
+  .btn, .doc-row, .review-row, .seg button, .twist svg, .copy-button, .ob-wire, .agent-option, .agent-option .agent-logo, .tabs-pill, .tabs[data-pill] button { transition: none !important; }
 }
 
 .menu-button .menu-name { text-transform: lowercase; }
