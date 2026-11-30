@@ -1,11 +1,10 @@
 import { mcp } from "@better-auth/mcp";
-import { Db, type Database } from "@specline/core/db";
-import { linkUser, memberByEmail } from "@specline/core";
+import { type Database, schema } from "@specline/core/db";
 import { betterAuth } from "better-auth";
 import { APIError } from "better-auth/api";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { jwt } from "better-auth/plugins";
-import * as Effect from "effect/Effect";
+import { and, eq, isNull } from "drizzle-orm";
 import * as authSchema from "@specline/core/auth-schema";
 
 export interface AuthSettings {
@@ -22,7 +21,13 @@ export interface AuthSettings {
  * Only emails already in `members` can create an account.
  */
 export const makeAuth = (db: Database, settings: AuthSettings) => {
-  const run = <A, E>(effect: Effect.Effect<A, E, Db>) => Effect.runPromise(Effect.provideService(effect, Db, db));
+  // Invites still decide who can sign up, in any workspace. Removed members are not invites.
+  const { members } = schema;
+  const activeInvite = (email: string) => and(eq(members.email, email.toLowerCase()), isNull(members.removedAt));
+  const isInvited = async (email: string) =>
+    (await db.select({ id: members.id }).from(members).where(activeInvite(email)).limit(1)).length > 0;
+  const linkInvites = (userId: string, email: string) =>
+    db.update(members).set({ userId }).where(and(activeInvite(email), isNull(members.userId)));
 
   return betterAuth({
     baseURL: settings.baseURL,
@@ -46,15 +51,13 @@ export const makeAuth = (db: Database, settings: AuthSettings) => {
       user: {
         create: {
           before: async (user) => {
-            const invited = await run(Effect.option(memberByEmail(user.email)));
-            if (invited._tag === "None") {
+            if (!(await isInvited(user.email))) {
               throw new APIError("FORBIDDEN", { message: "You have not been invited to this workspace." });
             }
             return { data: user };
           },
           after: async (user) => {
-            const member = await run(memberByEmail(user.email));
-            await run(linkUser(member.id, user.id));
+            await linkInvites(user.id, user.email);
           },
         },
       },

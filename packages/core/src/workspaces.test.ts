@@ -1,9 +1,11 @@
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { testDatabase } from "./test/db.ts";
 import { testMember, testWorkspace } from "./test/workspace.ts";
-import { createWorkspace, membership, membershipsOf, renameWorkspace } from "./workspaces.ts";
+import { query, schema } from "./db/index.ts";
+import { createWorkspace, ensureDemoMember, membership, membershipsOf, renameWorkspace } from "./workspaces.ts";
 
 const db = await testDatabase();
 
@@ -56,5 +58,30 @@ describe("renameWorkspace", () => {
     expect(await tag(renameWorkspace(member, "Mine"))).toBe("NotAllowed");
     expect(await tag(renameWorkspace({ ...admin, viaAgent: true, clientName: "Claude Code" }, "Agent's"))).toBe("NotAllowed");
     expect(await tag(renameWorkspace(admin, ""))).toBe("InvalidInput");
+  });
+});
+
+describe("ensureDemoMember", () => {
+  const demo = { email: "demo@specline.local", name: "Demo User", role: "admin" as const };
+  const rowsFor = (email: string) =>
+    query((d) =>
+      d
+        .select({ workspace: schema.workspaces.slug, name: schema.workspaces.name, role: schema.members.role })
+        .from(schema.members)
+        .innerJoin(schema.workspaces, eq(schema.workspaces.id, schema.members.workspaceId))
+        .where(eq(schema.members.email, email)),
+    );
+
+  it("puts the demo member in a Demo workspace the first time, and only once", async () => {
+    await db.run(ensureDemoMember(demo));
+    await db.run(ensureDemoMember(demo));
+    expect(await db.run(rowsFor(demo.email))).toEqual([{ workspace: "demo", name: "Demo", role: "admin" }]);
+  });
+
+  it("leaves things alone when a workspace already has a member with the demo email", async () => {
+    const ws = await db.run(testWorkspace("has-demo"));
+    await db.run(testMember(ws.id, { email: "other-demo@specline.local", name: "Demo User", role: "admin" }));
+    await db.run(ensureDemoMember({ ...demo, email: "other-demo@specline.local" }));
+    expect(await db.run(rowsFor("other-demo@specline.local"))).toEqual([{ workspace: "has-demo", name: "has-demo", role: "admin" }]);
   });
 });

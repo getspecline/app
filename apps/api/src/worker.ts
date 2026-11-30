@@ -1,5 +1,5 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
-import { Api, type Actor, type Me } from "@specline/contract";
+import { Api, type Actor, type Me, NotFound } from "@specline/contract";
 import {
   agentConnected,
   changeRole,
@@ -8,6 +8,7 @@ import {
   deleteComment,
   disconnectAgent,
   disconnectMemberAgent,
+  ensureDemoMember,
   everConnectedAgent,
   getDocument,
   getFile,
@@ -19,7 +20,7 @@ import {
   listThreads,
   markAllNotificationsRead,
   markNotificationRead,
-  memberByUserId,
+  membershipsOf,
   removeMember,
   renameAgent,
   recordAgentUse,
@@ -35,7 +36,7 @@ import {
 import { type Database, Db, layer as dbLayer, schema } from "@specline/core/db";
 import { oauthClient } from "@specline/core/auth-schema";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -106,6 +107,15 @@ const demoPassword = async (secret: string) => {
   return [...new Uint8Array(mac)].map((b) => b.toString(16).padStart(2, "0")).join("");
 };
 
+/**
+ * The person an account acts as: for now, its member row in the first workspace it belongs to.
+ * Null for an account that is in no workspace.
+ */
+const firstMembership = (userId: string) =>
+  Effect.map(membershipsOf(userId), ([mine]) =>
+    mine ? { workspaceId: mine.workspace.id, memberId: mine.memberId, name: mine.name, role: mine.role } : null,
+  );
+
 /** "approved", "latest" or a revision number, as the `revision` query parameter carries it. */
 const revisionParam = (value: string | undefined) =>
   value === undefined ? undefined : value === "latest" || value === "approved" ? value : Number(value);
@@ -117,16 +127,16 @@ const revisionParam = (value: string | undefined) =>
  */
 const agentActor = async (db: Database, claims: Record<string, unknown>): Promise<Actor | "disconnected" | null> => {
   const run = <A, E>(effect: Effect.Effect<A, E, Db>) => Effect.runPromise(Effect.provideService(effect, Db, db));
-  const member = typeof claims.sub === "string" ? await run(memberByUserId(claims.sub)) : null;
-  if (!member) return null;
+  const userId = typeof claims.sub === "string" ? claims.sub : null;
+  const member = userId ? await run(firstMembership(userId)) : null;
+  if (!userId || !member) return null;
   const clientId = typeof claims.azp === "string" ? claims.azp : typeof claims.client_id === "string" ? claims.client_id : null;
-  if (!clientId || !(await run(agentConnected(member.userId!, clientId)))) return "disconnected";
+  if (!clientId || !(await run(agentConnected(userId, clientId)))) return "disconnected";
+  const [client] = await db.select({ name: oauthClient.name }).from(oauthClient).where(eq(oauthClient.clientId, clientId));
+  const actor: Actor = { ...member, viaAgent: true, clientName: client?.name ?? clientId };
   // Throttled in core: written at most once a minute per agent.
-  await run(recordAgentUse(member.id, clientId));
-  const [client] = clientId
-    ? await db.select({ name: oauthClient.name }).from(oauthClient).where(eq(oauthClient.clientId, clientId))
-    : [];
-  return { memberId: member.id, name: member.name, role: member.role, viaAgent: true, clientName: client?.name ?? clientId ?? "Agent" };
+  await run(recordAgentUse(actor, clientId));
+  return actor;
 };
 
 export default Cloudflare.Worker(
@@ -150,10 +160,9 @@ export default Cloudflare.Worker(
         return yield* Effect.gen(function* () {
           const db = yield* Db;
           const session = yield* Effect.promise(() => makeAuth(db, settings).api.getSession({ headers: new Headers(request.headers as Record<string, string>) }));
-          const member = session ? yield* memberByUserId(session.user.id) : null;
-          if (!session || !member) return yield* new HttpApiError.Unauthorized({});
-          const actor: Actor = { memberId: member.id, name: member.name, role: member.role, viaAgent: false, clientName: null };
-          return yield* use(actor);
+          const member = session ? yield* firstMembership(session.user.id) : null;
+          if (!member) return yield* new HttpApiError.Unauthorized({});
+          return yield* use({ ...member, viaAgent: false, clientName: null });
         }).pipe(Effect.provide(dbLayer(url)));
       });
 
@@ -163,18 +172,20 @@ export default Cloudflare.Worker(
           asMember((actor) =>
             Effect.gen(function* () {
               const db = yield* Db;
-              const [row] = yield* Effect.promise(() => db.select().from(schema.members).where(eq(schema.members.id, actor.memberId)));
+              const [row] = yield* Effect.promise(() =>
+                db.select().from(schema.members).where(and(eq(schema.members.id, actor.memberId), eq(schema.members.workspaceId, actor.workspaceId))),
+              );
               return { id: row!.id, name: row!.name, email: row!.email, role: row!.role } satisfies Me;
             }),
           ),
         )
         .handle("list", () => asMember((actor) => listDocuments(actor)))
         .handle("get", ({ params, query }) =>
-          asMember((actor) => getDocument(params.id, { revision: revisionParam(query.revision), actor })),
+          asMember((actor) => getDocument(actor, params.id, { revision: revisionParam(query.revision) })),
         )
         .handle("agents", () =>
           asMember((actor) =>
-            Effect.all({ agents: connectedAgents(actor.memberId), everConnected: everConnectedAgent(actor.memberId) }).pipe(
+            Effect.all({ agents: connectedAgents(actor), everConnected: everConnectedAgent(actor) }).pipe(
               Effect.map(({ agents, everConnected }) => ({ mcpUrl: `${settings.baseURL}/mcp`, agents, everConnected })),
             ),
           ),
@@ -206,16 +217,16 @@ export default Cloudflare.Worker(
         .handle("setResolved", ({ params, payload }) => asMember((actor) => setResolved(actor, params.id, payload.resolved)))
         .handle("toggleReaction", ({ params, payload }) => asMember((actor) => toggleReaction(actor, params.id, payload.emoji)))
         .handle("deleteComment", ({ params }) => asMember((actor) => deleteComment(actor, params.id)))
-        .handle("listPeople", () => asMember(() => listMembers.pipe(Effect.map((rows) => rows.map((m) => ({ id: m.id, name: m.name })))))),
+        .handle("listPeople", () => asMember((actor) => listMembers(actor).pipe(Effect.map((rows) => rows.map((m) => ({ id: m.id, name: m.name })))))),
     );
 
     const settingsGroup = HttpApiBuilder.group(Api, "settings", (handlers) =>
       handlers
-        .handle("listTeam", () => asMember(() => listTeam))
+        .handle("listTeam", () => asMember((actor) => listTeam(actor)))
         .handle("inviteMember", ({ payload }) => asMember((actor) => inviteMember(actor, payload)))
         .handle("changeRole", ({ params, payload }) => asMember((actor) => changeRole(actor, params.id, payload.role)))
         .handle("removeMember", ({ params }) => asMember((actor) => removeMember(actor, params.id)))
-        .handle("disconnectAgent", ({ params }) => asMember((actor) => disconnectAgent(actor.memberId, params.clientId)))
+        .handle("disconnectAgent", ({ params }) => asMember((actor) => disconnectAgent(actor, params.clientId)))
         .handle("renameAgent", ({ params, payload }) => asMember((actor) => renameAgent(actor, params.clientId, payload.name)))
         .handle("disconnectMemberAgent", ({ params }) => asMember((actor) => disconnectMemberAgent(actor, params.id, params.clientId))),
     );
@@ -253,7 +264,7 @@ export default Cloudflare.Worker(
     const demoHandler = (request: Request, url: string) =>
       withConnection(url, async (db) => {
         if (!demoSignIn) return Response.json({ message: "Demo sign-in is turned off." }, { status: 404 });
-        await db.insert(schema.members).values(DEMO_MEMBER).onConflictDoNothing();
+        await Effect.runPromise(Effect.provideService(ensureDemoMember(DEMO_MEMBER), Db, db));
         const auth = makeAuth(db, settings);
         const body = { email: DEMO_MEMBER.email, password: await demoPassword(settings.secret) };
         const signedIn = await auth.api.signInEmail({ body, headers: request.headers, asResponse: true });
@@ -268,7 +279,12 @@ export default Cloudflare.Worker(
         if (!session) return new Response("Sign in to see this file.", { status: 401 });
         const id = new URL(request.url).pathname.split("/").pop() ?? "";
         if (!/^[0-9a-f-]{36}$/i.test(id)) return new Response("Not found", { status: 404 });
-        const exit = await Effect.runPromiseExit(Effect.provideService(getFile(id), Db, db));
+        const read = Effect.gen(function* () {
+          const member = yield* firstMembership(session.user.id);
+          if (!member) return yield* new NotFound({ what: "file", id });
+          return yield* getFile({ ...member, viaAgent: false, clientName: null }, id);
+        });
+        const exit = await Effect.runPromiseExit(Effect.provideService(read, Db, db));
         if (exit._tag === "Failure") return new Response("Not found", { status: 404 });
         const file = exit.value;
         return new Response(new Uint8Array(file.bytes), {

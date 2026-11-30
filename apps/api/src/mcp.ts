@@ -134,7 +134,7 @@ export const makeMcpHandler = (db: Database) =>
         description: "People in this workspace, with the email to use when asking them to review, and the token that mentions them in a comment.",
         annotations: { readOnlyHint: true },
       },
-      async () => run(listMembers, (members) => text(members.map((m) => `- ${m.name} <${m.email}> (${m.role}), mention as ${mentionToken(m.id)}`).join("\n"))),
+      async () => run(listMembers(actor!), (members) => text(members.map((m) => `- ${m.name} <${m.email}> (${m.role}), mention as ${mentionToken(m.id)}`).join("\n"))),
     );
 
     server.registerPrompt(
@@ -171,7 +171,7 @@ export const makeMcpHandler = (db: Database) =>
         annotations: { readOnlyHint: true },
       },
       async (args) =>
-        run(searchDocuments(args.query, { type: args.type, status: args.status }), (hits) =>
+        run(searchDocuments(actor!, args.query, { type: args.type, status: args.status }), (hits) =>
           json(hits.map((h) => ({ slug: h.document.slug, title: h.document.title, status: h.document.status, section: h.section.title, part: h.section.part, snippet: h.snippet }))),
         ),
     );
@@ -192,7 +192,7 @@ export const makeMcpHandler = (db: Database) =>
         annotations: { readOnlyHint: true },
       },
       async (args) =>
-        run(getDocument(args.document, { revision: args.revision, part: args.part, section: args.section }), (view) => text(describeView(view))),
+        run(getDocument(actor!, args.document, { revision: args.revision, part: args.part, section: args.section }), (view) => text(describeView(view))),
     );
 
     server.registerTool(
@@ -203,7 +203,7 @@ export const makeMcpHandler = (db: Database) =>
         annotations: { readOnlyHint: true },
       },
       async (args) =>
-        run(getTree(args.root), (nodes) =>
+        run(getTree(actor!, args.root), (nodes) =>
           text(nodes.map((n) => `${"  ".repeat(n.depth)}- ${n.title} (${n.slug}, ${n.type}, ${n.status})`).join("\n") || "No documents yet."),
         ),
     );

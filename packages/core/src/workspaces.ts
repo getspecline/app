@@ -1,4 +1,4 @@
-import { type Actor, type Membership, type Workspace, InvalidInput, NotAllowed } from "@specline/contract";
+import { type Actor, type Membership, type Role, type Workspace, InvalidInput, NotAllowed } from "@specline/contract";
 import { and, asc, eq, isNull, like } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import { query, schema, transaction } from "./db/index.ts";
@@ -85,3 +85,19 @@ export const renameWorkspace = (actor: Actor, name: string) =>
     const [row] = yield* query((db) => db.update(workspaces).set({ name: trimmed }).where(eq(workspaces.id, actor.workspaceId)).returning());
     return { id: row!.id, slug: row!.slug, name: row!.name } satisfies Workspace;
   });
+
+/**
+ * Makes sure the demo sign-in has a member to sign in as. When no workspace has a member with the
+ * demo email, it goes into the workspace at `demo` (made the first time). Safe to call on every sign-in.
+ */
+export const ensureDemoMember = (demo: { email: string; name: string; role: Role }) =>
+  transaction(
+    Effect.gen(function* () {
+      const email = demo.email.toLowerCase();
+      const existing = yield* query((db) => db.select({ id: members.id }).from(members).where(eq(members.email, email)).limit(1));
+      if (existing.length > 0) return;
+      yield* query((db) => db.insert(workspaces).values({ slug: "demo", name: "Demo" }).onConflictDoNothing());
+      const [workspace] = yield* query((db) => db.select({ id: workspaces.id }).from(workspaces).where(eq(workspaces.slug, "demo")));
+      yield* query((db) => db.insert(members).values({ workspaceId: workspace!.id, email, name: demo.name, role: demo.role }).onConflictDoNothing());
+    }),
+  );
