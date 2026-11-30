@@ -6,23 +6,44 @@ const tsvector = customType<{ data: string }>({ dataType: () => "tsvector" });
 const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({ dataType: () => "bytea" });
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 
-/** People in the workspace. `userId` links the Better Auth user once they have signed in. */
-export const members = pgTable("members", {
+/** A company's or team's own space: its people, documents and files. The slug is its address and never changes. */
+export const workspaces = pgTable("workspaces", {
   id: uuid("id").primaryKey().defaultRandom(),
-  email: text("email").notNull().unique(),
+  slug: text("slug").notNull().unique(),
   name: text("name").notNull(),
-  role: text("role", { enum: ["admin", "member"] }).notNull().default("member"),
-  userId: text("user_id").unique(),
   createdAt: createdAt(),
-  /** Set when an admin removes them. The row stays so their past work keeps a name. */
-  removedAt: timestamp("removed_at", { withTimezone: true }),
 });
+
+/**
+ * A person in a workspace. One account can be a member of several workspaces, with one row in each.
+ * `userId` links the Better Auth user once they have signed in with this email.
+ */
+export const members = pgTable(
+  "members",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id),
+    email: text("email").notNull(),
+    name: text("name").notNull(),
+    role: text("role", { enum: ["admin", "member"] }).notNull().default("member"),
+    userId: text("user_id"),
+    createdAt: createdAt(),
+    /** Set when an admin removes them. The row stays so their past work keeps a name. */
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("members_workspace_email_idx").on(t.workspaceId, t.email),
+    uniqueIndex("members_workspace_user_idx").on(t.workspaceId, t.userId),
+    index("members_user_idx").on(t.userId),
+  ],
+);
 
 export const documents = pgTable(
   "documents",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    slug: text("slug").notNull().unique(),
+    workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id),
+    slug: text("slug").notNull(),
     type: text("type", { enum: ["spec", "research"] }).notNull().default("spec"),
     title: text("title").notNull(),
     summary: text("summary").notNull().default(""),
@@ -35,7 +56,7 @@ export const documents = pgTable(
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("documents_parent_idx").on(t.parentId)],
+  (t) => [index("documents_parent_idx").on(t.parentId), uniqueIndex("documents_workspace_slug_idx").on(t.workspaceId, t.slug)],
 );
 
 export const revisions = pgTable(
@@ -104,6 +125,7 @@ export const events = pgTable(
 /** Images and other files a spec embeds, such as screenshots. Kept in Postgres for now; object storage later. */
 export const files = pgTable("files", {
   id: uuid("id").primaryKey().defaultRandom(),
+  workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id),
   filename: text("filename").notNull(),
   contentType: text("content_type").notNull(),
   size: integer("size").notNull(),
@@ -192,6 +214,21 @@ export const agentUsage = pgTable(
     lastUsedAt: timestamp("last_used_at", { withTimezone: true }).notNull(),
   },
   (t) => [primaryKey({ columns: [t.memberId, t.clientId] })],
+);
+
+/**
+ * Which workspace an agent connection works in: the member row the person chose when they allowed
+ * the client. OAuth consent is per account and client; this says which of the account's workspaces.
+ */
+export const agentWorkspaces = pgTable(
+  "agent_workspaces",
+  {
+    userId: text("user_id").notNull(),
+    clientId: text("client_id").notNull().references(() => oauthClient.clientId, { onDelete: "cascade" }),
+    memberId: uuid("member_id").notNull().references(() => members.id),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.clientId] })],
 );
 
 /**

@@ -71,6 +71,13 @@
       "when": 1795790611634,
       "tag": "0009_notifications",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796056174271,
+      "tag": "0010_workspaces",
+      "breakpoints": true
     }
   ]
 }
