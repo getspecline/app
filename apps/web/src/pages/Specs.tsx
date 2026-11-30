@@ -3,6 +3,7 @@ import { Loading, PageHead, Problem, Segmented, STATUS_LABEL } from "@specline/u
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 import { DocRow, DocRows, useDocuments } from "../documents";
+import { useWorkspaceSlug } from "../workspace";
 
 type View = "tree" | "status" | "recent";
 const VIEWS: ReadonlyArray<{ value: View; label: string }> = [
@@ -63,13 +64,14 @@ export function Specs() {
   const search = useSearch({ strict: false }) as { view?: string };
   const view: View = VIEWS.some((v) => v.value === search.view) ? (search.view as View) : "tree";
   const navigate = useNavigate();
+  const workspace = useWorkspaceSlug();
   const documents = useDocuments();
   const all = documents.data ?? [];
 
   const head = (
     <PageHead
       title="Documents"
-      tools={<Segmented label="Arrange documents" options={VIEWS} value={view} onChange={(v) => void navigate({ to: "/specs", search: v === "tree" ? {} : { view: v }, replace: true })} />}
+      tools={<Segmented label="Arrange documents" options={VIEWS} value={view} onChange={(v) => void navigate({ to: "/$workspace/specs", params: { workspace }, search: v === "tree" ? {} : { view: v }, replace: true })} />}
     />
   );
   if (documents.isLoading) return <>{head}<Loading /></>;

@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { call } from "../api";
 import { useTeam } from "../documents";
-import { useMe } from "./Layout";
+import { useMembership } from "./Layout";
 
 const ROLE_LABEL: Record<Role, string> = { admin: "Admin", member: "Member" };
 
@@ -63,7 +63,7 @@ function InviteDialog({ open, onClose }: { open: boolean; onClose: () => void })
 
 /** Everyone in the workspace with their agents. Admins invite, change roles, remove people and disconnect agents. */
 export function SettingsTeam() {
-  const me = useMe().data!;
+  const me = useMembership()!;
   const team = useTeam();
   const queryClient = useQueryClient();
   const isAdmin = me.role === "admin";
@@ -91,7 +91,7 @@ export function SettingsTeam() {
   const changeRole = (member: TeamMember, role: Role) =>
     run(member.id, async () => {
       await call((api) => api.settings.changeRole({ params: { id: member.id }, payload: { role } }));
-      if (member.id === me.id) await queryClient.invalidateQueries({ queryKey: ["me"] });
+      if (member.id === me.memberId) await queryClient.invalidateQueries({ queryKey: ["me"] });
     });
 
   const confirm = async () => {
@@ -103,8 +103,8 @@ export function SettingsTeam() {
         : await run(null, () => call((api) => api.settings.disconnectMemberAgent({ params: { id: member.id, clientId: pending.agent.clientId } })));
     if (!ok) return;
     setPending(null);
-    // Removing yourself signs you out.
-    if (pending.kind === "remove" && member.id === me.id) window.location.href = "/login";
+    // Leaving the workspace: open another one, or create one.
+    if (pending.kind === "remove" && member.id === me.memberId) window.location.href = "/";
   };
 
   return (
@@ -119,7 +119,7 @@ export function SettingsTeam() {
       {team.data ? (
         <ul className="members">
           {team.data.map((m) => {
-            const self = m.id === me.id;
+            const self = m.id === me.memberId;
             const canDisconnect = isAdmin || self;
             return (
               <li key={m.id} className="member">
@@ -175,15 +175,15 @@ export function SettingsTeam() {
       <InviteDialog open={inviting} onClose={() => setInviting(false)} />
       <ConfirmDialog
         open={pending?.kind === "remove"}
-        title={pending?.kind === "remove" ? (pending.member.id === me.id ? "Leave the workspace?" : `Remove ${pending.member.name}?`) : ""}
-        confirmLabel={pending?.kind === "remove" && pending.member.id === me.id ? "Leave" : "Remove"}
+        title={pending?.kind === "remove" ? (pending.member.id === me.memberId ? "Leave the workspace?" : `Remove ${pending.member.name}?`) : ""}
+        confirmLabel={pending?.kind === "remove" && pending.member.id === me.memberId ? "Leave" : "Remove"}
         busy={busy}
         error={error && error.memberId === null ? error.message : null}
         onConfirm={() => void confirm()}
         onCancel={() => setPending(null)}
       >
         {pending?.kind === "remove" ? (
-          <p>{pending.member.id === me.id ? "You" : "They"} will be signed out and can no longer sign in. Specs, revisions and comments keep {pending.member.id === me.id ? "your" : "their"} name.</p>
+          <p>{pending.member.id === me.memberId ? "You" : "They"} can no longer open this workspace. Specs, revisions and comments keep {pending.member.id === me.memberId ? "your" : "their"} name.</p>
         ) : null}
       </ConfirmDialog>
       <ConfirmDialog
@@ -197,7 +197,7 @@ export function SettingsTeam() {
       >
         {pending?.kind === "disconnect" ? (
           <p>
-            {pending.member.id === me.id ? "Your" : `${pending.member.name}'s`} agent stops working at once. Its past work keeps its name. {pending.member.id === me.id ? "You" : "They"} can connect it again any time.
+            {pending.member.id === me.memberId ? "Your" : `${pending.member.name}'s`} agent stops working at once. Its past work keeps its name. {pending.member.id === me.memberId ? "You" : "They"} can connect it again any time.
           </p>
         ) : null}
       </ConfirmDialog>

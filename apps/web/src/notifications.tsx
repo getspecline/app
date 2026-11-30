@@ -3,6 +3,7 @@ import { Inbox, NotificationItem } from "@specline/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { call } from "./api";
+import { useWorkspaceSlug } from "./workspace";
 
 const key = ["notifications"] as const;
 
@@ -18,6 +19,7 @@ const useNotifications = () =>
 /** The bell in the top bar. Opening a notification marks it read and goes to the spec, at the thread when there is one. */
 export function NotificationsBell() {
   const inbox = useNotifications();
+  const workspace = useWorkspaceSlug();
   const queryClient = useQueryClient();
   const list = inbox.data?.notifications ?? [];
 
@@ -44,8 +46,8 @@ export function NotificationsBell() {
           role="menuitem"
           className="inbox-item"
           data-read={n.readAt ? "" : undefined}
-          to="/specs/$slug"
-          params={{ slug: n.document.slug }}
+          to="/$workspace/specs/$slug"
+          params={{ workspace, slug: n.document.slug }}
           search={n.threadId ? { thread: n.threadId } : {}}
           onClick={() => {
             if (!n.readAt) markRead((m) => m.id === n.id, () => call((api) => api.notifications.markNotificationRead({ params: { id: n.id } })));

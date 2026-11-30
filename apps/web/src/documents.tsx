@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { call } from "./api";
+import { useWorkspaceSlug } from "./workspace";
 
 export const useDocuments = () =>
   useQuery({ queryKey: ["documents"], queryFn: () => call((api) => api.documents.list()), refetchInterval: 15_000 });
@@ -30,7 +31,8 @@ export function Owner({ person, size = 24 }: { person: DocumentSummary["owner"];
 }
 
 export function DocLink({ doc }: { doc: DocumentSummary }) {
-  return <Link className="doc-title" to="/specs/$slug" params={{ slug: doc.slug }}>{doc.title}</Link>;
+  const workspace = useWorkspaceSlug();
+  return <Link className="doc-title" to="/$workspace/specs/$slug" params={{ workspace, slug: doc.slug }}>{doc.title}</Link>;
 }
 
 /**

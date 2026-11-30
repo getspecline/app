@@ -1,37 +1,79 @@
-import { Loading, Mark, Problem, TopBar } from "@specline/ui";
+import { Loading, Mark, PageHead, Problem, TopBar } from "@specline/ui";
 import { useQuery } from "@tanstack/react-query";
-import { Link, Outlet } from "@tanstack/react-router";
+import { Link, Outlet, useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { ApiError, call } from "../api";
 import { authClient } from "../auth";
 import { NotificationsBell } from "../notifications";
+import { lastWorkspace, rememberWorkspace, useWorkspaceSlug } from "../workspace";
 
+/** The signed-in account and the workspaces it is in. */
 export const useMe = () => useQuery({ queryKey: ["me"], queryFn: () => call((api) => api.documents.me()), retry: false });
 
-/** The top bar around every signed-in page. Signed-out visitors go to the sign-in page. */
-export function Layout() {
+/** The signed-in person in the workspace of the address: their member id, name and role. Undefined until loaded, or when not a member. */
+export const useMembership = () => {
   const me = useMe();
+  const slug = useWorkspaceSlug();
+  return me.data?.workspaces.find((m) => m.workspace.slug === slug);
+};
+
+/** True while `me` says nobody is signed in, after sending the visitor to sign in. */
+const useSignInRedirect = (me: ReturnType<typeof useMe>) => {
   const signedOut = me.error instanceof ApiError && me.error.tag === "Unauthorized";
   // One hard redirect, taken from the address the visitor actually opened. A router redirect here
   // re-ran while the navigation was pending and wrapped its own URL into `next` again and again.
   useEffect(() => {
     if (signedOut) window.location.replace(`/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
   }, [signedOut]);
+  return signedOut;
+};
+
+/**
+ * "/" and addresses from before workspaces: the same path in the last workspace this browser was in,
+ * when the account is still in it, else in its first one. Without any workspace, creating one.
+ */
+export function OpenWorkspace() {
+  const me = useMe();
+  const signedOut = useSignInRedirect(me);
+  const { history } = useRouter();
+  const workspaces = me.data?.workspaces;
+  useEffect(() => {
+    if (!workspaces) return;
+    const last = lastWorkspace();
+    const slug = (workspaces.find((m) => m.workspace.slug === last) ?? workspaces[0])?.workspace.slug;
+    const { pathname, search, hash } = window.location;
+    history.replace(slug ? `/${encodeURIComponent(slug)}${pathname === "/" ? "" : pathname}${search}${hash}` : "/new");
+  }, [workspaces, history]);
+  return me.error && !signedOut ? <Problem error={me.error} /> : <Loading />;
+}
+
+/** The top bar around every page of a workspace. Signed-out visitors go to the sign-in page. */
+export function Layout() {
+  const me = useMe();
+  const signedOut = useSignInRedirect(me);
+  const workspace = useWorkspaceSlug();
+  const membership = useMembership();
+  useEffect(() => {
+    if (membership) rememberWorkspace(membership.workspace.slug);
+  }, [membership]);
   if (me.isLoading || signedOut) return <Loading />;
   if (me.error) return <Problem error={me.error} />;
+  if (!membership) {
+    return <PageHead title="You are not in a workspace at this address" note={<>It does not exist, or you have not been added to it. <a href="/">Open your workspaces</a></>} />;
+  }
 
   return (
     <>
       <TopBar
-        home={<Link className="mark" to="/"><Mark /></Link>}
+        home={<Link className="mark" to="/$workspace" params={{ workspace }}><Mark /></Link>}
         nav={
           <>
-            <Link to="/" activeOptions={{ exact: true }} activeProps={{ "aria-current": "page" }}>dashboard</Link>
-            <Link to="/specs" activeProps={{ "aria-current": "page" }}>documents</Link>
-            <Link to="/settings" activeProps={{ "aria-current": "page" }}>settings</Link>
+            <Link to="/$workspace" params={{ workspace }} activeOptions={{ exact: true }} activeProps={{ "aria-current": "page" }}>dashboard</Link>
+            <Link to="/$workspace/specs" params={{ workspace }} activeProps={{ "aria-current": "page" }}>documents</Link>
+            <Link to="/$workspace/settings" params={{ workspace }} activeProps={{ "aria-current": "page" }}>settings</Link>
           </>
         }
-        person={{ id: me.data!.id, name: me.data!.name }}
+        person={{ id: membership.memberId, name: membership.name }}
         inbox={<NotificationsBell />}
         menu={
           <>

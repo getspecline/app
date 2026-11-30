@@ -5,13 +5,15 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { ConnectAgent } from "../ConnectAgent";
 import { Changed, DocRows, Owner, useAgents, useDocuments } from "../documents";
-import { useMe } from "./Layout";
+import { useWorkspaceSlug } from "../workspace";
+import { useMembership } from "./Layout";
 
 /** A spec waiting for this person's decision, as a card that opens it. */
 function ReviewCard({ doc }: { doc: DocumentSummary }) {
+  const workspace = useWorkspaceSlug();
   return (
     <li>
-      <Link className="review-card" to="/specs/$slug" params={{ slug: doc.slug }}>
+      <Link className="review-card" to="/$workspace/specs/$slug" params={{ workspace, slug: doc.slug }}>
         {doc.path.length ? <small className="review-card-path">{doc.path.join(" / ")}</small> : null}
         <h3>{doc.title}</h3>
         {doc.summary ? <p>{doc.summary}</p> : null}
@@ -40,7 +42,8 @@ const greeting = () => {
 };
 
 export function Dashboard() {
-  const me = useMe();
+  const membership = useMembership();
+  const workspace = useWorkspaceSlug();
   const documents = useDocuments();
   const agents = useAgents();
   const queryClient = useQueryClient();
@@ -48,7 +51,7 @@ export function Dashboard() {
   const [onboarding, setOnboarding] = useState<"unknown" | "show" | "hidden">("unknown");
   if (onboarding === "unknown" && agents.data) setOnboarding(agents.data.everConnected ? "hidden" : "show");
 
-  const first = me.data?.name.split(" ")[0];
+  const first = membership?.name.split(" ")[0];
   const head = <PageHead title={`${greeting()}${first ? `, ${first}` : ""}`} />;
   if (documents.isLoading || agents.isLoading) return <>{head}<Loading /></>;
   if (documents.error) return <>{head}<Problem error={documents.error} /></>;
@@ -87,7 +90,7 @@ export function Dashboard() {
             <Section title="In progress">
               {progress.length ? <DocRows docs={progress} /> : <p className="empty">No spec is being written or reviewed right now.</p>}
             </Section>
-            <Section title="Other recent changes" extra={<Link to="/specs">All specs →</Link>}>
+            <Section title="Other recent changes" extra={<Link to="/$workspace/specs" params={{ workspace }}>All specs →</Link>}>
               {recent.length ? <DocRows docs={recent} /> : <p className="empty">Nothing else has changed recently.</p>}
             </Section>
           </>

@@ -6,6 +6,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { call } from "../api";
 import { useCommentActions, usePeople, useThreads } from "../comments";
 import { useDocuments, useTeam } from "../documents";
+import { useWorkspaceSlug } from "../workspace";
 
 interface SpecSearch {
   part?: Part;
@@ -100,6 +101,7 @@ function Parts({ view, parts, part, onSelect }: { view: DocumentView; parts: Rea
 
 /** Revisions and who reviewed the one shown, opened from the footer. */
 function About({ view }: { view: DocumentView }) {
+  const workspace = useWorkspaceSlug();
   return (
     <section className="wrap about" id="about" aria-label="About this spec">
       <h2>Revisions</h2>
@@ -109,7 +111,7 @@ function About({ view }: { view: DocumentView }) {
           <tbody>
             {view.revisions.map((r) => (
               <tr key={r.id} aria-current={r.number === view.revision.number ? "true" : undefined}>
-                <td><Link to="/specs/$slug" params={{ slug: view.document.slug }} search={{ revision: String(r.number) }}>{r.number}</Link></td>
+                <td><Link to="/$workspace/specs/$slug" params={{ workspace, slug: view.document.slug }} search={{ revision: String(r.number) }}>{r.number}</Link></td>
                 <td>{STATE_LABEL[r.state]}</td>
                 <td>{r.author.name}{r.viaAgent ? `, via ${r.clientName ?? "agent"}` : ""}</td>
                 <td>{ago(r.createdAt)}</td>
@@ -146,8 +148,8 @@ function Comments({ documentId, revision, part, section, threads, focused, onFoc
 }
 
 export function Spec() {
-  const { slug } = useParams({ from: "/app/specs/$slug" });
-  const search = useSearch({ from: "/app/specs/$slug" }) as SpecSearch;
+  const { workspace, slug } = useParams({ from: "/$workspace/specs/$slug" });
+  const search = useSearch({ from: "/$workspace/specs/$slug" }) as SpecSearch;
   const navigate = useNavigate();
   const [about, setAbout] = useState(false);
   const documents = useDocuments();
@@ -173,9 +175,9 @@ export function Spec() {
     if (!keys.length) return;
     const section = thread.part === "instructions" ? search.section : thread.section && keys.includes(thread.section) ? thread.section : keys[0];
     if (search.part !== thread.part || search.section !== section) {
-      void navigate({ to: "/specs/$slug", params: { slug }, search: { ...search, part: thread.part, section }, replace: true, resetScroll: false });
+      void navigate({ to: "/$workspace/specs/$slug", params: { workspace, slug }, search: { ...search, part: thread.part, section }, replace: true, resetScroll: false });
     }
-  }, [search, threadsQuery.data, view.data, navigate, slug]);
+  }, [search, threadsQuery.data, view.data, navigate, workspace, slug]);
 
   if (documents.isLoading || view.isLoading) return <Loading />;
   if (view.error) return <Problem error={view.error} />;
@@ -186,8 +188,8 @@ export function Spec() {
   const part: Part = search.part && parts.includes(search.part) ? search.part : (parts[0] ?? "design");
   const sections = v.sections.filter((s) => s.part === part);
   const current = sections.find((s) => s.key === search.section) ?? sections[0];
-  const go = (next: SpecSearch) => navigate({ to: "/specs/$slug", params: { slug }, search: { ...search, thread: undefined, ...next } });
-  const focusThread = (thread: string | undefined) => void navigate({ to: "/specs/$slug", params: { slug }, search: { ...search, thread }, replace: true, resetScroll: false });
+  const go = (next: SpecSearch) => navigate({ to: "/$workspace/specs/$slug", params: { workspace, slug }, search: { ...search, thread: undefined, ...next } });
+  const focusThread = (thread: string | undefined) => void navigate({ to: "/$workspace/specs/$slug", params: { workspace, slug }, search: { ...search, thread }, replace: true, resetScroll: false });
   // Threads of this part, each on its tab; one whose section is gone goes on the part's first tab.
   const keys = new Set(sections.map((s) => s.key));
   const partThreads = (threadsQuery.data ?? []).filter((t) => t.part === part);
@@ -230,7 +232,7 @@ export function Spec() {
         {approved !== null && v.revision.number !== approved ? (
           <p className="notice">
             You are looking at revision {v.revision.number}. The approved revision is{" "}
-            <Link to="/specs/$slug" params={{ slug }} search={{ revision: String(approved) }}>{approved}</Link>.
+            <Link to="/$workspace/specs/$slug" params={{ workspace, slug }} search={{ revision: String(approved) }}>{approved}</Link>.
           </p>
         ) : null}
         {part !== "instructions" && doc.waitingForMe && doc.status === "in_review" && v.revision.state === "proposed" ? (
@@ -238,7 +240,7 @@ export function Spec() {
             view={v}
             parts={parts}
             threads={threadsQuery.data ?? []}
-            threadLink={(thread, children) => <Link to="/specs/$slug" params={{ slug }} search={{ ...search, thread }} resetScroll={false}>{children}</Link>}
+            threadLink={(thread, children) => <Link to="/$workspace/specs/$slug" params={{ workspace, slug }} search={{ ...search, thread }} resetScroll={false}>{children}</Link>}
           />
         ) : null}
         <div className="content">
