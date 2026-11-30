@@ -5,7 +5,6 @@ import type { Actor } from "@specline/contract";
 import {
   agentMember,
   bindAgent,
-  bindOnFirstUse,
   connectedAgents,
   disconnectAgent,
   disconnectMemberAgent,
@@ -202,11 +201,11 @@ describe("binding a connection to a workspace", () => {
     ilseThere = await db.run(testMember(ws2.id, { email: "ilse@frontyr.example", name: "Ilse elsewhere", role: "member", userId: "u1" }));
     await db.run(
       query(async (d) => {
-        for (const id of ["c5", "c6", "c7", "c8", "c9"]) {
+        for (const id of ["c5", "c6", "c7", "c8"]) {
           await d.insert(oauthClient).values({ id, clientId: id, name: `Agent ${id}`, redirectUris: ["http://127.0.0.1/cb"] });
         }
         // c6 has no consent: the person never allowed it.
-        for (const id of ["c5", "c7", "c8", "c9"]) {
+        for (const id of ["c5", "c7", "c8"]) {
           await d.insert(oauthConsent).values({ id: `consent-${id}`, clientId: id, userId: "u1", scopes: ["openid"], createdAt: now, updatedAt: now });
         }
         await d.insert(oauthRefreshToken).values({ id: "r-c5", token: "r-c5", clientId: "c5", userId: "u1", expiresAt: later, createdAt: now, scopes: ["openid"] });
@@ -269,21 +268,53 @@ describe("binding a connection to a workspace", () => {
     await db.run(query((d) => d.update(schema.members).set({ removedAt: null }).where(eq(schema.members.id, ilseThere.memberId))));
   });
 
-  it("on first use, binds an allowed connection that has no binding to the account's first workspace, and nothing else", async () => {
-    await db.run(bindOnFirstUse("u1", "c9"));
-    expect((await db.run(agentMember("u1", "c9")))?.workspaceId).toBe(ws.id);
-    // Bound already: left where it is.
-    await db.run(bindAgent(ilseThere, "u1", "c9"));
-    await db.run(bindOnFirstUse("u1", "c9"));
-    expect((await db.run(agentMember("u1", "c9")))?.workspaceId).toBe(ws2.id);
-    // Bound to a removed member: stays disconnected rather than moving.
-    await db.run(bindAgent(ilseThere, "u1", "c8"));
-    await db.run(query((d) => d.update(schema.members).set({ removedAt: new Date() }).where(eq(schema.members.id, ilseThere.memberId))));
-    await db.run(bindOnFirstUse("u1", "c8"));
-    expect(await db.run(agentMember("u1", "c8"))).toBeNull();
-    // Never allowed: nothing to bind.
-    await db.run(query((d) => d.delete(schema.agentWorkspaces).where(eq(schema.agentWorkspaces.clientId, "c6"))));
-    await db.run(bindOnFirstUse("u1", "c6"));
-    expect(await db.run(binding("c6"))).toEqual([]);
+  it("refuses a client nobody registered", async () => {
+    expect(errorTag(await db.exit(bindAgent(ilse, "u1", "no-such-client")))).toBe("NotFound");
+  });
+
+  describe("the consent page binds before the person allows", () => {
+    const consent = (clientId: string) =>
+      query((d) => d.insert(oauthConsent).values({ id: `consent-${clientId}`, clientId, userId: "u1", scopes: ["openid"], createdAt: now, updatedAt: now }));
+    const allowedAgent = async (clientId: string) => {
+      await db.run(query((d) => d.insert(oauthClient).values({ id: clientId, clientId, name: `Agent ${clientId}`, redirectUris: ["http://127.0.0.1/cb"] })));
+      return clientId;
+    };
+
+    it("binding needs no consent, and grants nothing until the person allows", async () => {
+      const clientId = await allowedAgent("c10");
+      // Pressing Allow binds first: the consent row does not exist yet.
+      expect(await db.run(bindAgent(ilseThere, "u1", clientId))).toEqual({ clientId });
+      expect(await db.run(binding(clientId))).toHaveLength(1);
+      expect(await db.run(agentMember("u1", clientId))).toBeNull();
+      expect((await db.run(connectedAgents(ilseThere))).map((a) => a.clientId)).not.toContain(clientId);
+      // Then the consent is posted: now the agent works, in the workspace that was chosen.
+      await db.run(consent(clientId));
+      expect((await db.run(agentMember("u1", clientId)))?.workspaceId).toBe(ws2.id);
+      expect((await db.run(connectedAgents(ilseThere))).map((a) => a.clientId)).toContain(clientId);
+    });
+
+    it("a binding whose person then denies leaves the agent unable to work, and is not counted as connecting one", async () => {
+      const clientId = await allowedAgent("c11");
+      await db.run(query((d) => d.insert(user).values({ id: "u3", name: "Nora", email: "nora@frontyr.example" })));
+      const newcomer = await db.run(testMember(ws2.id, { email: "nora@frontyr.example", name: "Nora", role: "member", userId: "u3" }));
+      await db.run(bindAgent(newcomer, "u3", clientId));
+      // Deny writes no consent.
+      expect(await db.run(agentMember("u3", clientId))).toBeNull();
+      expect(await db.run(connectedAgents(newcomer))).toEqual([]);
+      expect(await db.run(everConnectedAgent(newcomer))).toBe(false);
+    });
+
+    it("allowing the same client again in another workspace moves it there", async () => {
+      const clientId = await allowedAgent("c12");
+      await db.run(bindAgent(ilse, "u1", clientId));
+      await db.run(consent(clientId));
+      expect((await db.run(agentMember("u1", clientId)))?.workspaceId).toBe(ws.id);
+      // Connecting it again: the page binds in the other workspace, then the consent is updated.
+      await db.run(bindAgent(ilseThere, "u1", clientId));
+      expect((await db.run(agentMember("u1", clientId)))?.workspaceId).toBe(ws2.id);
+      expect((await db.run(connectedAgents(ilse))).map((a) => a.clientId)).not.toContain(clientId);
+      expect((await db.run(connectedAgents(ilseThere))).map((a) => a.clientId)).toContain(clientId);
+      expect(await db.run(binding(clientId))).toHaveLength(1);
+    });
   });
 });

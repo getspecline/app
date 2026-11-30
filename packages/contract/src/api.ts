@@ -216,6 +216,17 @@ export const RenameAgent = HttpApiEndpoint.post("renameAgent", "/api/agents/:cli
   error: [HttpApiError.Unauthorized, NotFound, InvalidInput],
 });
 
+/**
+ * Makes an agent the signed-in person is allowing work in the workspace the header names, as their
+ * member there. The consent page calls it before posting the consent. Binding alone grants nothing:
+ * the agent works only once the person has also allowed it.
+ */
+export const BindAgent = HttpApiEndpoint.post("bindAgent", "/api/agents/:clientId/workspace", {
+  params: Schema.Struct({ clientId: Schema.String }),
+  success: Schema.Struct({ clientId: Schema.String }),
+  error: [HttpApiError.Unauthorized, NotFound],
+});
+
 /** Revokes a team member's agent. Admins for anyone; members only for themselves. */
 export const DisconnectMemberAgent = HttpApiEndpoint.delete("disconnectMemberAgent", "/api/team/:id/agents/:clientId", {
   params: Schema.Struct({ id: Schema.String, clientId: Schema.String }),
@@ -230,6 +241,7 @@ export class SettingsGroup extends HttpApiGroup.make("settings")
   .add(RemoveMember)
   .add(DisconnectAgent)
   .add(RenameAgent)
+  .add(BindAgent)
   .add(DisconnectMemberAgent) {}
 
 // ---------- Notifications ----------

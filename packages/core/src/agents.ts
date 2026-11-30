@@ -3,7 +3,6 @@ import { type SQL, and, desc, eq, isNull, lt, sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import { oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken } from "./db/auth-schema.ts";
 import { query, schema, transaction } from "./db/index.ts";
-import { membershipsOf } from "./workspaces.ts";
 
 const { agentNames, agentUsage, agentWorkspaces, members } = schema;
 
@@ -64,14 +63,16 @@ export const agentsByMember = (actor: Actor) =>
   });
 
 /**
- * Whether the actor has ever connected an agent here: one is bound to them now, or one has done
- * something as them. Revoked tokens do not count: they belong to the account, not to a workspace.
+ * Whether the actor has ever connected an agent here: one is bound to them now and allowed, or one
+ * has done something as them. A binding the person never allowed does not count, nor do revoked
+ * tokens: they belong to the account, not to a workspace.
  */
 export const everConnectedAgent = (actor: Actor) =>
   query((db) =>
     db
       .select({ one: sql`1` })
       .from(agentWorkspaces)
+      .innerJoin(oauthConsent, and(eq(oauthConsent.userId, agentWorkspaces.userId), eq(oauthConsent.clientId, agentWorkspaces.clientId)))
       .where(eq(agentWorkspaces.memberId, actor.memberId))
       .union(
         db
@@ -83,9 +84,10 @@ export const everConnectedAgent = (actor: Actor) =>
   ).pipe(Effect.map((found) => found.length > 0));
 
 /**
- * Records that this client, allowed by this account, works as the actor's member. Binding again in
- * another workspace moves the connection there: one connection, one workspace. Refused when the
- * actor's member is not this account's.
+ * Records that this client, when this account allows it, works as the actor's member. The consent
+ * page binds before the person's consent is written, so binding needs only a registered client and
+ * the account's own active member; it grants nothing by itself (`agentMember` needs the consent too).
+ * Binding again in another workspace moves the connection there: one connection, one workspace.
  */
 export const bindAgent = (actor: Actor, userId: string, clientId: string) =>
   transaction(
@@ -134,27 +136,6 @@ export const agentMember = (userId: string, clientId: string) =>
       .where(and(eq(agentWorkspaces.userId, userId), eq(agentWorkspaces.clientId, clientId)))
       .limit(1),
   ).pipe(Effect.map((rows) => rows[0] ?? null));
-
-/**
- * TEMPORARY, until the consent page binds a connection when the person allows it (plan Task 13);
- * delete this and its one call in the Worker's `agentActor` then.
- *
- * A connection the account allowed that has no binding at all is bound to the account's first
- * workspace, the one the Worker picks for the web today. A connection that is bound already is left
- * alone, even to a removed member: that stays disconnected.
- */
-export const bindOnFirstUse = (userId: string, clientId: string) =>
-  transaction(
-    Effect.gen(function* () {
-      const [consent] = yield* query((db) =>
-        db.select({ id: oauthConsent.id }).from(oauthConsent).where(and(eq(oauthConsent.userId, userId), eq(oauthConsent.clientId, clientId))).limit(1),
-      );
-      if (!consent) return;
-      const [first] = yield* membershipsOf(userId);
-      if (!first) return;
-      yield* query((db) => db.insert(agentWorkspaces).values({ userId, clientId, memberId: first.memberId }).onConflictDoNothing());
-    }),
-  );
 
 /** How stale the stored "last used" may get before an MCP call writes it again. */
 const USE_THROTTLE_MS = 60_000;

@@ -38,6 +38,10 @@ let location = r.headers.get("location") ?? "";
 step("authorize →", location);
 if (location.startsWith("/consent") || location.includes("/consent?")) {
   const oauthQuery = location.split("?")[1]!;
+  // As the consent page does on Allow: bind the agent to the chosen workspace, then post the consent.
+  r = await req(`/api/agents/${client.client_id}/workspace`, { method: "POST", headers: { "x-specline-workspace": workspace } });
+  step("bind to workspace", `${r.status} ${await r.text()}`);
+  if (!r.ok) throw new Error("Binding the agent to the workspace failed.");
   r = await req("/api/auth/oauth2/consent", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ accept: true, oauth_query: oauthQuery }) });
   const body = await r.json() as { url?: string; redirect_uri?: string };
   location = body.url ?? body.redirect_uri ?? r.headers.get("location") ?? "";

@@ -2,7 +2,7 @@ import * as Cloudflare from "@alchemy.run/cloudflare";
 import { Api, type Actor, type Me, WORKSPACE_HEADER } from "@specline/contract";
 import {
   agentMember,
-  bindOnFirstUse,
+  bindAgent,
   changeRole,
   connectedAgents,
   createWorkspace,
@@ -118,8 +118,8 @@ const revisionParam = (value: string | undefined) =>
 
 /**
  * The member behind an OAuth access token, acting as an agent: the one its connection is bound to,
- * in that member's workspace. "disconnected" when there is no such member any more (the agent was
- * disconnected, or the member removed): its JWT is still valid, but what it acted for is gone. Also
+ * in that member's workspace. "disconnected" when there is no such member (the agent was disconnected,
+ * the member removed, or the connection was never bound): its JWT is still valid, but it acts for no one. Also
  * notes when the agent was last used, for Settings.
  */
 const agentActor = async (db: Database, claims: Record<string, unknown>): Promise<Actor | "disconnected" | null> => {
@@ -128,8 +128,6 @@ const agentActor = async (db: Database, claims: Record<string, unknown>): Promis
   if (!userId) return null;
   const clientId = typeof claims.azp === "string" ? claims.azp : typeof claims.client_id === "string" ? claims.client_id : null;
   if (!clientId) return "disconnected";
-  // TEMPORARY until the consent page binds (plan Task 13): binds an allowed connection that has no binding yet.
-  await run(bindOnFirstUse(userId, clientId));
   const member = await run(agentMember(userId, clientId));
   if (!member) return "disconnected";
   const [client] = await db.select({ name: oauthClient.name }).from(oauthClient).where(eq(oauthClient.clientId, clientId));
@@ -237,6 +235,7 @@ export default Cloudflare.Worker(
         .handle("removeMember", ({ params }) => asMember((actor) => removeMember(actor, params.id)))
         .handle("disconnectAgent", ({ params }) => asMember((actor) => disconnectAgent(actor, params.clientId)))
         .handle("renameAgent", ({ params, payload }) => asMember((actor) => renameAgent(actor, params.clientId, payload.name)))
+        .handle("bindAgent", ({ params }) => asMember((actor, { userId }) => bindAgent(actor, userId, params.clientId)))
         .handle("disconnectMemberAgent", ({ params }) => asMember((actor) => disconnectMemberAgent(actor, params.id, params.clientId))),
     );
 
