@@ -26,17 +26,23 @@ describe("place", () => {
   const viewport = { width: 1000, height: 800 };
   const card = { width: 360, height: 200 };
   it("puts the card below the passage, lined up with it", () => {
-    expect(place(box(100, 100, 400, 120), card, viewport)).toEqual({ left: 100, top: 128, height: 200 });
+    expect(place(box(100, 100, 400, 120), card, viewport)).toEqual({ left: 100, top: 128, height: 200, side: "below" });
   });
   it("puts it above when it does not fit below", () => {
-    expect(place(box(100, 700, 400, 720), card, viewport)).toEqual({ left: 100, top: 492, height: 200 });
+    expect(place(box(100, 700, 400, 720), card, viewport)).toEqual({ left: 100, top: 492, height: 200, side: "above" });
   });
   it("takes the roomier side, cut to the room there, when it fits neither", () => {
-    expect(place(box(100, 150, 400, 600), card, viewport)).toEqual({ left: 100, top: 608, height: 184 });
-    expect(place(box(100, 200, 400, 700), card, viewport)).toEqual({ left: 100, top: 8, height: 184 });
+    expect(place(box(100, 150, 400, 600), card, viewport)).toEqual({ left: 100, top: 608, height: 184, side: "below" });
+    expect(place(box(100, 200, 400, 700), card, viewport)).toEqual({ left: 100, top: 8, height: 184, side: "above" });
   });
   it("never cuts the card to less than a few lines", () => {
-    expect(place(box(100, 100, 400, 790), card, viewport)).toEqual({ left: 100, top: -68, height: 160 });
+    expect(place(box(100, 100, 400, 790), card, viewport)).toEqual({ left: 100, top: -68, height: 160, side: "above" });
+  });
+  it("stays on the side it was given, cut to the room there, when the card grows", () => {
+    // Placed below with room to spare, then grown past the room below: still below, scrolling.
+    expect(place(box(100, 500, 400, 520), { width: 360, height: 400 }, viewport, "below")).toEqual({ left: 100, top: 528, height: 264, side: "below" });
+    // Placed above, grown: still above, its bottom edge stays by the passage.
+    expect(place(box(100, 700, 400, 720), { width: 360, height: 300 }, viewport, "above")).toEqual({ left: 100, top: 392, height: 300, side: "above" });
   });
   it("keeps the card inside the viewport sideways", () => {
     expect(place(box(900, 100, 980, 120), card, viewport).left).toBe(632);

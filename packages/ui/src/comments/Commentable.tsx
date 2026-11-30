@@ -1,8 +1,8 @@
 import type { CommentThread, Quote } from "@specline/contract";
 import { createContext, type PointerEvent, type ReactNode, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { findRanges, paint, quoteFromRange, reveal, type Selected, visible } from "./dom";
-import { hitTest, place } from "./overlay";
+import { findRanges, paint, quoteFromRange, reveal, revealInBox, type Selected, visible } from "./dom";
+import { hitTest, place, type Side } from "./overlay";
 import { Bubble, type CommentActions, Composer, QuoteLine, ThreadCard } from "./Thread";
 
 /** How long the pointer rests on a passage before its card opens, and how long the card waits after the pointer leaves. */
@@ -295,6 +295,8 @@ export function Commentable({ threads, focused, onFocus, actions, children }: { 
   // The card floats over the page next to its passage, inside the viewport; placed again whenever it or the text changes size.
   const popAt = useRef(popRange);
   popAt.current = popRange;
+  // The side the card for this passage was first placed on; it keeps it while it grows or shrinks.
+  const popSide = useRef<{ range: unknown; side: Side } | null>(null);
   const placePop = useCallback(() => {
     const el = pop.current;
     const rect = popAt.current?.getBoundingClientRect();
@@ -302,10 +304,15 @@ export function Commentable({ threads, focused, onFocus, actions, children }: { 
     // Measured at its own height, not at what an earlier placement cut it to.
     el.style.height = "";
     const height = el.offsetHeight;
-    const at = place(rect, { width: el.offsetWidth, height }, { width: document.documentElement.clientWidth, height: innerHeight });
+    const kept = popSide.current && popSide.current.range === popAt.current ? popSide.current.side : undefined;
+    const at = place(rect, { width: el.offsetWidth, height }, { width: document.documentElement.clientWidth, height: innerHeight }, kept);
+    popSide.current = { range: popAt.current, side: at.side };
     el.style.left = `${at.left + scrollX}px`;
     el.style.top = `${at.top + scrollY}px`;
     if (at.height < height) el.style.height = `${at.height}px`;
+    // Cut to the room it has, it scrolls: keep an open list of people to mention in view.
+    const people = el.querySelector<HTMLElement>(".c-mentions");
+    if (people) revealInBox(people);
     el.style.visibility = "visible";
     // Focus waits for the card to be placed: a hidden card cannot take it, and an unplaced one would scroll the page.
     if (focusPop.current) {

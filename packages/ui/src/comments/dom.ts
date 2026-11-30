@@ -118,3 +118,13 @@ export function reveal(range: Range, smooth: boolean) {
   const rect = range.getBoundingClientRect();
   if (rect.top < 80 || rect.bottom > innerHeight - 40) window.scrollTo({ top: rect.top + scrollY - innerHeight / 3, behavior: smooth ? "smooth" : "auto" });
 }
+
+/** Scrolls `el` into view inside the nearest box around it that scrolls (a card, a panel), never the page. */
+export function revealInBox(el: HTMLElement) {
+  let box = el.parentElement;
+  while (box && box !== document.body && !/(auto|scroll)/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
+  if (!box || box === document.body) return;
+  const top = el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
+  if (top < box.scrollTop) box.scrollTop = top;
+  else if (top + el.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = top + el.offsetHeight - box.clientHeight;
+}

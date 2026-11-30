@@ -2,6 +2,7 @@ import { type Comment, type CommentThread, type Quote, REACTIONS, type ReactionE
 import { createContext, type FormEvent, Fragment, type KeyboardEvent, type MouseEvent, useContext, useId, useLayoutEffect, useRef, useState } from "react";
 import { Avatar } from "../app/Avatar";
 import { ago, Button } from "../app/primitives";
+import { revealInBox } from "./dom";
 import { encodeMentions, insertMention, justPicked, matchPeople, mentionAt, type MentionPerson, type MentionQuery } from "./mentions";
 
 /** What the comments can do; the app wires these to the API. Each rejects with a readable error. */
@@ -58,9 +59,10 @@ export function Composer({ label, placeholder, submit, onSubmit, onCancel, autoF
   const lastPick = useRef<{ start: number; name: string } | null>(null);
   const list = useRef<HTMLUListElement>(null);
   const listOpen = options.length > 0;
-  // In a short or scrolled panel the list can open below the edge; bring it into view.
+  // In a short or scrolled card or panel the list can open below its edge; bring it into view there,
+  // without scrolling the page, which would move the passage the card is placed by.
   useLayoutEffect(() => {
-    if (listOpen) list.current?.scrollIntoView({ block: "nearest" });
+    if (listOpen && list.current) revealInBox(list.current);
   }, [listOpen]);
 
   const track = (el: HTMLTextAreaElement) => {

@@ -28,18 +28,21 @@ export function hitTest(targets: ReadonlyArray<{ id: string; rects: ArrayLike<Bo
 
 const MIN_HEIGHT = 160;
 
+export type Side = "below" | "above";
+
 /**
  * Where a card goes for a passage: below it when it fits, else above it when that fits, else on the
  * roomier side, cut to the room there (`height`; the card scrolls). Lined up with the passage's left
- * edge and kept `margin` inside the viewport.
+ * edge and kept `margin` inside the viewport. Given a `side`, it stays on that side, so a card that
+ * grows while open (a list of people to mention) does not jump over the passage.
  */
-export function place(anchor: Box, card: { width: number; height: number }, viewport: { width: number; height: number }, gap = 8, margin = 8): { left: number; top: number; height: number } {
+export function place(anchor: Box, card: { width: number; height: number }, viewport: { width: number; height: number }, side?: Side, gap = 8, margin = 8): { left: number; top: number; height: number; side: Side } {
   const roomBelow = viewport.height - margin - anchor.bottom - gap;
   const roomAbove = anchor.top - gap - margin;
-  const below = card.height <= roomBelow || (card.height > roomAbove && roomBelow >= roomAbove);
+  const below = side ? side === "below" : card.height <= roomBelow || (card.height > roomAbove && roomBelow >= roomAbove);
   // Never cut to less than a few lines, even with the passage at the viewport's edge.
   const height = Math.min(card.height, Math.max(MIN_HEIGHT, below ? roomBelow : roomAbove));
   const top = below ? anchor.bottom + gap : anchor.top - gap - height;
   const left = Math.max(margin, Math.min(anchor.left, viewport.width - card.width - margin));
-  return { left, top, height };
+  return { left, top, height, side: below ? "below" : "above" };
 }
