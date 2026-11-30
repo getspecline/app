@@ -243,6 +243,7 @@ export function Spec() {
     <MentionPeople.Provider value={people.data ?? []}>
       <section className="wrap">
         <SpecHero
+          kind={doc.type}
           title={doc.title}
           summary={doc.summary}
         />

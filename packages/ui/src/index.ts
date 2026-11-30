@@ -2,7 +2,7 @@
 export { Avatar, pixelAvatar } from "./app/Avatar";
 export { Inbox, NotificationItem, notificationText } from "./app/Inbox";
 export { Menu } from "./app/Menu";
-export { AgentMark, ago, Button, CommentCount, type DocStatus, Empty, Field, formatDate, LiveActivity, Loading, Mark, PageHead, Problem, Segmented, STATUS_LABEL, StatusPill, Tag, usedAgo } from "./app/primitives";
+export { AgentMark, ago, Button, CommentCount, type DocKind, DocKindBadge, type DocStatus, Empty, Field, formatDate, KIND_LABEL, LiveActivity, Loading, Mark, PageHead, Problem, Segmented, STATUS_LABEL, StatusPill, Tag, usedAgo } from "./app/primitives";
 export { Select, type SelectOption } from "./app/Select";
 export { type TabItem, Tabs } from "./app/Tabs";
 export { TopBar } from "./app/TopBar";

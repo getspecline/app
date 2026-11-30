@@ -1,16 +1,17 @@
 import { type ReactNode, useState } from "react";
 import { Dialog } from "../app/Dialog";
 import { Menu } from "../app/Menu";
-import { Button, type DocStatus, Field, STATUS_LABEL, StatusPill } from "../app/primitives";
+import { Button, type DocKind, DocKindBadge, type DocStatus, Field, STATUS_LABEL, StatusPill } from "../app/primitives";
 import { Tabs } from "../app/Tabs";
 import { Bubble } from "../comments/Thread";
 import { Markdown } from "./Markdown";
 import { slug } from "./rehype-specline";
 
 /** The spec's head: its title and its one-line summary. */
-export function SpecHero({ title, summary }: { title: string; summary?: string }) {
+export function SpecHero({ title, summary, kind }: { title: string; summary?: string; kind?: DocKind }) {
   return (
-    <div className="hero">
+    <div className="hero" data-kind={kind}>
+      {kind ? <DocKindBadge kind={kind} label /> : null}
       <h1>{title}</h1>
       {summary ? <p className="summary">{summary}</p> : null}
     </div>

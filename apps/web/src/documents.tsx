@@ -1,5 +1,5 @@
 import type { DocumentSummary } from "@specline/contract";
-import { ago, Avatar, CommentCount, LiveActivity, StatusPill, Tag } from "@specline/ui";
+import { ago, Avatar, CommentCount, DocKindBadge, LiveActivity, StatusPill } from "@specline/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
@@ -48,8 +48,8 @@ export function DocRow({ doc, detail = "path", lead, depth = 0, children }: { do
           {lead}
           <div className="doc-text">
             <span className="doc-name">
+              <DocKindBadge kind={doc.type} />
               <DocLink doc={doc} />
-              {doc.type === "research" ? <Tag tone="lilac">Research</Tag> : null}
             </span>
             {sub ? <small>{sub}</small> : null}
           </div>

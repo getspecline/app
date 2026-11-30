@@ -1,5 +1,5 @@
 import type { DocumentSummary } from "@specline/contract";
-import { CommentCount, Loading, PageHead, Problem } from "@specline/ui";
+import { CommentCount, DocKindBadge, Loading, PageHead, Problem } from "@specline/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
@@ -14,6 +14,7 @@ function ReviewRow({ doc }: { doc: DocumentSummary }) {
   return (
     <li>
       <Link className="review-row" to="/$workspace/specs/$slug" params={{ workspace, slug: doc.slug }}>
+        <DocKindBadge kind={doc.type} />
         <span className="review-row-main">
           <b>{doc.title}</b>
           <small>{[doc.path.join(" / "), doc.summary].filter(Boolean).join(" · ")}</small>

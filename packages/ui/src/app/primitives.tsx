@@ -139,3 +139,31 @@ export function AgentMark() {
     </span>
   );
 }
+
+export type DocKind = "spec" | "research";
+export const KIND_LABEL: Record<DocKind, string> = { spec: "Specification", research: "Research" };
+
+/**
+ * What kind of document it is, at a glance: a specification (lilac, a ruled page) or research
+ * (butter, a magnifier). With `label` it also says so in words.
+ */
+export function DocKindBadge({ kind, label }: { kind: DocKind; label?: boolean }) {
+  return (
+    <span className="doc-kind" data-kind={kind} title={label ? undefined : KIND_LABEL[kind]}>
+      <svg viewBox="0 0 16 16" aria-hidden="true">
+        {kind === "spec" ? (
+          <>
+            <path d="M4 1.75h5.5L12.5 4.75v9.5H4z" />
+            <path d="M9.25 1.75v3.25h3.25M6.25 8h4M6.25 10.75h4" />
+          </>
+        ) : (
+          <>
+            <circle cx="7" cy="7" r="4.25" />
+            <path d="M10.25 10.25l3.5 3.5M5.25 7.5c.25-1.25 1-2 2.25-2.25" />
+          </>
+        )}
+      </svg>
+      {label ? <span>{KIND_LABEL[kind]}</span> : <span className="visually-hidden">{KIND_LABEL[kind]}</span>}
+    </span>
+  );
+}
