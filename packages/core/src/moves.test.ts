@@ -5,11 +5,12 @@ import { Client } from "pg";
 import { beforeAll, describe, expect, it } from "vitest";
 import { listThreads } from "./comments.ts";
 import { createDocument, decide, getDocument, rejectDocument, reopenDocument, requestReview, submitRevision, withdrawReview } from "./documents.ts";
-import { addMember } from "./members.ts";
 import { listNotifications, markNotificationRead } from "./notifications.ts";
 import { testDatabase } from "./test/db.ts";
+import { testMember, testWorkspace } from "./test/workspace.ts";
 
 const db = await testDatabase();
+let ws: { id: string; slug: string };
 
 /** Owns every document here; a plain member. */
 let ilse: Actor;
@@ -41,7 +42,7 @@ const outcome = async <A, E>(effect: Effect.Effect<A, E, any>) => {
   return { error: error && "error" in error ? (error.error as { _tag: string }) : undefined };
 };
 
-const latest = (actor: Actor, id: string) => db.run(getDocument(id, { revision: "latest", actor }));
+const latest = (actor: Actor, id: string) => db.run(getDocument(actor, id, { revision: "latest" }));
 const draft = async (title: string) => (await db.run(createDocument(ilse, spec(title)))).id;
 const inReview = async (title: string) => {
   const id = await draft(title);
@@ -50,17 +51,18 @@ const inReview = async (title: string) => {
 };
 
 beforeAll(async () => {
+  ws = await db.run(testWorkspace("moves"));
   const [a, b, c] = await db.run(
     Effect.all([
-      addMember({ email: "ilse@frontyr.example", name: "Ilse Brandt", role: "member" }),
-      addMember({ email: "tomas@frontyr.example", name: "Tomás Reyes", role: "admin" }),
-      addMember({ email: "mira@frontyr.example", name: "Mira Okafor", role: "member" }),
+      testMember(ws.id, { email: "ilse@frontyr.example", name: "Ilse Brandt", role: "member" }),
+      testMember(ws.id, { email: "tomas@frontyr.example", name: "Tomás Reyes", role: "admin" }),
+      testMember(ws.id, { email: "mira@frontyr.example", name: "Mira Okafor", role: "member" }),
     ]),
   );
-  ilse = { memberId: a.id, name: a.name, role: "member", viaAgent: false, clientName: null };
+  ilse = a;
   ilseAgent = { ...ilse, viaAgent: true, clientName: "Claude Code" };
-  tomas = { memberId: b.id, name: b.name, role: "admin", viaAgent: false, clientName: null };
-  mira = { memberId: c.id, name: c.name, role: "member", viaAgent: false, clientName: null };
+  tomas = b;
+  mira = c;
 });
 
 describe("moves", () => {

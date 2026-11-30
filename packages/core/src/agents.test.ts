@@ -5,10 +5,12 @@ import type { Actor } from "@specline/contract";
 import { agentConnected, connectedAgents, disconnectAgent, disconnectMemberAgent, everConnectedAgent, recordAgentUse, renameAgent } from "./agents.ts";
 import { oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken, user } from "./db/auth-schema.ts";
 import { query } from "./db/index.ts";
-import { addMember, linkUser, listTeam } from "./members.ts";
+import { listTeam } from "./members.ts";
 import { testDatabase } from "./test/db.ts";
+import { testMember, testWorkspace } from "./test/workspace.ts";
 
 const db = await testDatabase();
+let ws: { id: string; slug: string };
 let memberId: string;
 let ottoId: string;
 let ilse: Actor;
@@ -17,8 +19,9 @@ const now = new Date();
 const later = new Date(Date.now() + 3600_000);
 
 beforeAll(async () => {
-  const member = await db.run(addMember({ email: "ilse@frontyr.example", name: "Ilse", role: "admin" }));
-  memberId = member.id;
+  ws = await db.run(testWorkspace("agents"));
+  ilse = await db.run(testMember(ws.id, { email: "ilse@frontyr.example", name: "Ilse", role: "admin", userId: "u1" }));
+  memberId = ilse.memberId;
   await db.run(
     query(async (d) => {
       await d.insert(user).values({ id: "u1", name: "Ilse", email: "ilse@frontyr.example" });
@@ -30,12 +33,9 @@ beforeAll(async () => {
       }
     }),
   );
-  await db.run(linkUser(member.id, "u1"));
-  ilse = { memberId, name: "Ilse", role: "admin", viaAgent: false, clientName: null };
 
-  const other = await db.run(addMember({ email: "otto@frontyr.example", name: "Otto", role: "member" }));
-  ottoId = other.id;
-  otto = { memberId: ottoId, name: "Otto", role: "member", viaAgent: false, clientName: null };
+  otto = await db.run(testMember(ws.id, { email: "otto@frontyr.example", name: "Otto", role: "member", userId: "u2" }));
+  ottoId = otto.memberId;
   await db.run(
     query(async (d) => {
       await d.insert(user).values({ id: "u2", name: "Otto", email: "otto@frontyr.example" });
@@ -46,7 +46,6 @@ beforeAll(async () => {
       }
     }),
   );
-  await db.run(linkUser(ottoId, "u2"));
 });
 
 const errorTag = (exit: Exit.Exit<unknown, unknown>) => {
@@ -56,14 +55,14 @@ const errorTag = (exit: Exit.Exit<unknown, unknown>) => {
 
 describe("disconnectAgent", () => {
   it("lists connected agents with their client id", async () => {
-    const agents = await db.run(connectedAgents(memberId));
+    const agents = await db.run(connectedAgents(ilse));
     expect(agents.map((a) => [a.name, a.clientId]).sort()).toEqual([["Claude Code", "c1"], ["Cursor", "c2"]]);
     expect(await db.run(agentConnected("u1", "c1"))).toBe(true);
   });
 
   it("revokes one agent: its consent goes, its tokens are revoked, the other agent stays", async () => {
-    expect(await db.run(disconnectAgent(memberId, "c1"))).toEqual({ clientId: "c1" });
-    expect((await db.run(connectedAgents(memberId))).map((a) => a.clientId)).toEqual(["c2"]);
+    expect(await db.run(disconnectAgent(ilse, "c1"))).toEqual({ clientId: "c1" });
+    expect((await db.run(connectedAgents(ilse))).map((a) => a.clientId)).toEqual(["c2"]);
     expect(await db.run(agentConnected("u1", "c1"))).toBe(false);
     expect(await db.run(agentConnected("u1", "c2"))).toBe(true);
     const [refresh] = await db.run(query((d) => d.select().from(oauthRefreshToken).where(eq(oauthRefreshToken.id, "r-c1"))));
@@ -71,7 +70,7 @@ describe("disconnectAgent", () => {
   });
 
   it("refuses an agent the member has not connected", async () => {
-    expect(errorTag(await db.exit(disconnectAgent(memberId, "c1")))).toBe("NotFound");
+    expect(errorTag(await db.exit(disconnectAgent(ilse, "c1")))).toBe("NotFound");
   });
 });
 
@@ -79,7 +78,7 @@ describe("renameAgent", () => {
   it("names an agent; the client name stays alongside", async () => {
     const renamed = await db.run(renameAgent(otto, "c3", "  Claude Code on my laptop "));
     expect(renamed).toMatchObject({ clientId: "c3", name: "Claude Code on my laptop", clientName: "Claude Code" });
-    const agents = await db.run(connectedAgents(ottoId));
+    const agents = await db.run(connectedAgents(otto));
     expect(agents.find((a) => a.clientId === "c3")).toMatchObject({ name: "Claude Code on my laptop", clientName: "Claude Code" });
     expect(agents.find((a) => a.clientId === "c4")).toMatchObject({ name: "Claude Code", clientName: "Claude Code" });
   });
@@ -105,7 +104,7 @@ describe("renameAgent", () => {
 
 describe("agents across the team", () => {
   it("lists every member with their agents", async () => {
-    const team = await db.run(listTeam);
+    const team = await db.run(listTeam(ilse));
     const byName = Object.fromEntries(team.map((m) => [m.name, m.agents.map((a) => [a.clientId, a.name, a.clientName])]));
     expect(byName.Ilse).toEqual([["c2", "Cursor", "Cursor"]]);
     expect(byName.Otto!.sort()).toEqual([["c3", "Laptop", "Claude Code"], ["c4", "Claude Code", "Claude Code"]]);
@@ -124,7 +123,7 @@ describe("agents across the team", () => {
   it("an admin can disconnect anyone's; the agent's name goes with it", async () => {
     expect(await db.run(disconnectMemberAgent(ilse, ottoId, "c3"))).toEqual({ clientId: "c3" });
     expect(await db.run(agentConnected("u2", "c3"))).toBe(false);
-    expect(await db.run(connectedAgents(ottoId))).toEqual([]);
+    expect(await db.run(connectedAgents(otto))).toEqual([]);
     expect(errorTag(await db.exit(disconnectMemberAgent(ilse, ottoId, "c3")))).toBe("NotFound");
   });
 
@@ -134,26 +133,26 @@ describe("agents across the team", () => {
 });
 
 describe("recordAgentUse", () => {
-  const usedAt = async () => (await db.run(connectedAgents(memberId))).find((a) => a.clientId === "c2")!.lastUsedAt;
+  const usedAt = async () => (await db.run(connectedAgents(ilse))).find((a) => a.clientId === "c2")!.lastUsedAt;
 
   it("is null until the agent makes a call, then records when", async () => {
     expect(await usedAt()).toBeNull();
     const first = new Date("2026-03-01T10:00:00Z");
-    await db.run(recordAgentUse(memberId, "c2", first));
+    await db.run(recordAgentUse(ilse, "c2", first));
     expect(await usedAt()).toBe(first.toISOString());
   });
 
   it("writes at most once a minute", async () => {
-    await db.run(recordAgentUse(memberId, "c2", new Date("2026-03-01T10:00:40Z")));
+    await db.run(recordAgentUse(ilse, "c2", new Date("2026-03-01T10:00:40Z")));
     expect(await usedAt()).toBe("2026-03-01T10:00:00.000Z");
-    await db.run(recordAgentUse(memberId, "c2", new Date("2026-03-01T10:01:01Z")));
+    await db.run(recordAgentUse(ilse, "c2", new Date("2026-03-01T10:01:01Z")));
     expect(await usedAt()).toBe("2026-03-01T10:01:01.000Z");
   });
 
   it("keeps the agent's custom name, and shows on the team page", async () => {
     await db.run(renameAgent(ilse, "c2", "Cursor at work"));
-    await db.run(recordAgentUse(memberId, "c2", new Date("2026-03-01T11:00:00Z")));
-    const [agent] = (await db.run(listTeam)).find((m) => m.id === memberId)!.agents;
+    await db.run(recordAgentUse(ilse, "c2", new Date("2026-03-01T11:00:00Z")));
+    const [agent] = (await db.run(listTeam(ilse))).find((m) => m.id === memberId)!.agents;
     expect(agent).toMatchObject({ name: "Cursor at work", lastUsedAt: "2026-03-01T11:00:00.000Z" });
     await db.run(renameAgent(ilse, "c2", null));
   });
@@ -161,9 +160,9 @@ describe("recordAgentUse", () => {
 
 describe("everConnectedAgent", () => {
   it("stays true after every agent is disconnected, and is false for someone who never connected one", async () => {
-    expect(await db.run(connectedAgents(ottoId))).toEqual([]);
-    expect(await db.run(everConnectedAgent(ottoId))).toBe(true);
-    const newcomer = await db.run(addMember({ email: "nell@frontyr.example", name: "Nell", role: "member" }));
-    expect(await db.run(everConnectedAgent(newcomer.id))).toBe(false);
+    expect(await db.run(connectedAgents(otto))).toEqual([]);
+    expect(await db.run(everConnectedAgent(otto))).toBe(true);
+    const newcomer = await db.run(testMember(ws.id, { email: "nell@frontyr.example", name: "Nell", role: "member" }));
+    expect(await db.run(everConnectedAgent(newcomer))).toBe(false);
   });
 });

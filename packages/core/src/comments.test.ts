@@ -4,10 +4,11 @@ import * as Exit from "effect/Exit";
 import { beforeAll, describe, expect, it } from "vitest";
 import { deleteComment, listThreads, reply, setResolved, startThread, toggleReaction } from "./comments.ts";
 import { createDocument, decide, getDocument, listDocuments, requestReview, submitRevision } from "./documents.ts";
-import { addMember } from "./members.ts";
 import { testDatabase } from "./test/db.ts";
+import { testMember, testWorkspace } from "./test/workspace.ts";
 
 const db = await testDatabase();
+let ws: { id: string; slug: string };
 
 let ilse: Actor;
 let ilseAgent: Actor;
@@ -41,17 +42,18 @@ const outcome = async <A, E>(effect: Effect.Effect<A, E, any>) => {
 const quote = (text: string) => ({ text, prefix: "", suffix: "" });
 
 beforeAll(async () => {
+  ws = await db.run(testWorkspace("comments"));
   const [a, b, c] = await db.run(
     Effect.all([
-      addMember({ email: "ilse@frontyr.example", name: "Ilse Brandt", role: "member" }),
-      addMember({ email: "tomas@frontyr.example", name: "Tomás Reyes", role: "admin" }),
-      addMember({ email: "ana@frontyr.example", name: "Ana Silva", role: "member" }),
+      testMember(ws.id, { email: "ilse@frontyr.example", name: "Ilse Brandt", role: "member" }),
+      testMember(ws.id, { email: "tomas@frontyr.example", name: "Tomás Reyes", role: "admin" }),
+      testMember(ws.id, { email: "ana@frontyr.example", name: "Ana Silva", role: "member" }),
     ]),
   );
-  ilse = { memberId: a.id, name: a.name, role: "member", viaAgent: false, clientName: null };
+  ilse = a;
   ilseAgent = { ...ilse, viaAgent: true, clientName: "Claude Code" };
-  tomas = { memberId: b.id, name: b.name, role: "admin", viaAgent: false, clientName: null };
-  ana = { memberId: c.id, name: c.name, role: "member", viaAgent: false, clientName: null };
+  tomas = b;
+  ana = c;
   slug = (await db.run(createDocument(ilse, spec("Held until a second person approves.")))).slug;
 });
 
@@ -105,7 +107,7 @@ describe("startThread", () => {
   it("counts open threads on the document summary", async () => {
     const summary = (await db.run(listDocuments(ana))).find((d) => d.slug === slug)!;
     expect(summary.openThreads).toBe(3);
-    expect((await db.run(getDocument(slug))).document.openThreads).toBe(3);
+    expect((await db.run(getDocument(ana, slug))).document.openThreads).toBe(3);
   });
 });
 
@@ -127,8 +129,7 @@ describe("reply", () => {
 describe("setResolved", () => {
   it("lets the thread author, the document owner or an admin resolve, and anyone reopen", async () => {
     const thread = await db.run(startThread(ana, slug, { part: "design", section: "overview", body: "Resolve me" }));
-    const other = await db.run(addMember({ email: "zed@frontyr.example", name: "Zed", role: "member" }));
-    const zed: Actor = { memberId: other.id, name: "Zed", role: "member", viaAgent: false, clientName: null };
+    const zed = await db.run(testMember(ws.id, { email: "zed@frontyr.example", name: "Zed", role: "member" }));
 
     expect((await outcome(setResolved(zed, thread.id, true))).error?._tag).toBe("NotAllowed");
     for (const who of [ana, ilse, tomas]) {
@@ -272,7 +273,7 @@ describe("requesting changes", () => {
     const doc = await inReview();
     await db.run(startThread(ana, doc, { part: "design", section: "behaviour", quote: quote("second person"), body: "Which person?" }));
     expect(await db.run(decide(ana, doc, "changes_requested"))).toMatchObject({ status: "in_progress", threadId: null });
-    const view = await db.run(getDocument(doc, { revision: "latest" }));
+    const view = await db.run(getDocument(ana, doc, { revision: "latest" }));
     expect(view.reviews[0]).toMatchObject({ decision: "changes_requested", reason: null });
     expect(await db.run(listThreads(ana, doc))).toHaveLength(1);
   });
@@ -293,7 +294,7 @@ describe("requesting changes", () => {
       revisionNumber: 1,
     });
     expect(thread!.comments[0]).toMatchObject({ body: "Split the limits into their own tab.", author: { name: "Ana Silva" }, viaAgent: false });
-    const view = await db.run(getDocument(doc, { revision: "latest" }));
+    const view = await db.run(getDocument(ana, doc, { revision: "latest" }));
     expect(view.reviews[0]!.reason).toBe("Split the limits into their own tab.");
     expect(view.document.openThreads).toBe(1);
   });

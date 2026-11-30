@@ -1,5 +1,5 @@
 import { type Actor, InvalidInput, NotFound } from "@specline/contract";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import { query, schema } from "./db/index.ts";
 
@@ -31,6 +31,7 @@ export const saveFile = (actor: Actor, input: { filename: string; contentType?: 
       db
         .insert(schema.files)
         .values({
+          workspaceId: actor.workspaceId,
           filename: input.filename.slice(0, 200),
           contentType,
           size: input.bytes.byteLength,
@@ -43,7 +44,8 @@ export const saveFile = (actor: Actor, input: { filename: string; contentType?: 
     return { id: row!.id, url: `/files/${row!.id}`, contentType };
   });
 
-export const getFile = (id: string) =>
-  query((db) => db.select().from(schema.files).where(eq(schema.files.id, id))).pipe(
+/** A file of the actor's workspace. One elsewhere is not found. */
+export const getFile = (actor: Actor, id: string) =>
+  query((db) => db.select().from(schema.files).where(and(eq(schema.files.id, id), eq(schema.files.workspaceId, actor.workspaceId)))).pipe(
     Effect.flatMap((rows) => (rows[0] ? Effect.succeed(rows[0]) : Effect.fail(new NotFound({ what: "file", id })))),
   );

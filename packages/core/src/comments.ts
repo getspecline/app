@@ -20,7 +20,7 @@ import { query, schema, transaction } from "./db/index.ts";
 import { findDocument } from "./documents.ts";
 import { notify } from "./notifications.ts";
 
-const { commentThreads, comments, commentReactions, members, revisions, sections } = schema;
+const { commentThreads, comments, commentReactions, documents, members, revisions, sections } = schema;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_BODY = 10_000;
@@ -49,16 +49,35 @@ const findRevision = (document: DocumentRow, want: RevisionChoice) =>
     return rows[0] ?? (yield* new NotFound({ what: "revision", id: `${document.slug}@${String(want)}` }));
   });
 
-const findThread = (id: string) =>
+/** A thread on a document of the actor's workspace. One elsewhere is not found. */
+const findThread = (actor: Actor, id: string) =>
   Effect.gen(function* () {
-    const rows = UUID.test(id) ? yield* query((db) => db.select().from(commentThreads).where(eq(commentThreads.id, id))) : [];
-    return rows[0] ?? (yield* new NotFound({ what: "comment thread", id }));
+    const rows = UUID.test(id)
+      ? yield* query((db) =>
+          db
+            .select({ thread: commentThreads })
+            .from(commentThreads)
+            .innerJoin(documents, eq(documents.id, commentThreads.documentId))
+            .where(and(eq(commentThreads.id, id), eq(documents.workspaceId, actor.workspaceId))),
+        )
+      : [];
+    return rows[0]?.thread ?? (yield* new NotFound({ what: "comment thread", id }));
   });
 
-const findComment = (id: string) =>
+/** A comment in a thread on a document of the actor's workspace. One elsewhere, or deleted, is not found. */
+const findComment = (actor: Actor, id: string) =>
   Effect.gen(function* () {
-    const rows = UUID.test(id) ? yield* query((db) => db.select().from(comments).where(eq(comments.id, id))) : [];
-    const row = rows[0];
+    const rows = UUID.test(id)
+      ? yield* query((db) =>
+          db
+            .select({ comment: comments })
+            .from(comments)
+            .innerJoin(commentThreads, eq(commentThreads.id, comments.threadId))
+            .innerJoin(documents, eq(documents.id, commentThreads.documentId))
+            .where(and(eq(comments.id, id), eq(documents.workspaceId, actor.workspaceId))),
+        )
+      : [];
+    const row = rows[0]?.comment;
     return row && !row.deletedAt ? row : yield* new NotFound({ what: "comment", id });
   });
 
@@ -70,12 +89,17 @@ const checkBody = (body: string) =>
     return text;
   });
 
-/** The members a body mentions. Each has to be someone active here: a wrong id is a mistake in the comment. */
-const mentioned = (body: string) =>
+/** The members a body mentions. Each has to be someone active in the actor's workspace: a wrong id is a mistake in the comment. */
+const mentioned = (actor: Actor, body: string) =>
   Effect.gen(function* () {
     const ids = mentionedIds(body);
     if (ids.length === 0) return ids;
-    const found = yield* query((db) => db.select({ id: members.id }).from(members).where(and(inArray(members.id, ids), isNull(members.removedAt))));
+    const found = yield* query((db) =>
+      db
+        .select({ id: members.id })
+        .from(members)
+        .where(and(inArray(members.id, ids), eq(members.workspaceId, actor.workspaceId), isNull(members.removedAt))),
+    );
     const missing = ids.filter((id) => !found.some((m) => m.id === id));
     if (missing.length > 0) {
       return yield* new InvalidInput({
@@ -94,9 +118,11 @@ const mayResolve = (actor: Actor, thread: ThreadRow, document: DocumentRow) =>
 
 // ---------- Building the views ----------
 
-const names = query((db) => db.select({ id: members.id, name: members.name }).from(members)).pipe(
-  Effect.map((rows) => new Map(rows.map((r) => [r.id, r.name]))),
-);
+/** Every member of the actor's workspace by id, removed ones too. */
+const names = (actor: Actor) =>
+  query((db) => db.select({ id: members.id, name: members.name }).from(members).where(eq(members.workspaceId, actor.workspaceId))).pipe(
+    Effect.map((rows) => new Map(rows.map((r) => [r.id, r.name]))),
+  );
 
 const reactionsFor = (actor: Actor, commentIds: ReadonlyArray<string>) =>
   Effect.gen(function* () {
@@ -148,7 +174,7 @@ const threadViews = (actor: Actor, document: DocumentRow, revisionId: string, th
       ),
       query((db) => db.select().from(comments).where(inArray(comments.threadId, threadIds)).orderBy(asc(comments.createdAt), asc(comments.id))),
       query((db) => db.select({ id: revisions.id, number: revisions.number }).from(revisions).where(eq(revisions.documentId, document.id))),
-      names,
+      names(actor),
     ]);
     const reactions = yield* reactionsFor(actor, commentRows.map((c) => c.id));
     const revisionNumber = new Map(numbers.map((r) => [r.id, r.number]));
@@ -190,7 +216,7 @@ export interface ListThreadsOptions {
 /** Every thread on a document, oldest first, with whether its anchor still holds in the revision read. */
 export const listThreads = (actor: Actor, idOrSlug: string, options: ListThreadsOptions = {}) =>
   Effect.gen(function* () {
-    const document = yield* findDocument(idOrSlug);
+    const document = yield* findDocument(actor, idOrSlug);
     const revision = yield* findRevision(document, options.revision ?? "approved");
     const threads = yield* query((db) =>
       db
@@ -223,8 +249,8 @@ export const startThread = (actor: Actor, idOrSlug: string, input: StartThreadIn
   transaction(
     Effect.gen(function* () {
       const body = yield* checkBody(input.body);
-      const mentions = yield* mentioned(body);
-      const document = yield* findDocument(idOrSlug);
+      const mentions = yield* mentioned(actor, body);
+      const document = yield* findDocument(actor, idOrSlug);
       const revision = yield* findRevision(document, input.revision ?? "latest");
       const inPart = yield* query((db) =>
         db
@@ -298,8 +324,8 @@ export const reply = (actor: Actor, threadId: string, body: string) =>
   transaction(
     Effect.gen(function* () {
       const text = yield* checkBody(body);
-      const mentions = yield* mentioned(text);
-      const thread = yield* findThread(threadId);
+      const mentions = yield* mentioned(actor, text);
+      const thread = yield* findThread(actor, threadId);
       const before = yield* query((db) => db.selectDistinct({ authorId: comments.authorId }).from(comments).where(eq(comments.threadId, thread.id)));
       const [row] = yield* query((db) =>
         db
@@ -312,7 +338,7 @@ export const reply = (actor: Actor, threadId: string, body: string) =>
       yield* notify(actor, mentions, { kind: "mentioned", ...about }, actor.viaAgent);
       // Everyone else who started or replied in the thread so far hears about the reply.
       yield* notify(actor, [thread.authorId, ...before.map((c) => c.authorId)].filter((id) => !mentions.includes(id)), { kind: "replied", ...about });
-      return commentView(actor, row!, yield* names, []);
+      return commentView(actor, row!, yield* names(actor), []);
     }),
   );
 
@@ -321,8 +347,8 @@ export const setResolved = (actor: Actor, threadId: string, resolved: boolean) =
   transaction(
     Effect.gen(function* () {
       yield* notAgent(actor, resolved ? "resolve comments; reply saying how you addressed it" : "reopen comments");
-      const thread = yield* findThread(threadId);
-      const document = yield* findDocument(thread.documentId);
+      const thread = yield* findThread(actor, threadId);
+      const document = yield* findDocument(actor, thread.documentId);
       if (resolved && !mayResolve(actor, thread, document)) {
         return yield* new NotAllowed({ reason: "Only whoever started the thread, the document's owner or an admin can resolve it." });
       }
@@ -333,7 +359,7 @@ export const setResolved = (actor: Actor, threadId: string, resolved: boolean) =
         yield* query((db) => db.update(commentThreads).set({ resolvedAt, resolvedBy }).where(eq(commentThreads.id, thread.id)));
         if (resolved) yield* notify(actor, [thread.authorId], { kind: "resolved", documentId: document.id, threadId: thread.id });
       }
-      const people = yield* names;
+      const people = yield* names(actor);
       return {
         id: thread.id,
         resolved: resolvedAt && resolvedBy ? { by: { id: resolvedBy, name: people.get(resolvedBy) ?? "Unknown" }, at: resolvedAt.toISOString() } : null,
@@ -349,7 +375,7 @@ export const toggleReaction = (actor: Actor, commentId: string, emoji: string) =
       if (!(REACTIONS as ReadonlyArray<string>).includes(emoji)) {
         return yield* new InvalidInput({ reason: `Use one of ${REACTIONS.join(" ")}.` });
       }
-      const comment = yield* findComment(commentId);
+      const comment = yield* findComment(actor, commentId);
       const mine = and(eq(commentReactions.commentId, comment.id), eq(commentReactions.memberId, actor.memberId), eq(commentReactions.emoji, emoji));
       const removed = yield* query((db) => db.delete(commentReactions).where(mine).returning({ id: commentReactions.id }));
       if (removed.length === 0) {
@@ -368,7 +394,7 @@ export const deleteComment = (actor: Actor, commentId: string) =>
   transaction(
     Effect.gen(function* () {
       yield* notAgent(actor, "delete comments");
-      const comment = yield* findComment(commentId);
+      const comment = yield* findComment(actor, commentId);
       if (comment.authorId !== actor.memberId) return yield* new NotAllowed({ reason: "You can only delete your own comments." });
 
       const all = yield* query((db) =>

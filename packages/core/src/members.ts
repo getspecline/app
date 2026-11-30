@@ -9,46 +9,34 @@ export type Member = typeof schema.members.$inferSelect;
 
 const { members } = schema;
 const active = isNull(members.removedAt);
+/** Active members of the actor's workspace. Every read of `members` here goes through this. */
+const inWorkspace = (actor: Actor) => and(eq(members.workspaceId, actor.workspaceId), active);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export const addMember = (input: { email: string; name: string; role: Role }) =>
-  query((db) => db.insert(members).values({ ...input, email: input.email.toLowerCase() }).returning()).pipe(
+/** Adds someone to a workspace. For the `member:add` script and inviting; checks nothing. */
+export const addMember = (workspaceId: string, input: { email: string; name: string; role: Role }) =>
+  query((db) => db.insert(members).values({ ...input, workspaceId, email: input.email.toLowerCase() }).returning()).pipe(
     Effect.map((rows) => rows[0]!),
   );
 
-/** An active member by email. Removed members are not found, so they cannot create an account. */
-export const memberByEmail = (email: string) =>
-  query((db) => db.select().from(members).where(and(eq(members.email, email.toLowerCase()), active))).pipe(
-    Effect.flatMap((rows) => (rows[0] ? Effect.succeed(rows[0]) : Effect.fail(new NotFound({ what: "member", id: email })))),
-  );
-
-/** The active member a signed-in user is. Null for strangers and removed members. */
-export const memberByUserId = (userId: string) =>
-  query((db) => db.select().from(members).where(and(eq(members.userId, userId), active))).pipe(
-    Effect.map((rows) => rows[0] ?? null),
-  );
-
-/** Links a member to the auth user they signed in as. Only ever set once. */
-export const linkUser = (memberId: string, userId: string) =>
-  query((db) => db.update(members).set({ userId }).where(eq(members.id, memberId)));
-
-/** Active members, by name. */
-export const listMembers = query((db) => db.select().from(members).where(active).orderBy(members.name));
+/** Active members of the actor's workspace, by name. */
+export const listMembers = (actor: Actor) => query((db) => db.select().from(members).where(inWorkspace(actor)).orderBy(members.name));
 
 // ---------- Team settings ----------
 
-const teamQuery = Effect.gen(function* () {
-  const rows = yield* query((db) =>
-    db
-      .select({ member: members, joinedAt: user.createdAt })
-      .from(members)
-      .leftJoin(user, eq(user.id, members.userId))
-      .where(active)
-      .orderBy(members.name),
-  );
-  const agents = yield* agentsByMember;
-  return rows.map((row) => ({ ...row, agents: agents.get(row.member.id) ?? [] }));
-});
+const teamQuery = (actor: Actor) =>
+  Effect.gen(function* () {
+    const rows = yield* query((db) =>
+      db
+        .select({ member: members, joinedAt: user.createdAt })
+        .from(members)
+        .leftJoin(user, eq(user.id, members.userId))
+        .where(inWorkspace(actor))
+        .orderBy(members.name),
+    );
+    const agents = yield* agentsByMember(actor);
+    return rows.map((row) => ({ ...row, agents: agents.get(row.member.id) ?? [] }));
+  });
 
 const toTeamMember = (row: { member: Member; joinedAt: Date | null; agents: ReadonlyArray<ConnectedAgent> }): TeamMember => ({
   id: row.member.id,
@@ -60,11 +48,11 @@ const toTeamMember = (row: { member: Member; joinedAt: Date | null; agents: Read
   agents: row.agents,
 });
 
-/** The team as the Settings page shows it: everyone active, whether they have signed in yet, and their agents. */
-export const listTeam = Effect.map(teamQuery, (rows) => rows.map(toTeamMember));
+/** The team as the Settings page shows it: everyone active in the actor's workspace, whether they have signed in yet, and their agents. */
+export const listTeam = (actor: Actor) => Effect.map(teamQuery(actor), (rows) => rows.map(toTeamMember));
 
-const teamMember = (id: string) =>
-  Effect.flatMap(teamQuery, (rows) => {
+const teamMember = (actor: Actor, id: string) =>
+  Effect.flatMap(teamQuery(actor), (rows) => {
     const row = rows.find((r) => r.member.id === id);
     return row ? Effect.succeed(toTeamMember(row)) : Effect.fail(new NotFound({ what: "member", id }));
   });
@@ -72,17 +60,18 @@ const teamMember = (id: string) =>
 const adminOnly = (actor: Actor) =>
   actor.viaAgent || actor.role !== "admin" ? Effect.fail(new NotAllowed({ reason: "Only an admin can change the team." })) : Effect.void;
 
-const findActive = (id: string) =>
+/** An active member of the actor's workspace. One elsewhere is not found. */
+const findActive = (actor: Actor, id: string) =>
   Effect.gen(function* () {
-    const rows = UUID.test(id) ? yield* query((db) => db.select().from(members).where(and(eq(members.id, id), active))) : [];
+    const rows = UUID.test(id) ? yield* query((db) => db.select().from(members).where(and(eq(members.id, id), inWorkspace(actor)))) : [];
     return rows[0] ?? (yield* new NotFound({ what: "member", id }));
   });
 
-/** Fails when taking `memberId` out of the admins would leave none. Locks the admin rows until the transaction ends. */
-const keepAnAdmin = (memberId: string, reason: string) =>
+/** Fails when taking `memberId` out of the workspace's admins would leave none. Locks the admin rows until the transaction ends. */
+const keepAnAdmin = (actor: Actor, memberId: string, reason: string) =>
   Effect.gen(function* () {
     const others = yield* query((db) =>
-      db.select({ id: members.id }).from(members).where(and(eq(members.role, "admin"), active, ne(members.id, memberId))).for("update"),
+      db.select({ id: members.id }).from(members).where(and(eq(members.role, "admin"), inWorkspace(actor), ne(members.id, memberId))).for("update"),
     );
     if (others.length === 0) return yield* new NotAllowed({ reason });
   });
@@ -98,13 +87,16 @@ export const inviteMember = (actor: Actor, input: { email: string; name: string;
       const email = input.email.trim().toLowerCase();
       const name = input.name.trim();
       if (!name) return yield* new InvalidInput({ reason: "Give their name." });
-      const [existing] = yield* query((db) => db.select().from(members).where(eq(members.email, email)));
+      // The same email in another workspace is another person.
+      const [existing] = yield* query((db) =>
+        db.select().from(members).where(and(eq(members.workspaceId, actor.workspaceId), eq(members.email, email))),
+      );
       if (existing && !existing.removedAt) return yield* new InvalidInput({ reason: `${existing.name} <${email}> is already in the team.` });
       const id = existing
         ? (yield* query((db) => db.update(members).set({ name, role: input.role, removedAt: null }).where(eq(members.id, existing.id)).returning()))[0]!.id
-        : (yield* addMember({ email, name, role: input.role })).id;
+        : (yield* addMember(actor.workspaceId, { email, name, role: input.role })).id;
       // Just written in this transaction, so it is there.
-      return yield* Effect.orDie(teamMember(id));
+      return yield* Effect.orDie(teamMember(actor, id));
     }),
   );
 
@@ -113,12 +105,12 @@ export const changeRole = (actor: Actor, memberId: string, role: Role) =>
   transaction(
     Effect.gen(function* () {
       yield* adminOnly(actor);
-      const member = yield* findActive(memberId);
+      const member = yield* findActive(actor, memberId);
       if (member.role === "admin" && role !== "admin") {
-        yield* keepAnAdmin(member.id, `${member.name} is the only admin. Make someone else an admin first.`);
+        yield* keepAnAdmin(actor, member.id, `${member.name} is the only admin. Make someone else an admin first.`);
       }
       yield* query((db) => db.update(members).set({ role }).where(eq(members.id, member.id)));
-      return yield* teamMember(member.id);
+      return yield* teamMember(actor, member.id);
     }),
   );
 
@@ -130,9 +122,10 @@ export const removeMember = (actor: Actor, memberId: string) =>
   transaction(
     Effect.gen(function* () {
       yield* adminOnly(actor);
-      const member = yield* findActive(memberId);
+      const member = yield* findActive(actor, memberId);
       if (member.role === "admin") {
         yield* keepAnAdmin(
+          actor,
           member.id,
           member.id === actor.memberId ? "You are the only admin. Make someone else an admin before you leave." : `${member.name} is the only admin.`,
         );

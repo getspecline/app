@@ -6,11 +6,13 @@ import { listThreads, reply, setResolved, startThread } from "./comments.ts";
 import { schema } from "./db/index.ts";
 import { query } from "./db/index.ts";
 import { createDocument, decide, requestReview, submitRevision } from "./documents.ts";
-import { addMember, removeMember } from "./members.ts";
+import { removeMember } from "./members.ts";
 import { listNotifications, markAllNotificationsRead, markNotificationRead } from "./notifications.ts";
 import { testDatabase } from "./test/db.ts";
+import { testMember, testWorkspace } from "./test/workspace.ts";
 
 const db = await testDatabase();
+let ws: { id: string; slug: string };
 
 let ilse: Actor;
 let ilseAgent: Actor;
@@ -33,18 +35,19 @@ const inbox = (actor: Actor) => db.run(listNotifications(actor));
 const kinds = async (actor: Actor) => (await inbox(actor)).notifications.map((n) => n.kind);
 
 beforeAll(async () => {
+  ws = await db.run(testWorkspace("notifications"));
   const [a, b, c] = await db.run(
     Effect.all([
-      addMember({ email: "ilse@frontyr.example", name: "Ilse Brandt", role: "member" }),
-      addMember({ email: "tomas@frontyr.example", name: "Tomás Reyes", role: "admin" }),
-      addMember({ email: "ana@frontyr.example", name: "Ana Silva", role: "member" }),
+      testMember(ws.id, { email: "ilse@frontyr.example", name: "Ilse Brandt", role: "member" }),
+      testMember(ws.id, { email: "tomas@frontyr.example", name: "Tomás Reyes", role: "admin" }),
+      testMember(ws.id, { email: "ana@frontyr.example", name: "Ana Silva", role: "member" }),
     ]),
   );
-  ilse = { memberId: a.id, name: a.name, role: "member", viaAgent: false, clientName: null };
+  ilse = a;
   ilseAgent = { ...ilse, viaAgent: true, clientName: "Claude Code" };
-  tomas = { memberId: b.id, name: b.name, role: "admin", viaAgent: false, clientName: null };
+  tomas = b;
   tomasAgent = { ...tomas, viaAgent: true, clientName: "Cursor" };
-  ana = { memberId: c.id, name: c.name, role: "member", viaAgent: false, clientName: null };
+  ana = c;
 });
 
 // Each test starts from an empty inbox for everyone.
@@ -160,8 +163,8 @@ describe("comments", () => {
   });
 
   it("tells removed members nothing", async () => {
-    const gone = await db.run(addMember({ email: "gone@frontyr.example", name: "Gone Person", role: "member" }));
-    const goneActor: Actor = { memberId: gone.id, name: gone.name, role: "member", viaAgent: false, clientName: null };
+    const goneActor = await db.run(testMember(ws.id, { email: "gone@frontyr.example", name: "Gone Person", role: "member" }));
+    const gone = { id: goneActor.memberId };
     const thread = await db.run(startThread(goneActor, slug, { part: "design", section: "overview", body: "Before I leave." }));
     await db.run(removeMember(tomas, gone.id));
     await db.run(reply(ana, thread.id, "Noted."));
@@ -278,7 +281,7 @@ describe("mentions", () => {
     expect(failure(refused)).toBe("InvalidInput");
     expect(await db.run(listThreads(tomas, doc.slug, { revision: "latest" }))).toEqual([]);
 
-    const gone = await db.run(addMember({ email: "left@frontyr.example", name: "Left Person", role: "member" }));
+    const gone = { id: (await db.run(testMember(ws.id, { email: "left@frontyr.example", name: "Left Person", role: "member" }))).memberId };
     await db.run(removeMember(tomas, gone.id));
     const thread = await db.run(startThread(tomas, doc.slug, { part: "design", section: "overview", body: "A thread." }));
     const again = await db.exit(reply(tomas, thread.id, `${mentionToken(gone.id)} hello`));

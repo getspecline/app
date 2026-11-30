@@ -2,7 +2,6 @@ import type { Actor } from "@specline/contract";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import { beforeAll, describe, expect, it } from "vitest";
-import { addMember } from "./members.ts";
 import {
   createDocument,
   decide,
@@ -15,8 +14,10 @@ import {
   submitRevision,
 } from "./documents.ts";
 import { testDatabase } from "./test/db.ts";
+import { testMember, testWorkspace } from "./test/workspace.ts";
 
 const db = await testDatabase();
+let ws: { id: string; slug: string };
 
 let ilse: Actor;
 let ilseAgent: Actor;
@@ -48,15 +49,16 @@ const outcome = async <A, E>(effect: Effect.Effect<A, E, any>) => {
 };
 
 beforeAll(async () => {
+  ws = await db.run(testWorkspace("documents"));
   const [a, b] = await db.run(
     Effect.all([
-      addMember({ email: "ilse@frontyr.example", name: "Ilse Brandt", role: "admin" }),
-      addMember({ email: "tomas@frontyr.example", name: "Tomás Reyes", role: "admin" }),
+      testMember(ws.id, { email: "ilse@frontyr.example", name: "Ilse Brandt", role: "admin" }),
+      testMember(ws.id, { email: "tomas@frontyr.example", name: "Tomás Reyes", role: "admin" }),
     ]),
   );
-  ilse = { memberId: a.id, name: a.name, role: "admin", viaAgent: false, clientName: null };
+  ilse = a;
   ilseAgent = { ...ilse, viaAgent: true, clientName: "Claude Code" };
-  tomas = { memberId: b.id, name: b.name, role: "admin", viaAgent: false, clientName: null };
+  tomas = b;
 });
 
 describe("createDocument", () => {
@@ -64,7 +66,7 @@ describe("createDocument", () => {
     const created = await db.run(createDocument(ilseAgent, spec("Account nicknames")));
     expect(created.slug).toBe("account-nicknames");
 
-    const view = await db.run(getDocument(created.id));
+    const view = await db.run(getDocument(ilse, created.id));
     expect(view.document.status).toBe("draft");
     expect(view.revision).toMatchObject({ number: 1, state: "draft", viaAgent: true, clientName: "Claude Code" });
     expect(view.sections.map((s) => `${s.part}:${s.key}`)).toEqual(["design:overview", "design:behaviour", "instructions:instructions"]);
@@ -85,7 +87,7 @@ describe("createDocument", () => {
   it("places a document under the parent named in the frontmatter", async () => {
     const parent = await db.run(createDocument(ilse, spec("Transfers")));
     const child = await db.run(createDocument(ilse, spec("Scheduled transfers", "parent: transfers\n")));
-    const view = await db.run(getDocument(child.id));
+    const view = await db.run(getDocument(ilse, child.id));
     expect(view.document.parentId).toBe(parent.id);
     expect(view.document.path).toEqual(["Transfers"]);
   });
@@ -102,7 +104,7 @@ describe("review", () => {
     const { id } = await db.run(createDocument(ilseAgent, spec("Transfer approvals")));
 
     await db.run(requestReview(ilseAgent, id, ["tomas@frontyr.example"]));
-    expect((await db.run(getDocument(id))).document.status).toBe("in_review");
+    expect((await db.run(getDocument(ilse, id))).document.status).toBe("in_review");
     expect((await db.run(listDocuments(tomas))).find((d) => d.id === id)?.waitingForMe).toBe(true);
 
     const agentTry = await outcome(decide({ ...tomas, viaAgent: true, clientName: "Claude Code" }, id, "approved"));
@@ -112,7 +114,7 @@ describe("review", () => {
     expect(notReviewer.error?._tag).toBe("NotAllowed");
 
     await db.run(decide(tomas, id, "approved"));
-    const view = await db.run(getDocument(id));
+    const view = await db.run(getDocument(ilse, id));
     expect(view.document.status).toBe("approved");
     expect(view.revision.state).toBe("approved");
     expect(view.approvedRevisionNumber).toBe(1);
@@ -129,7 +131,7 @@ describe("review", () => {
     expect(noReason.error?._tag).toBe("InvalidInput");
 
     await db.run(decide(tomas, id, "changes_requested", "Say what happens on the send date."));
-    const view = await db.run(getDocument(id));
+    const view = await db.run(getDocument(ilse, id));
     expect(view.document.status).toBe("in_progress");
     expect(view.reviews[0]).toMatchObject({ decision: "changes_requested", reason: "Say what happens on the send date." });
   });
@@ -141,11 +143,11 @@ describe("review", () => {
 
     await db.run(submitRevision(ilseAgent, id, spec("Freeze a card").replace("Held until", "Frozen until")));
 
-    const live = await db.run(getDocument(id));
+    const live = await db.run(getDocument(ilse, id));
     expect(live.revision.number).toBe(1);
     expect(live.sections[1]?.markdown).toContain("Held until");
 
-    const latest = await db.run(getDocument(id, { revision: "latest" }));
+    const latest = await db.run(getDocument(ilse, id, { revision: "latest" }));
     expect(latest.revision).toMatchObject({ number: 2, state: "proposed" });
     expect(latest.sections[1]?.markdown).toContain("Frozen until");
   });
@@ -168,21 +170,21 @@ describe("review", () => {
 describe("reading", () => {
   it("returns one part or one section on request", async () => {
     const { id } = await db.run(createDocument(ilse, spec("Saved recipients")));
-    const instructions = await db.run(getDocument(id, { part: "instructions" }));
+    const instructions = await db.run(getDocument(ilse, id, { part: "instructions" }));
     expect(instructions.sections.map((s) => s.key)).toEqual(["instructions"]);
-    const one = await db.run(getDocument("saved-recipients", { section: "behaviour" }));
+    const one = await db.run(getDocument(ilse, "saved-recipients", { section: "behaviour" }));
     expect(one.sections.map((s) => s.key)).toEqual(["behaviour"]);
   });
 
   it("finds a document by a word in its sections", async () => {
     await db.run(createDocument(ilse, spec("Statements").replace("One new approval record", "A monthly PDF statement")));
-    const hits = await db.run(searchDocuments("monthly statement"));
+    const hits = await db.run(searchDocuments(ilse, "monthly statement"));
     expect(hits.map((h) => h.document.title)).toContain("Statements");
     expect(hits.find((h) => h.document.title === "Statements")?.section.key).toBe("instructions");
   });
 
   it("lists parents before their children in the tree", async () => {
-    const tree = await db.run(getTree());
+    const tree = await db.run(getTree(ilse));
     const parent = tree.findIndex((n) => n.title === "Transfers");
     const child = tree.findIndex((n) => n.title === "Scheduled transfers");
     expect(parent).toBeGreaterThanOrEqual(0);

@@ -52,9 +52,9 @@ const parse = (markdown: string): Effect.Effect<ParsedSpec, InvalidSpecFile> =>
     return { file, frontmatter };
   });
 
-/** The parent named in the frontmatter. An unknown one is a mistake in the file, so say how to fix it. */
-const findParent = (slug: string) =>
-  findDocument(slug).pipe(
+/** The parent named in the frontmatter, in the actor's workspace. An unknown one is a mistake in the file, so say how to fix it. */
+const findParent = (actor: Actor, slug: string) =>
+  findDocument(actor, slug).pipe(
     Effect.catchTag("NotFound", () =>
       Effect.fail(
         new InvalidSpecFile({
@@ -76,12 +76,16 @@ export const slugify = (title: string) =>
 
 type DocumentRow = typeof documents.$inferSelect;
 
-const matching = (idOrSlug: string) =>
-  UUID.test(idOrSlug) ? or(eq(documents.id, idOrSlug), eq(documents.slug, idOrSlug)) : eq(documents.slug, idOrSlug);
+/** The actor's workspace's documents. Every read of `documents` goes through this. */
+const inWorkspace = (actor: Actor) => eq(documents.workspaceId, actor.workspaceId);
 
-/** Finds a document by id or slug. */
-export const findDocument = (idOrSlug: string) =>
-  query((db) => db.select().from(documents).where(matching(idOrSlug))).pipe(
+/** A document of the actor's workspace by id or slug. One elsewhere does not match, so it is not found. */
+const matching = (actor: Actor, idOrSlug: string) =>
+  and(inWorkspace(actor), UUID.test(idOrSlug) ? or(eq(documents.id, idOrSlug), eq(documents.slug, idOrSlug)) : eq(documents.slug, idOrSlug));
+
+/** Finds a document of the actor's workspace by id or slug. */
+export const findDocument = (actor: Actor, idOrSlug: string) =>
+  query((db) => db.select().from(documents).where(matching(actor, idOrSlug))).pipe(
     Effect.flatMap((rows) => (rows[0] ? Effect.succeed(rows[0]) : Effect.fail(new NotFound({ what: "document", id: idOrSlug })))),
   );
 
@@ -89,19 +93,20 @@ export const findDocument = (idOrSlug: string) =>
  * Finds a document to change its state, and locks its row until the transaction ends. Every state
  * move reads the document this way first, so two moves on one document run one after the other.
  */
-const findDocumentToMove = (idOrSlug: string) =>
-  query((db) => db.select().from(documents).where(matching(idOrSlug)).for("no key update")).pipe(
+const findDocumentToMove = (actor: Actor, idOrSlug: string) =>
+  query((db) => db.select().from(documents).where(matching(actor, idOrSlug)).for("no key update")).pipe(
     Effect.flatMap((rows) => (rows[0] ? Effect.succeed(rows[0]) : Effect.fail(new NotFound({ what: "document", id: idOrSlug })))),
   );
 
-const uniqueSlug = (title: string) =>
+/** A slug no document of the actor's workspace has. Another workspace may have the same one. */
+const uniqueSlug = (actor: Actor, title: string) =>
   Effect.gen(function* () {
     const base = slugify(title);
     const taken = yield* query((db) =>
       db
         .select({ slug: documents.slug })
         .from(documents)
-        .where(or(eq(documents.slug, base), sql`${documents.slug} like ${`${base}-%`}`)),
+        .where(and(inWorkspace(actor), or(eq(documents.slug, base), sql`${documents.slug} like ${`${base}-%`}`))),
     );
     const used = new Set(taken.map((row) => row.slug));
     if (!used.has(base)) return base;
@@ -204,14 +209,15 @@ export const createDocument = (actor: Actor, markdown: string) =>
   transaction(
     Effect.gen(function* () {
       const { file, frontmatter } = yield* parse(markdown);
-      const parent = frontmatter.parent ? yield* findParent(frontmatter.parent) : null;
-      const slug = yield* uniqueSlug(frontmatter.title);
+      const parent = frontmatter.parent ? yield* findParent(actor, frontmatter.parent) : null;
+      const slug = yield* uniqueSlug(actor, frontmatter.title);
       const db = yield* Db;
 
       const [document] = yield* Effect.promise(() =>
         db
           .insert(documents)
           .values({
+            workspaceId: actor.workspaceId,
             slug,
             title: frontmatter.title,
             summary: frontmatter.summary ?? "",
@@ -236,9 +242,9 @@ export const createDocument = (actor: Actor, markdown: string) =>
 export const submitRevision = (actor: Actor, idOrSlug: string, markdown: string) =>
   transaction(
     Effect.gen(function* () {
-      const document = yield* findDocumentToMove(idOrSlug);
+      const document = yield* findDocumentToMove(actor, idOrSlug);
       const { file, frontmatter } = yield* parse(markdown);
-      const parent = frontmatter.parent ? yield* findParent(frontmatter.parent) : null;
+      const parent = frontmatter.parent ? yield* findParent(actor, frontmatter.parent) : null;
       if (parent?.id === document.id) return yield* new InvalidSpecFile({ reason: "A document cannot be its own parent." });
       const db = yield* Db;
 
@@ -275,7 +281,7 @@ export const submitRevision = (actor: Actor, idOrSlug: string, markdown: string)
 export const requestReview = (actor: Actor, idOrSlug: string, named: ReadonlyArray<string>) =>
   transaction(
     Effect.gen(function* () {
-      const document = yield* findDocumentToMove(idOrSlug);
+      const document = yield* findDocumentToMove(actor, idOrSlug);
       if (!mayManage(actor, document)) {
         return yield* new NotAllowed({ reason: "Only the document's owner or an admin can ask for a review." });
       }
@@ -301,6 +307,7 @@ export const requestReview = (actor: Actor, idOrSlug: string, named: ReadonlyArr
           .from(members)
           .where(
             and(
+              eq(members.workspaceId, actor.workspaceId),
               isNull(members.removedAt),
               or(
                 inArray(members.email, reviewers.map((r) => r.toLowerCase())),
@@ -345,7 +352,7 @@ export const decide = (actor: Actor, idOrSlug: string, decision: Decision, reaso
     Effect.gen(function* () {
       if (actor.viaAgent) return yield* new NotAllowed({ reason: "Agents cannot approve or request changes. A person has to decide." });
       const note = reason?.trim() || null;
-      const document = yield* findDocumentToMove(idOrSlug);
+      const document = yield* findDocumentToMove(actor, idOrSlug);
       const revisionId = document.latestRevisionId!;
       const [review] = yield* query((db) =>
         db
@@ -418,7 +425,7 @@ export const decide = (actor: Actor, idOrSlug: string, decision: Decision, reaso
 export const withdrawReview = (actor: Actor, idOrSlug: string) =>
   transaction(
     Effect.gen(function* () {
-      const document = yield* findDocumentToMove(idOrSlug);
+      const document = yield* findDocumentToMove(actor, idOrSlug);
       yield* managerOnly(actor, document, "withdraw a review");
       if (document.status !== "in_review") {
         return yield* new WrongStatus({ status: document.status, reason: "This document is not in review." });
@@ -448,7 +455,7 @@ export const rejectDocument = (actor: Actor, idOrSlug: string, reason?: string) 
     Effect.gen(function* () {
       const note = reason?.trim() || null;
       if (note && note.length > MAX_REASON) return yield* new InvalidInput({ reason: `A reason can be at most ${MAX_REASON} characters.` });
-      const document = yield* findDocumentToMove(idOrSlug);
+      const document = yield* findDocumentToMove(actor, idOrSlug);
       yield* managerOnly(actor, document, "reject a document");
       if (document.status === "rejected") {
         return yield* new WrongStatus({ status: document.status, reason: "This document is already rejected." });
@@ -483,7 +490,7 @@ export const rejectDocument = (actor: Actor, idOrSlug: string, reason?: string) 
 export const reopenDocument = (actor: Actor, idOrSlug: string) =>
   transaction(
     Effect.gen(function* () {
-      const document = yield* findDocumentToMove(idOrSlug);
+      const document = yield* findDocumentToMove(actor, idOrSlug);
       yield* managerOnly(actor, document, "reopen a document");
       if (document.status !== "rejected") {
         return yield* new WrongStatus({ status: document.status, reason: "This document is not rejected." });
@@ -499,40 +506,43 @@ export const reopenDocument = (actor: Actor, idOrSlug: string) =>
 /** An agent says what it is working on; shown on the dashboard for a few minutes. */
 export const reportProgress = (actor: Actor, idOrSlug: string, text: string) =>
   Effect.gen(function* () {
-    const document = yield* findDocument(idOrSlug);
+    const document = yield* findDocument(actor, idOrSlug);
     yield* record(actor, document.id, "progress", text.slice(0, 120));
     return { id: document.id };
   });
 
 // ---------- Reading ----------
 
-/** Every document as a list row, with its path, last change and whether it waits for the actor's review. */
-export const listDocuments = (actor: Actor | null) =>
+/** Every document of the actor's workspace as a list row, with its path, last change and whether it waits for the actor's review. */
+export const listDocuments = (actor: Actor) =>
   Effect.gen(function* () {
     const db = yield* Db;
     // One connection runs one query at a time, so these run in sequence.
     const { docs, people, lastEvents, progress, pending, open } = yield* Effect.promise(async () => {
-      const docs = await db.select().from(documents);
-      const people = await db.select({ id: members.id, name: members.name }).from(members);
+      const docs = await db.select().from(documents).where(inWorkspace(actor));
+      const people = await db.select({ id: members.id, name: members.name }).from(members).where(eq(members.workspaceId, actor.workspaceId));
       const lastEvents = await db
         .selectDistinctOn([events.documentId], { documentId: events.documentId, at: events.createdAt, viaAgent: events.viaAgent })
         .from(events)
+        .innerJoin(documents, eq(documents.id, events.documentId))
+        .where(inWorkspace(actor))
         .orderBy(events.documentId, desc(events.createdAt));
       const progress = await db
         .selectDistinctOn([events.documentId], { documentId: events.documentId, detail: events.detail })
         .from(events)
-        .where(and(eq(events.kind, "progress"), sql`${events.createdAt} > now() - make_interval(mins => ${ACTIVITY_MINUTES})`))
+        .innerJoin(documents, eq(documents.id, events.documentId))
+        .where(and(inWorkspace(actor), eq(events.kind, "progress"), sql`${events.createdAt} > now() - make_interval(mins => ${ACTIVITY_MINUTES})`))
         .orderBy(events.documentId, desc(events.createdAt));
-      const pending = actor
-        ? await db
-            .select({ revisionId: reviews.revisionId })
-            .from(reviews)
-            .where(and(eq(reviews.reviewerId, actor.memberId), eq(reviews.decision, "pending")))
-        : [];
+      // The actor's member row is in their workspace, so their reviews are too.
+      const pending = await db
+        .select({ revisionId: reviews.revisionId })
+        .from(reviews)
+        .where(and(eq(reviews.reviewerId, actor.memberId), eq(reviews.decision, "pending")));
       const open = await db
         .select({ documentId: commentThreads.documentId, count: sql<number>`count(*)::int` })
         .from(commentThreads)
-        .where(isNull(commentThreads.resolvedAt))
+        .innerJoin(documents, eq(documents.id, commentThreads.documentId))
+        .where(and(inWorkspace(actor), isNull(commentThreads.resolvedAt)))
         .groupBy(commentThreads.documentId);
       return { docs, people, lastEvents, progress, pending, open };
     });
@@ -575,7 +585,7 @@ export const listDocuments = (actor: Actor | null) =>
       .sort((a, b) => b.changedAt.localeCompare(a.changedAt));
   });
 
-const summaryOf = (actor: Actor | null, id: string) =>
+const summaryOf = (actor: Actor, id: string) =>
   Effect.map(listDocuments(actor), (all) => all.find((d) => d.id === id)!);
 
 export interface GetDocumentOptions {
@@ -583,13 +593,12 @@ export interface GetDocumentOptions {
   revision?: "approved" | "latest" | number;
   part?: Part;
   section?: string;
-  actor?: Actor | null;
 }
 
-/** One document at one revision, with its sections, reviews and revision history. */
-export const getDocument = (idOrSlug: string, options: GetDocumentOptions = {}) =>
+/** One document of the actor's workspace at one revision, with its sections, reviews and revision history. */
+export const getDocument = (actor: Actor, idOrSlug: string, options: GetDocumentOptions = {}) =>
   Effect.gen(function* () {
-    const document = yield* findDocument(idOrSlug);
+    const document = yield* findDocument(actor, idOrSlug);
     const db = yield* Db;
     const history = yield* Effect.promise(() =>
       db
@@ -626,7 +635,7 @@ export const getDocument = (idOrSlug: string, options: GetDocumentOptions = {}) 
           .innerJoin(members, eq(members.id, reviews.reviewerId))
           .where(eq(reviews.revisionId, chosen.revision.id)),
       ),
-      summaryOf(options.actor ?? null, document.id),
+      summaryOf(actor, document.id),
     ]);
     if (options.section && rows.length === 0) {
       return yield* new NotFound({ what: "section", id: `${document.slug}#${options.section}` });
@@ -653,20 +662,21 @@ export const getDocument = (idOrSlug: string, options: GetDocumentOptions = {}) 
         decidedAt: r.review.decidedAt?.toISOString() ?? null,
       })),
       revisions: history.map(info),
-      moves: movesFor(options.actor ?? null, document, history[0]?.revision.state ?? null),
+      moves: movesFor(actor, document, history[0]?.revision.state ?? null),
       source: chosen.revision.source,
     };
     return view;
   });
 
-/** The tree, parents before children, optionally only below one document. */
-export const getTree = (rootIdOrSlug?: string) =>
+/** The actor's workspace's tree, parents before children, optionally only below one document. */
+export const getTree = (actor: Actor, rootIdOrSlug?: string) =>
   Effect.gen(function* () {
-    const root = rootIdOrSlug ? yield* findDocument(rootIdOrSlug) : null;
+    const root = rootIdOrSlug ? yield* findDocument(actor, rootIdOrSlug) : null;
     const all = yield* query((db) =>
       db
         .select({ id: documents.id, slug: documents.slug, title: documents.title, type: documents.type, status: documents.status, parentId: documents.parentId })
         .from(documents)
+        .where(inWorkspace(actor))
         .orderBy(documents.title),
     );
     const children = new Map<string | null, typeof all>();
@@ -688,8 +698,8 @@ export const getTree = (rootIdOrSlug?: string) =>
     return out;
   });
 
-/** Full-text search over the latest revision's sections. */
-export const searchDocuments = (text: string, filters: { type?: DocumentSummary["type"]; status?: DocumentSummary["status"] } = {}) =>
+/** Full-text search over the latest revision's sections of the actor's workspace's documents. */
+export const searchDocuments = (actor: Actor, text: string, filters: { type?: DocumentSummary["type"]; status?: DocumentSummary["status"] } = {}) =>
   Effect.gen(function* () {
     if (!text.trim()) return [] as SearchHit[];
     const q = sql`websearch_to_tsquery('english', ${text})`;
@@ -707,6 +717,7 @@ export const searchDocuments = (text: string, filters: { type?: DocumentSummary[
         .innerJoin(documents, eq(documents.latestRevisionId, sections.revisionId))
         .where(
           and(
+            inWorkspace(actor),
             sql`${sections.search} @@ ${q}`,
             filters.type ? eq(documents.type, filters.type) : undefined,
             filters.status ? eq(documents.status, filters.status) : undefined,
@@ -715,7 +726,7 @@ export const searchDocuments = (text: string, filters: { type?: DocumentSummary[
         .orderBy(sql`ts_rank(${sections.search}, ${q}) desc`)
         .limit(50),
     );
-    const summaries = new Map((yield* listDocuments(null)).map((d) => [d.id, d]));
+    const summaries = new Map((yield* listDocuments(actor)).map((d) => [d.id, d]));
     const seen = new Set<string>();
     const hits: SearchHit[] = [];
     for (const row of rows) {
