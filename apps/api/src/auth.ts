@@ -1,16 +1,18 @@
 import { mcp } from "@better-auth/mcp";
-import { type Database, schema } from "@specline/core/db";
+import { linkProvenInvites } from "@specline/core";
+import { type Database, Db } from "@specline/core/db";
 import { betterAuth } from "better-auth";
-import { APIError } from "better-auth/api";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { jwt } from "better-auth/plugins";
-import { and, eq, isNull } from "drizzle-orm";
+import * as Effect from "effect/Effect";
 import * as authSchema from "@specline/core/auth-schema";
 
 export interface AuthSettings {
   /** The public origin, e.g. http://localhost:1337. Issuer, cookies and the MCP resource derive from it. */
   baseURL: string;
   secret: string;
+  /** Link invites to accounts whose email is not verified. Local only: email-and-password proves nothing. */
+  trustUnverifiedEmails: boolean;
 }
 
 /**
@@ -18,18 +20,11 @@ export interface AuthSettings {
  * on Workers the database connection cannot outlive the request.
  *
  * Locally people sign in with email and password; Google replaces that when specline is deployed.
- * Only emails already in `members` can create an account.
+ * Anyone can create an account. A new account becomes the person behind the invites for its email
+ * only when that email is proven (see `trustUnverifiedEmails`).
  */
-export const makeAuth = (db: Database, settings: AuthSettings) => {
-  // Invites still decide who can sign up, in any workspace. Removed members are not invites.
-  const { members } = schema;
-  const activeInvite = (email: string) => and(eq(members.email, email.toLowerCase()), isNull(members.removedAt));
-  const isInvited = async (email: string) =>
-    (await db.select({ id: members.id }).from(members).where(activeInvite(email)).limit(1)).length > 0;
-  const linkInvites = (userId: string, email: string) =>
-    db.update(members).set({ userId }).where(and(activeInvite(email), isNull(members.userId)));
-
-  return betterAuth({
+export const makeAuth = (db: Database, settings: AuthSettings) =>
+  betterAuth({
     baseURL: settings.baseURL,
     secret: settings.secret,
     database: drizzleAdapter(db, { provider: "pg", schema: authSchema }),
@@ -50,19 +45,12 @@ export const makeAuth = (db: Database, settings: AuthSettings) => {
     databaseHooks: {
       user: {
         create: {
-          before: async (user) => {
-            if (!(await isInvited(user.email))) {
-              throw new APIError("FORBIDDEN", { message: "You have not been invited to this workspace." });
-            }
-            return { data: user };
-          },
           after: async (user) => {
-            await linkInvites(user.id, user.email);
+            await Effect.runPromise(Effect.provideService(linkProvenInvites(user, settings), Db, db));
           },
         },
       },
     },
   });
-};
 
 export type Auth = ReturnType<typeof makeAuth>;

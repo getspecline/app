@@ -6,7 +6,7 @@ import { oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken, session
 import { and, eq } from "drizzle-orm";
 import { agentMember, bindAgent, connectedAgents, recordAgentUse, renameAgent } from "./agents.ts";
 import { query, schema } from "./db/index.ts";
-import { changeRole, inviteMember, listMembers, listTeam, removeMember } from "./members.ts";
+import { changeRole, inviteMember, linkInvites, linkProvenInvites, listMembers, listTeam, removeMember } from "./members.ts";
 import { testDatabase } from "./test/db.ts";
 import { testMember, testWorkspace } from "./test/workspace.ts";
 import { membership } from "./workspaces.ts";
@@ -61,6 +61,71 @@ describe("inviteMember", () => {
     expect((await outcome(inviteMember(ana, { email: "x@frontyr.example", name: "X", role: "member" }))).error?._tag).toBe("NotAllowed");
     expect((await outcome(inviteMember({ ...ilse, viaAgent: true, clientName: "Claude Code" }, { email: "x@frontyr.example", name: "X", role: "member" }))).error?._tag).toBe("NotAllowed");
     expect((await outcome(inviteMember(ilse, { email: "ANA@frontyr.example", name: "Ana", role: "member" }))).error?._tag).toBe("InvalidInput");
+  });
+});
+
+describe("linking invites to accounts", () => {
+  let elsewhere: { id: string; slug: string };
+  let elsewhereAdmin: Actor;
+  const userOf = async (memberId: string) =>
+    (await db.run(query((d) => d.select({ userId: schema.members.userId }).from(schema.members).where(eq(schema.members.id, memberId)))))[0]!.userId;
+  const account = (id: string, email: string, emailVerified: boolean) =>
+    db.run(query((d) => d.insert(user).values({ id, name: id, email, emailVerified })));
+
+  beforeAll(async () => {
+    elsewhere = await db.run(testWorkspace("members-linking"));
+    elsewhereAdmin = await db.run(testMember(elsewhere.id, { email: "root@linking.example", name: "Root", role: "admin" }));
+  });
+
+  it("linkInvites links every unlinked active invite with that email, in any letter case, across workspaces", async () => {
+    const here = await db.run(inviteMember(ilse, { email: "kim@frontyr.example", name: "Kim", role: "member" }));
+    const there = await db.run(testMember(elsewhere.id, { email: "kim@frontyr.example", name: "Kim there" }));
+    // One row per workspace and email, so the linked and the removed invite are in workspaces of their own.
+    const taken = await db.run(testMember((await db.run(testWorkspace("members-taken"))).id, { email: "kim@frontyr.example", name: "Kim taken", userId: "u-other" }));
+    const gone = await db.run(testMember((await db.run(testWorkspace("members-gone"))).id, { email: "kim@frontyr.example", name: "Kim gone" }));
+    await db.run(query((d) => d.update(schema.members).set({ removedAt: new Date() }).where(eq(schema.members.id, gone.memberId))));
+
+    expect(await db.run(linkInvites("u-kim", "Kim@Frontyr.Example"))).toBe(2);
+    expect(await userOf(here.id)).toBe("u-kim");
+    expect(await userOf(there.memberId)).toBe("u-kim");
+    expect(await userOf(taken.memberId)).toBe("u-other");
+    expect(await userOf(gone.memberId)).toBeNull();
+    expect(await db.run(linkInvites("u-kim", "kim@frontyr.example"))).toBe(0);
+  });
+
+  it("at sign-up, links only a proven email: verified, or unverified when trusted", async () => {
+    const lee = await db.run(testMember(ws.id, { email: "lee@frontyr.example", name: "Lee" }));
+    // Never for an unverified email when unverified emails are not trusted.
+    expect(await db.run(linkProvenInvites({ id: "u-lee", email: "lee@frontyr.example", emailVerified: false }, { trustUnverifiedEmails: false }))).toBe(0);
+    expect(await userOf(lee.memberId)).toBeNull();
+    expect(await db.run(linkProvenInvites({ id: "u-lee", email: "lee@frontyr.example", emailVerified: false }, { trustUnverifiedEmails: true }))).toBe(1);
+    expect(await userOf(lee.memberId)).toBe("u-lee");
+
+    const max = await db.run(testMember(ws.id, { email: "max@frontyr.example", name: "Max" }));
+    expect(await db.run(linkProvenInvites({ id: "u-max", email: "max@frontyr.example", emailVerified: true }, { trustUnverifiedEmails: false }))).toBe(1);
+    expect(await userOf(max.memberId)).toBe("u-max");
+  });
+
+  it("inviteMember links at once to an existing account whose email is verified", async () => {
+    await account("u-noa", "Noa@frontyr.example", true);
+    const noa = await db.run(inviteMember(ilse, { email: "noa@frontyr.example", name: "Noa", role: "member" }, { trustUnverifiedEmails: false }));
+    expect(await userOf(noa.id)).toBe("u-noa");
+    expect(noa.joinedAt).not.toBeNull();
+    expect((await db.run(membership("u-noa", ws.slug)))?.memberId).toBe(noa.id);
+  });
+
+  it("inviteMember never links an existing account with an unverified email, unless trusted", async () => {
+    await account("u-oli", "oli@frontyr.example", false);
+    const untrusted = await db.run(inviteMember(ilse, { email: "oli@frontyr.example", name: "Oli", role: "member" }, { trustUnverifiedEmails: false }));
+    expect(await userOf(untrusted.id)).toBeNull();
+    expect(untrusted.joinedAt).toBeNull();
+    // Without the option, the same: unverified emails are not trusted by default.
+    const byDefault = await db.run(inviteMember(elsewhereAdmin, { email: "oli@frontyr.example", name: "Oli there", role: "member" }));
+    expect(await userOf(byDefault.id)).toBeNull();
+
+    await account("u-pat", "pat@frontyr.example", false);
+    const trusted = await db.run(inviteMember(ilse, { email: "pat@frontyr.example", name: "Pat", role: "member" }, { trustUnverifiedEmails: true }));
+    expect(await userOf(trusted.id)).toBe("u-pat");
   });
 });
 

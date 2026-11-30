@@ -15,6 +15,7 @@ import {
   getDocument,
   getFileFor,
   inviteMember,
+  linkInvites,
   listDocuments,
   listMembers,
   listTeam,
@@ -146,6 +147,8 @@ export default Cloudflare.Worker(
     const settings: AuthSettings = {
       baseURL: yield* Config.String("BASE_URL").pipe(Config.withDefault("http://localhost:1337")),
       secret: Redacted.value(yield* Config.Redacted("BETTER_AUTH_SECRET")),
+      // Local only: links invites to accounts whose email is not verified. Off unless set.
+      trustUnverifiedEmails: yield* Config.Boolean("TRUST_UNVERIFIED_EMAILS").pipe(Config.withDefault(false)),
     };
     const databaseUrl = hyperdrive.connectionString.pipe(Effect.map(Redacted.value));
     // One-click sign-in as a demo member. Local and demo deployments only; off unless set.
@@ -229,7 +232,7 @@ export default Cloudflare.Worker(
     const settingsGroup = HttpApiBuilder.group(Api, "settings", (handlers) =>
       handlers
         .handle("listTeam", () => asMember((actor) => listTeam(actor)))
-        .handle("inviteMember", ({ payload }) => asMember((actor) => inviteMember(actor, payload)))
+        .handle("inviteMember", ({ payload }) => asMember((actor) => inviteMember(actor, payload, settings)))
         .handle("changeRole", ({ params, payload }) => asMember((actor) => changeRole(actor, params.id, payload.role)))
         .handle("removeMember", ({ params }) => asMember((actor) => removeMember(actor, params.id)))
         .handle("disconnectAgent", ({ params }) => asMember((actor) => disconnectAgent(actor, params.clientId)))
@@ -276,12 +279,19 @@ export default Cloudflare.Worker(
     const demoHandler = (request: Request, url: string) =>
       withConnection(url, async (db) => {
         if (!demoSignIn) return Response.json({ message: "Demo sign-in is turned off." }, { status: 404 });
-        await Effect.runPromise(Effect.provideService(ensureDemoMember(DEMO_MEMBER), Db, db));
+        const run = <A, E>(effect: Effect.Effect<A, E, Db>) => Effect.runPromise(Effect.provideService(effect, Db, db));
+        await run(ensureDemoMember(DEMO_MEMBER));
         const auth = makeAuth(db, settings);
         const body = { email: DEMO_MEMBER.email, password: await demoPassword(settings.secret) };
         const signedIn = await auth.api.signInEmail({ body, headers: request.headers, asResponse: true });
-        if (signedIn.ok) return signedIn;
-        return auth.api.signUpEmail({ body: { ...body, name: DEMO_MEMBER.name }, headers: request.headers, asResponse: true });
+        const response = signedIn.ok ? signedIn : await auth.api.signUpEmail({ body: { ...body, name: DEMO_MEMBER.name }, headers: request.headers, asResponse: true });
+        // The demo email is never verified, so sign-up links its invite only when unverified emails are
+        // trusted. The demo invite and the account's password are the server's own: link it here.
+        if (response.ok) {
+          const { user } = (await response.clone().json()) as { user: { id: string } };
+          await run(linkInvites(user.id, DEMO_MEMBER.email));
+        }
+        return response;
       });
 
     /**

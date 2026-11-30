@@ -1,5 +1,5 @@
 import { type Actor, type ConnectedAgent, type Role, type TeamMember, InvalidInput, NotAllowed, NotFound } from "@specline/contract";
-import { and, eq, isNull, ne } from "drizzle-orm";
+import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import { agentsByMember, endConnectionsOf } from "./agents.ts";
 import { user } from "./db/auth-schema.ts";
@@ -21,6 +21,36 @@ export const addMember = (workspaceId: string, input: { email: string; name: str
 
 /** Active members of the actor's workspace, by name. */
 export const listMembers = (actor: Actor) => query((db) => db.select().from(members).where(inWorkspace(actor)).orderBy(members.name));
+
+// ---------- Linking invites to accounts ----------
+
+/** Whether to link invites to an account whose email is not verified. Off unless set: email-and-password proves nothing. */
+export interface LinkOptions {
+  trustUnverifiedEmails: boolean;
+}
+
+const UNTRUSTED: LinkOptions = { trustUnverifiedEmails: false };
+
+/** Whether an account's email is proven enough to make it the person an invite was for. */
+const emailProven = (account: { emailVerified: boolean }, options: LinkOptions) => account.emailVerified || options.trustUnverifiedEmails;
+
+/**
+ * Makes an account the person behind every active invite with its email (any letter case) that no
+ * account has yet, in every workspace. Checks nothing about the email: see linkProvenInvites. Answers
+ * how many it linked.
+ */
+export const linkInvites = (userId: string, email: string) =>
+  query((db) =>
+    db
+      .update(members)
+      .set({ userId })
+      .where(and(eq(members.email, email.trim().toLowerCase()), active, isNull(members.userId)))
+      .returning({ id: members.id }),
+  ).pipe(Effect.map((rows) => rows.length));
+
+/** linkInvites for a new account, only when its email is proven. Otherwise links nothing. */
+export const linkProvenInvites = (account: { id: string; email: string; emailVerified: boolean }, options: LinkOptions) =>
+  emailProven(account, options) ? linkInvites(account.id, account.email) : Effect.succeed(0);
 
 // ---------- Team settings ----------
 
@@ -77,10 +107,11 @@ const keepAnAdmin = (actor: Actor, memberId: string, reason: string) =>
   });
 
 /**
- * Invites someone: they can then create an account with that email. Admins only. Someone who was
- * removed comes back with their old history.
+ * Invites someone. Admins only. Someone who was removed comes back with their old history. When an
+ * account with that email exists and its email is proven, it is linked at once; otherwise the invite
+ * waits for an account to sign up with that email.
  */
-export const inviteMember = (actor: Actor, input: { email: string; name: string; role: Role }) =>
+export const inviteMember = (actor: Actor, input: { email: string; name: string; role: Role }, options: LinkOptions = UNTRUSTED) =>
   transaction(
     Effect.gen(function* () {
       yield* adminOnly(actor);
@@ -92,9 +123,16 @@ export const inviteMember = (actor: Actor, input: { email: string; name: string;
         db.select().from(members).where(and(eq(members.workspaceId, actor.workspaceId), eq(members.email, email))),
       );
       if (existing && !existing.removedAt) return yield* new InvalidInput({ reason: `${existing.name} <${email}> is already in the team.` });
-      const id = existing
-        ? (yield* query((db) => db.update(members).set({ name, role: input.role, removedAt: null }).where(eq(members.id, existing.id)).returning()))[0]!.id
-        : (yield* addMember(actor.workspaceId, { email, name, role: input.role })).id;
+      const row = existing
+        ? (yield* query((db) => db.update(members).set({ name, role: input.role, removedAt: null }).where(eq(members.id, existing.id)).returning()))[0]!
+        : yield* addMember(actor.workspaceId, { email, name, role: input.role });
+      const id = row.id;
+      if (!row.userId) {
+        const [account] = yield* query((db) =>
+          db.select({ id: user.id, emailVerified: user.emailVerified }).from(user).where(eq(sql`lower(${user.email})`, email)).limit(1),
+        );
+        if (account && emailProven(account, options)) yield* query((db) => db.update(members).set({ userId: account.id }).where(eq(members.id, id)));
+      }
       // Just written in this transaction, so it is there.
       return yield* Effect.orDie(teamMember(actor, id));
     }),
