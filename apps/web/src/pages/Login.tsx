@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 import { authClient } from "../auth";
+import { safeNext } from "../next";
 import { AuthLayout, Field } from "@specline/ui";
 
 /**
@@ -33,7 +34,8 @@ export function Login() {
       window.location.href = `/api/auth/oauth2/authorize?${params}`;
       return;
     }
-    await navigate({ to: search.next && search.next.startsWith("/") && !search.next.startsWith("/login") ? search.next : "/" });
+    const next = safeNext(search.next, window.location.origin);
+    await navigate({ to: next && !next.startsWith("/login") ? next : "/" });
     window.location.reload();
   };
 
@@ -69,7 +71,7 @@ export function Login() {
       {demo.data?.enabled ? (
         <div className="auth-demo">
           <button className="btn fill" type="button" disabled={busy} onClick={() => void signInAsDemo()}>Continue as demo user</button>
-          <small>An admin of this workspace, no password needed.</small>
+          <small>A shared demo account, no password needed.</small>
         </div>
       ) : null}
       <form

@@ -71,7 +71,7 @@ export function Consent() {
 
   return (
     <AuthLayout headline={<>Your agent writes.<br />You <em>decide</em>.</>}>
-      <h1>{client.isLoading ? " " : `${name} wants to work as you${several ? "" : ` in ${workspaceName}`}`}</h1>
+      <h1>{`${name} wants to work as you${several ? "" : ` in ${workspaceName}`}`}</h1>
       {several ? (
         <Field label="Workspace">
           <select className="input" value={workspace.workspace.slug} disabled={busy !== null} onChange={(e) => setChosen(e.target.value)}>
@@ -102,7 +102,7 @@ export function Consent() {
         <button type="button" className="btn fill" disabled={busy !== null} onClick={() => void answer(true)}>{busy === "allow" ? "Allowing…" : "Allow"}</button>
         <button type="button" className="btn" disabled={busy !== null} onClick={() => void answer(false)}>{busy === "deny" ? "Denying…" : "Deny"}</button>
       </div>
-      <p className="auth-note small">It works in {workspaceName} only. You can disconnect it any time in Settings → Agents.</p>
+      <p className="auth-note small">It works in {workspaceName} only. You can disconnect it any time in Settings → Agents. Deny does not disconnect an agent you allowed earlier; do that there.</p>
     </AuthLayout>
   );
 }

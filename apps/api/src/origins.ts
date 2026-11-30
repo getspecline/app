@@ -1,0 +1,29 @@
+const originOf = (url: string): URL | null => {
+  try {
+    return new URL(url);
+  } catch {
+    return null;
+  }
+};
+
+/** http://localhost, 127.0.0.1 or [::1] on any port: a site only this machine can reach. */
+export const isLoopback = (url: string) => {
+  const parsed = originOf(url);
+  return parsed?.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(parsed.hostname);
+};
+
+/**
+ * Whether to link invites to accounts whose email is not verified. Only ever on a local site: on a
+ * deployed one anyone could sign up with someone else's email and take their invites.
+ */
+export const trustUnverifiedEmails = (flag: boolean, baseURL: string) => flag && isLoopback(baseURL);
+
+/**
+ * Whether a demo sign-in may come from this Origin: none (curl, scripts), the site's own, or for a local
+ * site any loopback origin, since the web dev server proxies from another port.
+ */
+export const demoOriginAllowed = (origin: string | null, baseURL: string) => {
+  if (origin === null) return true;
+  if (origin === originOf(baseURL)?.origin) return true;
+  return isLoopback(baseURL) && isLoopback(origin);
+};

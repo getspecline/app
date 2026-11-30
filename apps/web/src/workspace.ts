@@ -8,7 +8,13 @@ const KEY = "specline.workspace";
 /** The workspace the address bar is in, or null on pages outside any (sign-in, consent, creating one). */
 export const currentWorkspace = (): string | null => {
   const first = window.location.pathname.split("/")[1] ?? "";
-  return OWN.has(first) ? null : decodeURIComponent(first);
+  if (OWN.has(first)) return null;
+  try {
+    return decodeURIComponent(first);
+  } catch {
+    // A malformed address such as "/%E0" names no workspace.
+    return null;
+  }
 };
 
 /** The workspace this browser was last in, to open at "/". */

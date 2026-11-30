@@ -59,6 +59,7 @@ import { requireMcpAuth } from "@better-auth/mcp";
 import { type AuthSettings, makeAuth } from "./auth.ts";
 import { Database as DatabaseConnection } from "./database.ts";
 import { makeMcpHandler } from "./mcp.ts";
+import { demoOriginAllowed, trustUnverifiedEmails } from "./origins.ts";
 
 /** The Worker serves no files itself (the asset layer does), so file responses are stubbed. */
 const HttpPlatformStub = Layer.succeed(HttpPlatform.HttpPlatform, {
@@ -142,11 +143,12 @@ export default Cloudflare.Worker(
   { main: import.meta.url, assets: { directory: "apps/web/dist", notFoundHandling: "single-page-application", runWorkerFirst: ["/api/*", "/mcp", "/.well-known/*", "/files/*"] } },
   Effect.gen(function* () {
     const hyperdrive = yield* Cloudflare.Hyperdrive.Connect(DatabaseConnection);
+    const baseURL = yield* Config.String("BASE_URL").pipe(Config.withDefault("http://localhost:1337"));
     const settings: AuthSettings = {
-      baseURL: yield* Config.String("BASE_URL").pipe(Config.withDefault("http://localhost:1337")),
+      baseURL,
       secret: Redacted.value(yield* Config.Redacted("BETTER_AUTH_SECRET")),
-      // Local only: links invites to accounts whose email is not verified. Off unless set.
-      trustUnverifiedEmails: yield* Config.Boolean("TRUST_UNVERIFIED_EMAILS").pipe(Config.withDefault(false)),
+      // Local only: links invites to accounts whose email is not verified. Off unless set, and ignored off localhost.
+      trustUnverifiedEmails: trustUnverifiedEmails(yield* Config.Boolean("TRUST_UNVERIFIED_EMAILS").pipe(Config.withDefault(false)), baseURL),
     };
     const databaseUrl = hyperdrive.connectionString.pipe(Effect.map(Redacted.value));
     // One-click sign-in as a demo member. Local and demo deployments only; off unless set.
@@ -278,6 +280,10 @@ export default Cloudflare.Worker(
     const demoHandler = (request: Request, url: string) =>
       withConnection(url, async (db) => {
         if (!demoSignIn) return Response.json({ message: "Demo sign-in is turned off." }, { status: 404 });
+        // Another site must not sign its visitors in here; a request without an Origin (curl, scripts) may.
+        if (!demoOriginAllowed(request.headers.get("origin"), settings.baseURL)) {
+          return Response.json({ message: "Sign in as the demo user from this site." }, { status: 403 });
+        }
         const run = <A, E>(effect: Effect.Effect<A, E, Db>) => Effect.runPromise(Effect.provideService(effect, Db, db));
         await run(ensureDemoMember(DEMO_MEMBER));
         const auth = makeAuth(db, settings);

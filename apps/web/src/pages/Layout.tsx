@@ -47,6 +47,11 @@ export function OpenWorkspace() {
   return me.error && !signedOut ? <Problem error={me.error} /> : <Loading />;
 }
 
+const signOut = async () => {
+  await authClient.signOut();
+  window.location.href = "/login";
+};
+
 /** The top bar around every page of a workspace. Signed-out visitors go to the sign-in page. */
 export function Layout() {
   const me = useMe();
@@ -57,9 +62,17 @@ export function Layout() {
     if (membership) rememberWorkspace(membership.workspace.slug);
   }, [membership]);
   if (me.isLoading || signedOut) return <Loading />;
-  if (me.error) return <Problem error={me.error} />;
+  // A failed background refetch (window focus, a network blip) keeps the data it had: keep showing it.
+  if (!me.data) return <Problem error={me.error} />;
   if (!membership) {
-    return <PageHead title="You are not in a workspace at this address" note={<>It does not exist, or you have not been added to it. <a href="/">Open your workspaces</a></>} />;
+    return (
+      <>
+        <PageHead title="You are not in a workspace at this address" note={<>It does not exist, or you have not been added to it. <a href="/">Open your workspaces</a></>} />
+        <div className="wrap">
+          <button type="button" className="btn" onClick={() => void signOut()}>Sign out</button>
+        </div>
+      </>
+    );
   }
 
   return (
@@ -83,14 +96,7 @@ export function Layout() {
               .filter((m) => m.workspace.id !== membership.workspace.id)
               .map((m) => <a key={m.workspace.id} role="menuitem" href={`/${encodeURIComponent(m.workspace.slug)}`}>{m.workspace.name}</a>)}
             <a role="menuitem" href="/new">Create workspace</a>
-            <button
-              type="button"
-              role="menuitem"
-              onClick={async () => {
-                await authClient.signOut();
-                window.location.href = "/login";
-              }}
-            >
+            <button type="button" role="menuitem" onClick={() => void signOut()}>
               Sign out
             </button>
           </>
