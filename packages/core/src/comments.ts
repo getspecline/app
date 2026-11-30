@@ -8,6 +8,7 @@ import {
   type ReactionEmoji,
   InvalidInput,
   mentionedIds,
+  mentionToken,
   NotAllowed,
   NotFound,
   REACTIONS,
@@ -67,6 +68,21 @@ const checkBody = (body: string) =>
     if (!text) return yield* new InvalidInput({ reason: "Write something in the comment." });
     if (text.length > MAX_BODY) return yield* new InvalidInput({ reason: `A comment can be at most ${MAX_BODY} characters.` });
     return text;
+  });
+
+/** The members a body mentions. Each has to be someone active here: a wrong id is a mistake in the comment. */
+const mentioned = (body: string) =>
+  Effect.gen(function* () {
+    const ids = mentionedIds(body);
+    if (ids.length === 0) return ids;
+    const found = yield* query((db) => db.select({ id: members.id }).from(members).where(and(inArray(members.id, ids), isNull(members.removedAt))));
+    const missing = ids.filter((id) => !found.some((m) => m.id === id));
+    if (missing.length > 0) {
+      return yield* new InvalidInput({
+        reason: `${missing.map(mentionToken).join(", ")} ${missing.length === 1 ? "is" : "are"} not in this workspace. Mention people as <@id>, with the id list_members shows.`,
+      });
+    }
+    return ids;
   });
 
 const notAgent = (actor: Actor, what: string) =>
@@ -201,11 +217,13 @@ export interface StartThreadInput {
 /**
  * Starts a thread on a section, optionally on quoted text in it. An agent's quote must occur in the
  * section; its context is then taken from the section. A person's selection is stored as the UI sent it.
+ * People mentioned in the body are told of the mention instead of the new thread.
  */
 export const startThread = (actor: Actor, idOrSlug: string, input: StartThreadInput) =>
   transaction(
     Effect.gen(function* () {
       const body = yield* checkBody(input.body);
+      const mentions = yield* mentioned(body);
       const document = yield* findDocument(idOrSlug);
       const revision = yield* findRevision(document, input.revision ?? "latest");
       const inPart = yield* query((db) =>
@@ -262,19 +280,25 @@ export const startThread = (actor: Actor, idOrSlug: string, input: StartThreadIn
           .values({ threadId: thread!.id, authorId: actor.memberId, viaAgent: actor.viaAgent, clientName: actor.clientName, body })
           .returning({ id: comments.id }),
       );
-      yield* notify(actor, [document.ownerId], { kind: "thread_started", documentId: document.id, threadId: thread!.id, commentId: first!.id });
+      const about = { documentId: document.id, threadId: thread!.id, commentId: first!.id };
+      yield* notify(actor, mentions, { kind: "mentioned", ...about });
+      // Someone mentioned has heard already.
+      yield* notify(actor, [document.ownerId].filter((id) => !mentions.includes(id)), { kind: "thread_started", ...about });
       const [view] = yield* threadViews(actor, document, revision.id, [thread!]);
       return view!;
     }),
   );
 
-/** Replies to a thread. Replies are flat; replying does not change whether the thread is resolved. */
+/**
+ * Replies to a thread. Replies are flat; replying does not change whether the thread is resolved.
+ * People mentioned in the reply are told of the mention instead of the reply.
+ */
 export const reply = (actor: Actor, threadId: string, body: string) =>
   transaction(
     Effect.gen(function* () {
       const text = yield* checkBody(body);
+      const mentions = yield* mentioned(text);
       const thread = yield* findThread(threadId);
-      // Everyone who started or replied in the thread so far hears about the reply.
       const before = yield* query((db) => db.selectDistinct({ authorId: comments.authorId }).from(comments).where(eq(comments.threadId, thread.id)));
       const [row] = yield* query((db) =>
         db
@@ -282,12 +306,10 @@ export const reply = (actor: Actor, threadId: string, body: string) =>
           .values({ threadId: thread.id, authorId: actor.memberId, viaAgent: actor.viaAgent, clientName: actor.clientName, body: text })
           .returning(),
       );
-      yield* notify(actor, [thread.authorId, ...before.map((c) => c.authorId)], {
-        kind: "replied",
-        documentId: thread.documentId,
-        threadId: thread.id,
-        commentId: row!.id,
-      });
+      const about = { documentId: thread.documentId, threadId: thread.id, commentId: row!.id };
+      yield* notify(actor, mentions, { kind: "mentioned", ...about });
+      // Everyone else who started or replied in the thread so far hears about the reply.
+      yield* notify(actor, [thread.authorId, ...before.map((c) => c.authorId)].filter((id) => !mentions.includes(id)), { kind: "replied", ...about });
       return commentView(actor, row!, yield* names, []);
     }),
   );

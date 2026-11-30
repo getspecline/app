@@ -1,8 +1,8 @@
-import type { Actor } from "@specline/contract";
+import { type Actor, mentionToken } from "@specline/contract";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { reply, setResolved, startThread } from "./comments.ts";
+import { listThreads, reply, setResolved, startThread } from "./comments.ts";
 import { schema } from "./db/index.ts";
 import { query } from "./db/index.ts";
 import { createDocument, decide, requestReview, submitRevision } from "./documents.ts";
@@ -206,5 +206,59 @@ describe("reading and marking", () => {
     const list = await inbox(ilse);
     expect(list.notifications).toHaveLength(50);
     expect(list.unread).toBe(55);
+  });
+});
+
+describe("mentions", () => {
+  const at = (actor: Actor) => mentionToken(actor.memberId);
+
+  it("tells whoever a new comment mentions, once, instead of the comment notice", async () => {
+    const doc = await db.run(createDocument(ilse, spec("Mentioned in a comment")));
+    const thread = await db.run(startThread(tomas, doc.slug, { part: "design", section: "overview", body: `${at(ilse)} ${at(ana)} is this per day?` }));
+
+    // Ilse owns the spec: she hears of the mention, not also of the comment.
+    expect(await kinds(ilse)).toEqual(["mentioned"]);
+    expect((await inbox(ana)).notifications).toEqual([
+      expect.objectContaining({ kind: "mentioned", threadId: thread.id, commentId: thread.comments[0]!.id, actor: { id: tomas.memberId, name: tomas.name } }),
+    ]);
+    expect(await kinds(tomas)).toEqual([]);
+  });
+
+  it("tells whoever a reply mentions, once, instead of the reply notice", async () => {
+    const doc = await db.run(createDocument(ilse, spec("Mentioned in a reply")));
+    const thread = await db.run(startThread(tomas, doc.slug, { part: "design", section: "overview", body: "Is this per day?" }));
+    await db.run(query((db) => db.delete(schema.notifications)));
+
+    // Tomás started the thread, so a reply reaches him anyway; mentioned, he hears once.
+    await db.run(reply(ana, thread.id, `${at(tomas)} ${at(ilse)} per day.`));
+    expect(await kinds(tomas)).toEqual(["mentioned"]);
+    expect(await kinds(ilse)).toEqual(["mentioned"]);
+
+    await db.run(query((db) => db.delete(schema.notifications)));
+    await db.run(reply(ana, thread.id, "And per account."));
+    expect(await kinds(tomas)).toEqual(["replied"]);
+    expect(await kinds(ilse)).toEqual([]);
+  });
+
+  it("says nothing to someone who mentions themselves, and says who the agent acted for", async () => {
+    const doc = await db.run(createDocument(ilse, spec("Mentioned by an agent")));
+    await db.run(startThread(tomasAgent, doc.slug, { part: "design", section: "overview", body: `${at(tomas)} ${at(ana)} check this.` }));
+    expect(await kinds(tomas)).toEqual([]);
+    expect((await inbox(ana)).notifications[0]).toMatchObject({ kind: "mentioned", viaAgent: true, clientName: "Cursor" });
+  });
+
+  it("refuses a mention of nobody, or of someone removed, and writes nothing", async () => {
+    const doc = await db.run(createDocument(ilse, spec("Mentioned nobody")));
+    const nobody = "00000000-0000-4000-8000-000000000000";
+    const refused = await db.exit(startThread(tomas, doc.slug, { part: "design", section: "overview", body: `${mentionToken(nobody)} hello` }));
+    expect(Exit.isFailure(refused)).toBe(true);
+    expect(await db.run(listThreads(tomas, doc.slug, { revision: "latest" }))).toEqual([]);
+
+    const gone = await db.run(addMember({ email: "left@frontyr.example", name: "Left Person", role: "member" }));
+    await db.run(removeMember(tomas, gone.id));
+    const thread = await db.run(startThread(tomas, doc.slug, { part: "design", section: "overview", body: "A thread." }));
+    const again = await db.exit(reply(tomas, thread.id, `${mentionToken(gone.id)} hello`));
+    expect(Exit.isFailure(again)).toBe(true);
+    expect((await db.run(listThreads(tomas, doc.slug, { revision: "latest" })))[0]!.comments).toHaveLength(1);
   });
 });
