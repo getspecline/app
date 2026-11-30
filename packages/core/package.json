@@ -15,6 +15,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "bun src/db/migrate.ts",
     "member:add": "bun src/db/add-member.ts",
+    "demo:seed": "bun src/db/demo-seed.ts",
     "sections:rebuild": "bun src/db/rebuild-sections.ts"
   },
   "dependencies": {

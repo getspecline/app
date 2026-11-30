@@ -70,21 +70,31 @@ const tools = await mcp("tools/list");
 step("tools", tools.tools?.map((t: { name: string }) => t.name) ?? tools);
 step("get_guide", (await call("get_guide", {})).split("\n")[0]);
 step("list_members", await call("list_members", {}));
-const created = await call("create_document", { markdown: `---\ntitle: Account nicknames\nsummary: Let people name their accounts.\n---\n\n# Overview\nPeople give each account a short name that shows everywhere instead of the account number.\n\n# Behaviour\nA nickname is up to 30 characters. Clearing it shows the account number again.\n\n<!-- instructions -->\n\n# Data\nAdd \`account.nickname\` (text, nullable, max 30).\n\n# Acceptance checks\n- A 31-character nickname is refused.\n` });
-step("create_document", created);
-const slug = created.match(/Created "([^"]+)"/)![1]!;
-step("add_comment", await call("add_comment", { document: slug, part: "design", section: "behaviour", quote: "up to 30 characters", body: "Is 30 enough for business names?" }));
+const markdown = `---\ntitle: Account nicknames\nsummary: Let people name their accounts.\n---\n\n# Overview\nPeople give each account a short name that shows everywhere instead of the account number.\n\n# Behaviour\nA nickname is up to 30 characters. Clearing it shows the account number again.\n\n<!-- instructions -->\n\n# Data\nAdd \`account.nickname\` (text, nullable, max 30).\n\n# Acceptance checks\n- A 31-character nickname is refused.\n`;
+// Revises the spec an earlier run left instead of adding another copy: nothing can delete a document over the API.
+const earlier = await call("get_document", { document: "account-nicknames", revision: "latest" });
+let slug = "account-nicknames";
+if (earlier.startsWith("ERROR")) {
+  const created = await call("create_document", { markdown });
+  step("create_document", created);
+  slug = created.match(/Created "([^"]+)"/)![1]!;
+} else {
+  step("submit_revision on the spec from an earlier run", await call("submit_revision", { document: slug, markdown }));
+}
+const started = await call("add_comment", { document: slug, part: "design", section: "behaviour", quote: "up to 30 characters", body: "Is 30 enough for business names?" });
+step("add_comment", started);
+const threadId = started.match(/Started thread ([0-9a-f-]{36})/)![1]!;
 step("add_comment, quote not in section", await call("add_comment", { document: slug, part: "design", section: "behaviour", quote: "up to 40 characters", body: "?" }));
 step("add_comment, unknown section", await call("add_comment", { document: slug, part: "design", section: "nope", body: "?" }));
-const threadId = (await call("list_comments", { document: slug })).match(/### Thread ([0-9a-f-]{36})/)![1]!;
 step("reply_to_comment", await call("reply_to_comment", { thread: threadId, body: "Kept 30: it fits the account header on mobile." }));
 step("list_comments", await call("list_comments", { document: slug }));
 // The same threads over the web app's API, as the person.
 const api = async (method: string, path: string, body?: unknown) => { const res = await req(path, { method, headers: { "content-type": "application/json", "x-specline-workspace": workspace }, body: body === undefined ? undefined : JSON.stringify(body) }); return `${res.status} ${await res.text()}`; };
 const threads = JSON.parse((await api("GET", `/api/documents/${slug}/threads?revision=latest`)).slice(4)) as Array<{ id: string; outdated: boolean; comments: Array<{ id: string; viaAgent: boolean }> }>;
 step("HTTP list threads", threads.map((t) => ({ outdated: t.outdated, comments: t.comments.length, viaAgent: t.comments[0]!.viaAgent })));
-step("HTTP react", await api("POST", `/api/comments/${threads[0]!.comments[0]!.id}/reactions`, { emoji: "👍" }));
-step("HTTP resolve", await api("POST", `/api/threads/${threads[0]!.id}/resolution`, { resolved: true }));
+const mine = threads.find((t) => t.id === threadId)!;
+step("HTTP react", await api("POST", `/api/comments/${mine.comments[0]!.id}/reactions`, { emoji: "👍" }));
+step("HTTP resolve", await api("POST", `/api/threads/${mine.id}/resolution`, { resolved: true }));
 step("list_comments after resolve", await call("list_comments", { document: slug }));
 step("report_progress", await call("report_progress", { document: slug, text: "Writing Behaviour" }));
 step("request_review", await call("request_review", { document: slug }));
@@ -94,7 +104,8 @@ step("HTTP request changes with a note", await api("POST", `/api/documents/${slu
 step("get_document after changes requested", (await call("get_document", { document: slug, revision: "latest" })).split("\n").find((l) => l.startsWith("changes requested")) ?? "ERROR: no changes-requested line");
 const general = await call("list_comments", { document: slug });
 step("list_comments with the general thread", general);
-const generalId = general.match(/### Thread ([0-9a-f-]{36}) · open · part: null/)?.[1];
+// Earlier runs' general threads stay open (agents cannot resolve them); this run's is the newest.
+const generalId = [...general.matchAll(/### Thread ([0-9a-f-]{36}) · open · part: null/g)].at(-1)?.[1];
 if (!generalId) throw new Error("The change request did not produce a general thread.");
 step("reply_to_comment on the general thread", await call("reply_to_comment", { thread: generalId, body: "Exports now use the nickname; see Behaviour." }));
 step("search_documents", await call("search_documents", { query: "nickname" }));
