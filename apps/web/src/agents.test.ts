@@ -1,0 +1,47 @@
+import { describe, expect, it } from "vitest";
+import { AGENTS, agentSetup, shellQuote } from "./agents";
+
+const url = "https://specline.example/mcp";
+const setup = (id: string, mcpUrl = url, name = "specline") => agentSetup(id).setup(mcpUrl, name);
+
+describe("agent setup", () => {
+  it("gives each agent its documented command or configuration", () => {
+    expect(setup("claude")).toBe("claude mcp add --transport http --scope user specline https://specline.example/mcp && claude mcp login specline");
+    expect(setup("codex")).toBe("codex mcp add specline --url https://specline.example/mcp && codex mcp login specline");
+    expect(JSON.parse(setup("cursor"))).toEqual({ mcpServers: { specline: { url } } });
+    expect(setup("gemini")).toBe("gemini mcp add --transport http --scope user specline https://specline.example/mcp");
+    expect(setup("vscode")).toBe(`code --add-mcp '{"name":"specline","type":"http","url":"https://specline.example/mcp"}'`);
+    expect(setup("opencode")).toBe("opencode mcp add specline --url https://specline.example/mcp --global && opencode mcp auth specline");
+    expect(setup("amp")).toBe("amp mcp add specline https://specline.example/mcp");
+    expect(setup("other")).toBe(url);
+  });
+
+  it("uses the given name, for a second workspace", () => {
+    expect(setup("claude", url, "specline-acme")).toBe("claude mcp add --transport http --scope user specline-acme https://specline.example/mcp && claude mcp login specline-acme");
+    expect(JSON.parse(setup("cursor", url, "specline-acme"))).toEqual({ mcpServers: { "specline-acme": { url } } });
+  });
+
+  it("quotes an address the shell would otherwise read", () => {
+    const odd = "https://x.example/mcp?a=1&b=it's here";
+    const quoted = `'https://x.example/mcp?a=1&b=it'\\''s here'`;
+    expect(setup("claude", odd)).toBe(`claude mcp add --transport http --scope user specline ${quoted} && claude mcp login specline`);
+    expect(setup("codex", odd)).toBe(`codex mcp add specline --url ${quoted} && codex mcp login specline`);
+    expect(setup("gemini", odd)).toBe(`gemini mcp add --transport http --scope user specline ${quoted}`);
+    expect(setup("opencode", odd)).toBe(`opencode mcp add specline --url ${quoted} --global && opencode mcp auth specline`);
+    expect(setup("amp", odd)).toBe(`amp mcp add specline ${quoted}`);
+    expect(setup("vscode", odd)).toBe(`code --add-mcp '{"name":"specline","type":"http","url":"https://x.example/mcp?a=1&b=it'\\''s here"}'`);
+  });
+
+  it("leaves plain words bare and single-quotes the rest", () => {
+    expect(shellQuote("http://localhost:1337/mcp")).toBe("http://localhost:1337/mcp");
+    expect(shellQuote("")).toBe("''");
+    expect(shellQuote("$(rm -rf ~)")).toBe("'$(rm -rf ~)'");
+    expect(shellQuote("a;b|c`d`")).toBe("'a;b|c`d`'");
+    expect(shellQuote("~/x")).toBe("'~/x'");
+  });
+
+  it("falls back to the first agent for an unknown or missing choice", () => {
+    expect(agentSetup("nope")).toBe(AGENTS[0]);
+    expect(agentSetup(null)).toBe(AGENTS[0]);
+  });
+});

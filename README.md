@@ -59,13 +59,20 @@ After changing the web app, rebuild it and restart `pnpm dev`: the Worker reads 
 
 ## Connect an agent
 
-The dashboard walks you through it until your first agent connects; afterwards it is under **Settings → Agents → Connect another agent**. With Claude Code:
+The dashboard walks you through it until your first agent connects; afterwards it is under **Settings → Agents → Connect another agent**, which has the command for each agent with your address filled in. Claude Code and Codex:
 
 ```bash
-claude mcp add --transport http specline http://localhost:1337/mcp
+claude mcp add --transport http --scope user specline http://localhost:1337/mcp && claude mcp login specline
+codex mcp add specline --url http://localhost:1337/mcp && codex mcp login specline
 ```
 
-The first time it uses specline it opens the sign-in page, then asks you to allow it and, if you are in several workspaces, which one it works in. An agent works in one workspace; to use it in another, connect it again there. It acts as you, marked "via agent", and cannot approve, request changes or delete. It can ask for a review of your own specs (of any spec, if you are an admin). Withdrawing a review, rejecting and reopening are done by people, from the status pill on the spec page. Then ask it, for example: "Use specline to write a spec for <your idea>. Follow its guide, and ask me to review it."
+- Gemini CLI: `gemini mcp add --transport http --scope user specline http://localhost:1337/mcp`, then `/mcp auth specline` in Gemini CLI.
+- VS Code (Copilot): `code --add-mcp '{"name":"specline","type":"http","url":"http://localhost:1337/mcp"}'`.
+- opencode: `opencode mcp add specline --url http://localhost:1337/mcp --global && opencode mcp auth specline`.
+- Amp: `amp mcp add specline http://localhost:1337/mcp`.
+- Cursor: add `"specline": { "url": "http://localhost:1337/mcp" }` under `mcpServers` in `~/.cursor/mcp.json`.
+
+The commands and their sources live in `apps/web/src/agents.ts`. The first time an agent signs in it opens the sign-in page, then asks you to allow it and, if you are in several workspaces, which one it works in. An agent works in one workspace; to use it in another, connect it again there. It acts as you, marked "via agent", and cannot approve, request changes or delete. It can ask for a review of your own specs (of any spec, if you are an admin). Withdrawing a review, rejecting and reopening are done by people, from the status pill on the spec page. Then ask it, for example: "Use specline to write a spec for <your idea>. Follow its guide, and ask me to review it."
 
 What agents are told lives in `packages/contract/src/guide.ts`: a short version is sent as the MCP server's instructions, and the full guide (workflow, file format, how to write each part, an example) comes from the `get_guide` tool. Claude Code also gets a `/mcp__specline__write_spec` command.
 

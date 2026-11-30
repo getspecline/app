@@ -268,15 +268,9 @@ label { display: grid; gap: 6px; font-weight: 700; font-size: 14px; }
 .ob-panel .quiet { color: var(--grey); font-size: 14.5px; }
 .ob-panel q { font-weight: 700; color: var(--ink); }
 .ob-panel code { font: 400 .86em var(--mono); background: var(--fog); padding: 2px 6px; border-radius: 6px; }
-.ob-clients { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-.ob-client { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; padding: 18px; border: 1.5px solid transparent; border-radius: 20px; background: var(--paper); color: var(--ink); cursor: pointer; transition: transform .2s, border-color .2s; }
-.ob-client:hover { transform: translateY(-3px); border-color: var(--ink); }
-.ob-client .glyph { margin-bottom: 12px; }
-.ob-client b { font-weight: 800; font-size: 17px; letter-spacing: -0.02em; }
-.ob-client small { color: var(--grey); font-size: 14px; font-weight: 600; }
 .glyph { width: 46px; height: 46px; border-radius: 14px; display: inline-grid; place-items: center; flex-shrink: 0; background: var(--fog); color: var(--ink); }
 .glyph svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.glyph[data-client="claude"] { background: var(--mint); color: var(--mint-ink); }
+.glyph[data-client="terminal"] { background: var(--mint); color: var(--mint-ink); }
 .glyph[data-client="cursor"] { background: var(--butter); color: var(--butter-ink); }
 .glyph[data-client="cursor"] svg { fill: currentColor; }
 .glyph[data-client="vscode"] { background: var(--sky); color: var(--sky-ink); }
@@ -341,7 +335,6 @@ label { display: grid; gap: 6px; font-weight: 700; font-size: 14px; }
   .menu-button .menu-name { display: none; }
   .onboard-head, .onboard-head:has(.onboard-close) { grid-template-columns: minmax(0, 1fr) auto; }
   .onboard-head .progress-steps { grid-column: 1 / -1; grid-row: 2; }
-  .ob-clients { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ob-split { grid-template-columns: 1fr; }
   .ob-split > .ob-wire-row { order: -1; padding: 0; justify-content: flex-start; }
   .ob-wire-row .glyph { width: 56px; height: 56px; border-radius: 17px; }
@@ -351,7 +344,6 @@ label { display: grid; gap: 6px; font-weight: 700; font-size: 14px; }
 @media (max-width: 420px) {
   .progress-steps li { width: 56px; }
   .progress-steps::before, .progress-steps::after { left: 28px; right: 28px; }
-  .ob-client { padding: 14px; }
 }
 
 /* ---------- sign-in and consent ---------- */
@@ -393,8 +385,8 @@ label { display: grid; gap: 6px; font-weight: 700; font-size: 14px; }
   .live i, .skeleton i, .dialog[open], .dialog[open]::backdrop, .ob-panel, .ob-waiting i, .ob-done, .ob-wire i, .ob-wire-row .glyph, .auth-spark, .auth-panel { animation: none !important; }
   .ob-wire-row[data-state="waiting"] .ob-wire i { left: calc(50% - 5px); }
   .confetti { display: none; }
-  .btn, .doc-row, .review-card, .ob-client, .seg button, .twist svg, .progress-steps::after, .progress-steps .dot, .copy-button, .ob-wire { transition: none !important; }
-  .review-card:hover, .ob-client:hover { transform: none; }
+  .btn, .doc-row, .review-card, .seg button, .twist svg, .progress-steps::after, .progress-steps .dot, .copy-button, .ob-wire { transition: none !important; }
+  .review-card:hover { transform: none; }
 }
 
 .menu-button .menu-name { text-transform: lowercase; }

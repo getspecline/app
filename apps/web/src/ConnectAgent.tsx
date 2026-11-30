@@ -1,71 +1,49 @@
 import type { ConnectedAgent } from "@specline/contract";
-import { Button, Celebrate, CopyField, Loading, Mark, Problem, Steps } from "@specline/ui";
+import { Button, Celebrate, CopyField, Loading, Mark, Problem, Steps, Tabs } from "@specline/ui";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { AGENTS, type AgentSetup, agentSetup } from "./agents";
 import { useAgents } from "./documents";
 
-type Client = "claude" | "cursor" | "vscode" | "other";
+type Glyph = AgentSetup["glyph"];
 
-const Glyph = ({ client }: { client: Client }) => (
-  <span className="glyph" data-client={client} aria-hidden="true">
+const Glyph = ({ glyph }: { glyph: Glyph }) => (
+  <span className="glyph" data-client={glyph} aria-hidden="true">
     <svg viewBox="0 0 24 24">
-      {client === "claude" ? <path d="M5 7l5 5-5 5M12 17h7" /> : null}
-      {client === "cursor" ? <path d="M6 4l12 7-5.5 1.5L10 18z" /> : null}
-      {client === "vscode" ? <path d="M9 5c-2 0-2 1.5-2 3s-.5 3-2 4c1.5 1 2 2.5 2 4s0 3 2 3M15 5c2 0 2 1.5 2 3s.5 3 2 4c-1.5 1-2 2.5-2 4s0 3-2 3" /> : null}
-      {client === "other" ? <path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4" /> : null}
+      {glyph === "terminal" ? <path d="M5 7l5 5-5 5M12 17h7" /> : null}
+      {glyph === "cursor" ? <path d="M6 4l12 7-5.5 1.5L10 18z" /> : null}
+      {glyph === "vscode" ? <path d="M9 5c-2 0-2 1.5-2 3s-.5 3-2 4c1.5 1 2 2.5 2 4s0 3 2 3M15 5c2 0 2 1.5 2 3s.5 3 2 4c-1.5 1-2 2.5-2 4s0 3-2 3" /> : null}
+      {glyph === "other" ? <path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4" /> : null}
     </svg>
   </span>
 );
 
-const CLIENTS: ReadonlyArray<{ id: Client; name: string; note: string }> = [
-  { id: "claude", name: "Claude Code", note: "One command in your terminal" },
-  { id: "cursor", name: "Cursor", note: "Add it to mcp.json" },
-  { id: "vscode", name: "VS Code", note: "One command in your terminal" },
-  { id: "other", name: "Another MCP client", note: "Any client with remote MCP" },
-];
+const AGENT_KEY = "specline.agent";
 
-function Instructions({ client, mcpUrl }: { client: Client; mcpUrl: string }) {
-  if (client === "claude") {
-    return (
-      <>
-        <p>Run this in your terminal:</p>
-        <CopyField text={`claude mcp add --transport http specline ${mcpUrl}`} label="Copy the command" />
-      </>
-    );
+function rememberedAgent(): AgentSetup {
+  try {
+    return agentSetup(localStorage.getItem(AGENT_KEY));
+  } catch {
+    return agentSetup(null);
   }
-  if (client === "cursor") {
-    return (
-      <>
-        <p>Open <b>Cursor Settings → MCP → Add new MCP server</b>, or paste this into <code>~/.cursor/mcp.json</code>:</p>
-        <CopyField multiline text={JSON.stringify({ mcpServers: { specline: { url: mcpUrl } } }, null, 2)} label="Copy the configuration" />
-      </>
-    );
+}
+
+function remember(agent: AgentSetup) {
+  try {
+    localStorage.setItem(AGENT_KEY, agent.id);
+  } catch {
+    // Without storage the choice just isn't remembered.
   }
-  if (client === "vscode") {
-    return (
-      <>
-        <p>Run this in your terminal:</p>
-        <CopyField text={`code --add-mcp '${JSON.stringify({ name: "specline", type: "http", url: mcpUrl })}'`} label="Copy the command" />
-      </>
-    );
-  }
-  return (
-    <>
-      <p>Add a remote MCP server (Streamable HTTP) with this address:</p>
-      <CopyField text={mcpUrl} label="Copy the address" />
-      <p className="quiet">Clients that take a JSON configuration:</p>
-      <CopyField multiline text={JSON.stringify({ mcpServers: { specline: { type: "http", url: mcpUrl } } }, null, 2)} label="Copy the configuration" />
-    </>
-  );
 }
 
 const FIRST_PROMPT = "Use specline to write a spec for <your idea>. Follow its guide, and ask me to review it when the draft is ready.";
-const STEPS = ["Choose", "Add", "Connect", "Try it"];
+const STEPS = ["Add", "Connect", "Try it"];
+const TABS = AGENTS.map((a) => ({ key: a.id, label: a.name }));
 
 /** The agent and specline with a line between: a dot travels along it while waiting, it turns green once connected. */
-function Wire({ client, state }: { client: Client; state: "idle" | "waiting" | "connected" }) {
+function Wire({ glyph, state }: { glyph: Glyph; state: "idle" | "waiting" | "connected" }) {
   return (
     <div className="ob-wire-row" data-state={state} aria-hidden="true">
-      <Glyph client={client} />
+      <Glyph glyph={glyph} />
       <span className="ob-wire"><i /></span>
       <span className="glyph ob-mark"><Mark /></span>
     </div>
@@ -73,12 +51,11 @@ function Wire({ client, state }: { client: Client; state: "idle" | "waiting" | "
 }
 
 /**
- * Connecting an agent, one step at a time: choose the client, add specline to it, use it once to sign
- * in and allow it (the page notices by itself), then try a first prompt. `onDone` after the last step.
+ * Connecting an agent, one step at a time: pick the agent and add specline to it, sign in and allow it (the page notices by itself), then try a first prompt. `onDone` after the last step.
  */
 export function ConnectAgent({ title, onDone, onClose }: { title?: ReactNode; onDone: () => void; onClose?: () => void }) {
   const [step, setStep] = useState(0);
-  const [client, setClient] = useState<Client>("claude");
+  const [agent, setAgent] = useState(rememberedAgent);
   const [connected, setConnected] = useState<ConnectedAgent | null>(null);
   const agents = useAgents(!connected);
   // The agents that were already there when this opened; a new one is the one we are waiting for.
@@ -96,7 +73,7 @@ export function ConnectAgent({ title, onDone, onClose }: { title?: ReactNode; on
     const fresh = agents.data.agents.find((a) => !known.current!.has(a.clientId));
     if (fresh) {
       setConnected(fresh);
-      setStep(3);
+      setStep(2);
     }
   }, [agents.data, connected]);
 
@@ -112,7 +89,7 @@ export function ConnectAgent({ title, onDone, onClose }: { title?: ReactNode; on
   if (agents.isLoading) return <section className="onboard"><Loading inline label="Loading the connection details…" /></section>;
   if (agents.error) return <section className="onboard"><Problem inline error={agents.error} /></section>;
   const { mcpUrl } = agents.data!;
-  const clientName = CLIENTS.find((c) => c.id === client)!.name;
+  const name = agent.id === "other" ? "your agent" : agent.name;
 
   return (
     <section className="onboard" aria-label="Connect your agent">
@@ -131,65 +108,53 @@ export function ConnectAgent({ title, onDone, onClose }: { title?: ReactNode; on
 
       <div className="ob-panel" key={step} ref={panel} tabIndex={-1}>
         {step === 0 ? (
-          <>
-            <h3>Which agent do you use?</h3>
-            <div className="ob-clients">
-              {CLIENTS.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  className="ob-client"
-                  aria-pressed={client === c.id}
-                  onClick={() => {
-                    setClient(c.id);
-                    setStep(1);
-                  }}
-                >
-                  <Glyph client={c.id} />
-                  <b>{c.name}</b>
-                  <small>{c.note}</small>
-                </button>
-              ))}
+          <div className="ob-split">
+            <div className="ob-copy">
+              <h3>Add specline to {name}</h3>
+              <Tabs
+                variant="soft"
+                label="Your agent"
+                items={TABS}
+                selected={agent.id}
+                onSelect={(id) => {
+                  const next = agentSetup(id);
+                  setAgent(next);
+                  remember(next);
+                }}
+              />
+              <CopyField multiline={!agent.command || undefined} text={agent.setup(mcpUrl, "specline")} label={agent.command ? "Copy the command" : agent.id === "other" ? "Copy the address" : "Copy the configuration"} />
+              <p className="quiet">{agent.next}</p>
+              <div className="actions">
+                <Button variant="fill" onClick={() => setStep(1)}>I've added it</Button>
+              </div>
             </div>
-          </>
+            <Wire glyph={agent.glyph} state="idle" />
+          </div>
         ) : null}
 
         {step === 1 ? (
           <div className="ob-split">
             <div className="ob-copy">
-              <h3>Add specline to {clientName}</h3>
-              <Instructions client={client} mcpUrl={mcpUrl} />
-              <div className="actions">
-                <Button variant="fill" onClick={() => setStep(2)}>I've added it</Button>
-                <Button onClick={() => setStep(0)}>Back</Button>
-              </div>
-            </div>
-            <Wire client={client} state="idle" />
-          </div>
-        ) : null}
-
-        {step === 2 ? (
-          <div className="ob-split">
-            <div className="ob-copy">
               <h3>Now use it once</h3>
               <p>
-                Ask {clientName} something like <q>list my specline specs</q>. It opens this site in your browser:
-                sign in and click <b>Allow</b>. It acts as you, marked “via agent”, and can never approve or delete.
+                When {name} opens this site in your browser, sign in and click <b>Allow</b>. If it has not yet, ask it
+                something like <q>list my specline specs</q>. It acts as you, marked “via agent”, and can never approve or delete.
               </p>
               <p>
                 An agent works in one workspace. One you already allowed is not asked again, so to use it in a second
-                workspace, add it again there under another name, for example <code>claude mcp add --transport http specline-acme {mcpUrl}</code>.
+                workspace, add it again there under another name, for example{" "}
+                <code>{agent.command ? agent.setup(mcpUrl, "specline-acme") : "specline-acme"}</code>.
               </p>
-              <p className="ob-waiting" role="status"><i aria-hidden="true" />Waiting for {clientName} to connect…</p>
+              <p className="ob-waiting" role="status"><i aria-hidden="true" />Waiting for {name} to connect…</p>
               <div className="actions">
-                <Button onClick={() => setStep(1)}>Back</Button>
+                <Button onClick={() => setStep(0)}>Back</Button>
               </div>
             </div>
-            <Wire client={client} state="waiting" />
+            <Wire glyph={agent.glyph} state="waiting" />
           </div>
         ) : null}
 
-        {step === 3 && connected ? (
+        {step === 2 && connected ? (
           <div className="ob-split">
             <div className="ob-copy">
               <Celebrate>
@@ -206,7 +171,7 @@ export function ConnectAgent({ title, onDone, onClose }: { title?: ReactNode; on
                 <Button variant="fill" onClick={onDone}>Done</Button>
               </div>
             </div>
-            <Wire client={client} state="connected" />
+            <Wire glyph={agent.glyph} state="connected" />
           </div>
         ) : null}
       </div>
