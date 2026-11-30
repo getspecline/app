@@ -2,7 +2,7 @@ import { type Comment, type CommentThread, type Quote, REACTIONS, type ReactionE
 import { createContext, type FormEvent, Fragment, type KeyboardEvent, type MouseEvent, useContext, useId, useLayoutEffect, useRef, useState } from "react";
 import { Avatar } from "../app/Avatar";
 import { ago, Button } from "../app/primitives";
-import { encodeMentions, insertMention, matchPeople, mentionAt, type MentionPerson, type MentionQuery } from "./mentions";
+import { encodeMentions, insertMention, justPicked, matchPeople, mentionAt, type MentionPerson, type MentionQuery } from "./mentions";
 
 /** What the comments can do; the app wires these to the API. Each rejects with a readable error. */
 export interface CommentActions {
@@ -52,10 +52,26 @@ export function Composer({ label, placeholder, submit, onSubmit, onCancel, autoF
     field.current?.setSelectionRange(at, at);
   }, [body]);
 
+  /** The "@" whose list Escape closed; it stays closed until another one is typed. */
+  const dismissed = useRef<number | null>(null);
+  /** Where the last pick was made, and who. */
+  const lastPick = useRef<{ start: number; name: string } | null>(null);
+  const list = useRef<HTMLUListElement>(null);
+  const listOpen = options.length > 0;
+  // In a short or scrolled panel the list can open below the edge; bring it into view.
+  useLayoutEffect(() => {
+    if (listOpen) list.current?.scrollIntoView({ block: "nearest" });
+  }, [listOpen]);
+
   const track = (el: HTMLTextAreaElement) => {
-    const at = mentionAt(el.value, el.selectionStart);
+    let at = mentionAt(el.value, el.selectionStart);
     // Just after a picked "@Ana ", a longer "Ana Silva" would still match; that mention is done.
-    setMention(at && picked.some((p) => at.query.startsWith(`${p.name} `)) ? null : at);
+    if (at && justPicked(at, lastPick.current)) at = null;
+    if (at && at.start === dismissed.current) at = null;
+    else dismissed.current = null;
+    // The caret is reported again after keys that did not move it; the highlight must survive that.
+    if (at?.start === mention?.start && at?.query === mention?.query) return;
+    setMention(at);
     setActive(0);
   };
   const pick = (person: MentionPerson) => {
@@ -63,6 +79,7 @@ export function Composer({ label, placeholder, submit, onSubmit, onCancel, autoF
     if (!el || !mention) return;
     const next = insertMention(body, mention, el.selectionStart, person);
     caretTo.current = next.caret;
+    lastPick.current = { start: mention.start, name: person.name };
     setBody(next.text);
     setPicked((before) => [...before.filter((p) => p.id !== person.id), person]);
     setMention(null);
@@ -73,9 +90,13 @@ export function Composer({ label, placeholder, submit, onSubmit, onCancel, autoF
     setBusy(true);
     setError(null);
     try {
-      await onSubmit(encodeMentions(body.trim(), picked));
+      // A mention is longer as sent than as typed.
+      const sent = encodeMentions(body.trim(), picked);
+      if (sent.length > MAX_BODY) throw new Error(`A comment can be at most ${MAX_BODY} characters, and each mention counts for about 40. Shorten it a little.`);
+      await onSubmit(sent);
       setBody("");
       setPicked([]);
+      lastPick.current = null;
       setMention(null);
     } catch (err) {
       setError(message(err));
@@ -85,19 +106,21 @@ export function Composer({ label, placeholder, submit, onSubmit, onCancel, autoF
   };
   const onKeyDown = (e: KeyboardEvent) => {
     // With the list open, the keys work the list: Escape closes it without cancelling, Enter picks instead of a new line.
-    if (options.length && !e.nativeEvent.isComposing) {
+    // 229: Safari reports the Enter that ends a composition (Japanese, say) as not composing.
+    if (options.length && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) {
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
         setActive((active + (e.key === "ArrowDown" ? 1 : -1) + options.length) % options.length);
         return;
       }
-      if ((e.key === "Enter" && !e.metaKey && !e.ctrlKey) || e.key === "Tab") {
+      if ((e.key === "Enter" && !e.metaKey && !e.ctrlKey) || (e.key === "Tab" && !e.shiftKey)) {
         e.preventDefault();
         pick(options[active] ?? options[0]!);
         return;
       }
       if (e.key === "Escape") {
         e.stopPropagation();
+        dismissed.current = mention?.start ?? null;
         setMention(null);
         return;
       }
@@ -128,12 +151,11 @@ export function Composer({ label, placeholder, submit, onSubmit, onCancel, autoF
           onKeyDown={onKeyDown}
           autoFocus={autoFocus}
           aria-autocomplete="list"
-          aria-expanded={options.length > 0}
           aria-controls={options.length ? listId : undefined}
           aria-activedescendant={options.length ? `${listId}-${active}` : undefined}
         />
       {options.length ? (
-        <ul className="c-mentions" id={listId} role="listbox" aria-label="People to mention">
+        <ul ref={list} className="c-mentions" id={listId} role="listbox" aria-label="People to mention">
           {options.map((p, i) => (
             // mousedown, not click: the text box keeps its focus and caret.
             <li

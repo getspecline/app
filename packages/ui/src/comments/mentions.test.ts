@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { encodeMentions, insertMention, matchPeople, mentionAt } from "./mentions";
+import { encodeMentions, insertMention, justPicked, matchPeople, mentionAt } from "./mentions";
 
 const ilse = { id: "0b6f1c1e-7d0a-4a52-9a53-1f2f6f0f8a11", name: "Ilse Brandt" };
 const ana = { id: "5e2a9d4c-3b7f-4c1d-8e6a-9c0b1d2e3f44", name: "Ana Silva" };
@@ -39,6 +39,23 @@ describe("matchPeople", () => {
 describe("insertMention", () => {
   it("replaces what was typed with the name and puts the caret after it", () => {
     expect(insertMention("Hi @il, ok?", { start: 3, query: "il" }, 6, ilse)).toEqual({ text: "Hi @Ilse Brandt , ok?", caret: 16 });
+  });
+});
+
+describe("insertMention inside a word", () => {
+  it("takes the rest of the word, and adds no second space", () => {
+    expect(insertMention("Hi @ilse ok", { start: 3, query: "il" }, 6, ilse)).toEqual({ text: "Hi @Ilse Brandt ok", caret: 16 });
+  });
+});
+
+describe("justPicked", () => {
+  it("is true only at the mention just picked, while its name is still whole", () => {
+    const last = { start: 3, name: "Ana" };
+    expect(justPicked({ start: 3, query: "Ana " }, last)).toBe(true);
+    expect(justPicked({ start: 3, query: "An" }, last)).toBe(false);
+    // A later "@Ana S", reaching for Ana Silva, is a new mention.
+    expect(justPicked({ start: 20, query: "Ana S" }, last)).toBe(false);
+    expect(justPicked({ start: 3, query: "Ana " }, null)).toBe(false);
   });
 });
 

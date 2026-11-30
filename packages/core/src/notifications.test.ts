@@ -209,6 +209,13 @@ describe("reading and marking", () => {
   });
 });
 
+/** The tag of the error an exit failed with. */
+const failure = (exit: Exit.Exit<unknown, unknown>) => {
+  if (Exit.isSuccess(exit)) return undefined;
+  const reason = exit.cause.reasons.find((r) => r._tag === "Fail");
+  return reason && "error" in reason ? (reason.error as { _tag: string })._tag : undefined;
+};
+
 describe("mentions", () => {
   const at = (actor: Actor) => mentionToken(actor.memberId);
 
@@ -251,14 +258,14 @@ describe("mentions", () => {
     const doc = await db.run(createDocument(ilse, spec("Mentioned nobody")));
     const nobody = "00000000-0000-4000-8000-000000000000";
     const refused = await db.exit(startThread(tomas, doc.slug, { part: "design", section: "overview", body: `${mentionToken(nobody)} hello` }));
-    expect(Exit.isFailure(refused)).toBe(true);
+    expect(failure(refused)).toBe("InvalidInput");
     expect(await db.run(listThreads(tomas, doc.slug, { revision: "latest" }))).toEqual([]);
 
     const gone = await db.run(addMember({ email: "left@frontyr.example", name: "Left Person", role: "member" }));
     await db.run(removeMember(tomas, gone.id));
     const thread = await db.run(startThread(tomas, doc.slug, { part: "design", section: "overview", body: "A thread." }));
     const again = await db.exit(reply(tomas, thread.id, `${mentionToken(gone.id)} hello`));
-    expect(Exit.isFailure(again)).toBe(true);
+    expect(failure(again)).toBe("InvalidInput");
     expect((await db.run(listThreads(tomas, doc.slug, { revision: "latest" })))[0]!.comments).toHaveLength(1);
   });
 });

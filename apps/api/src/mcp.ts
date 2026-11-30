@@ -270,7 +270,7 @@ export const makeMcpHandler = (db: Database) =>
       "add_comment",
       {
         description:
-          "Start a comment thread on a section of the latest revision, for example to ask reviewers a question about a passage. Give the part and the section's key (get_document lists them as '## [part] Title'; the key is the title in lower case with dashes, e.g. 'behaviour'). Optionally quote the exact words the comment is about; the quote must occur in that section. To make sure someone sees it, mention them: write their token from list_members, like <@id>, in the text. They are notified.",
+          "Start a comment thread on a section of the latest revision, for example to ask reviewers a question about a passage. Give the part and the section's key (get_document lists them as '## [part] Title'; the key is the title in lower case with dashes, e.g. 'behaviour'). Optionally quote the exact words the comment is about; the quote must occur in that section. To make sure someone sees it, mention them: write their token from list_members, like <@id>, in the text. They are notified, except the person you work for: your comments reach them anyway.",
         inputSchema: input(
           Schema.Struct({
             document: Schema.String.annotate({ description: "Slug or id" }),
@@ -297,7 +297,7 @@ export const makeMcpHandler = (db: Database) =>
       "reply_to_comment",
       {
         description:
-          "Reply to a comment thread, general ones included, for example to say how you addressed it in a new revision. You cannot resolve threads; the person who started it, the document owner or an admin does. To make sure someone sees it, mention them: write their token from list_members, like <@id>, in the text. They are notified.",
+          "Reply to a comment thread, general ones included, for example to say how you addressed it in a new revision. You cannot resolve threads; the person who started it, the document owner or an admin does. To make sure someone sees it, mention them: write their token from list_members, like <@id>, in the text. They are notified, except the person you work for: your comments reach them anyway.",
         inputSchema: input(
           Schema.Struct({
             thread: Schema.String.annotate({ description: "The thread id from list_comments" }),

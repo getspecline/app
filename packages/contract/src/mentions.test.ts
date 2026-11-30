@@ -26,6 +26,12 @@ describe("mentions", () => {
     expect(splitMentions("")).toEqual([]);
   });
 
+  it("leaves a token inside inline code alone", () => {
+    const body = `Write \`${mentionToken(ilse)}\` to mention, ${mentionToken(ana)}.`;
+    expect(mentionedIds(body)).toEqual([ana]);
+    expect(splitMentions(body)).toEqual([{ text: `Write \`${mentionToken(ilse)}\` to mention, ` }, { mention: ana }, { text: "." }]);
+  });
+
   it("shows mentions as names in plain text", () => {
     const people = [{ id: ilse, name: "Ilse Brandt" }];
     expect(mentionsAsText(`${mentionToken(ilse)} and ${mentionToken(ana)}?`, people)).toBe("@Ilse Brandt and @someone?");

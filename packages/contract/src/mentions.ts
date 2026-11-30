@@ -9,15 +9,27 @@ export const mentionToken = (memberId: string) => `<@${memberId}>`;
 /** A body cut at its mentions: text, or the id of the member mentioned. */
 export type BodyPiece = { readonly text: string } | { readonly mention: string };
 
+/** A token inside `inline code` is text someone is showing, not a mention. */
+const CODE = /(`[^`\n]+`)/;
+
 export const splitMentions = (body: string): BodyPiece[] => {
   const pieces: BodyPiece[] = [];
-  let at = 0;
-  for (const match of body.matchAll(TOKEN)) {
-    if (match.index > at) pieces.push({ text: body.slice(at, match.index) });
-    pieces.push({ mention: match[1]!.toLowerCase() });
-    at = match.index + match[0].length;
-  }
-  if (at < body.length) pieces.push({ text: body.slice(at) });
+  const text = (more: string) => {
+    const last = pieces.at(-1);
+    if (!more) return;
+    if (last && "text" in last) pieces[pieces.length - 1] = { text: last.text + more };
+    else pieces.push({ text: more });
+  };
+  body.split(CODE).forEach((part, i) => {
+    if (i % 2) return text(part);
+    let at = 0;
+    for (const match of part.matchAll(TOKEN)) {
+      text(part.slice(at, match.index));
+      pieces.push({ mention: match[1]!.toLowerCase() });
+      at = match.index + match[0].length;
+    }
+    text(part.slice(at));
+  });
   return pieces;
 };
 

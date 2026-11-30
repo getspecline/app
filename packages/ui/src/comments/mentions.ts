@@ -37,9 +37,15 @@ export const matchPeople = <P extends MentionPerson>(people: ReadonlyArray<P>, q
 
 /** Puts "@Name " where the mention was being typed. Answers the new text and where the caret goes. */
 export const insertMention = (text: string, at: MentionQuery, caret: number, person: MentionPerson) => {
-  const inserted = `@${person.name} `;
-  return { text: text.slice(0, at.start) + inserted + text.slice(caret), caret: at.start + inserted.length };
+  // Picked with the caret inside a word, the rest of that word goes too.
+  const rest = text.slice(caret).replace(/^[\p{L}\p{N}]+/u, "");
+  const inserted = `@${person.name}${/^\s/.test(rest) ? "" : " "}`;
+  return { text: text.slice(0, at.start) + inserted + rest, caret: at.start + person.name.length + 2 };
 };
+
+/** True right after a pick: the caret still sits behind that "@Name ", where a longer name could match again. */
+export const justPicked = (at: MentionQuery, last: { readonly start: number; readonly name: string } | null) =>
+  last !== null && at.start === last.start && at.query.startsWith(`${last.name} `);
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
