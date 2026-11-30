@@ -455,6 +455,23 @@ export const rejectDocument = (actor: Actor, idOrSlug: string, reason?: string) 
     }),
   );
 
+/** Takes a rejected document up again, back to In progress. The owner or an admin; people only. */
+export const reopenDocument = (actor: Actor, idOrSlug: string) =>
+  transaction(
+    Effect.gen(function* () {
+      const document = yield* findDocument(idOrSlug);
+      yield* managerOnly(actor, document, "reopen a document");
+      if (document.status !== "rejected") {
+        return yield* new WrongStatus({ status: document.status, reason: "This document is not rejected." });
+      }
+      yield* moveStatus(document, "in_progress");
+      yield* query((db) => db.update(revisions).set({ state: "draft" }).where(eq(revisions.id, document.latestRevisionId!)));
+      yield* record(actor, document.id, "reopened");
+      yield* notify(actor, [document.ownerId], { kind: "reopened", documentId: document.id });
+      return { id: document.id, status: "in_progress" as const };
+    }),
+  );
+
 /** An agent says what it is working on; shown on the dashboard for a few minutes. */
 export const reportProgress = (actor: Actor, idOrSlug: string, text: string) =>
   Effect.gen(function* () {

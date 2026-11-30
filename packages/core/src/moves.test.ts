@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import { beforeAll, describe, expect, it } from "vitest";
 import { listThreads } from "./comments.ts";
-import { createDocument, decide, getDocument, rejectDocument, requestReview, submitRevision, withdrawReview } from "./documents.ts";
+import { createDocument, decide, getDocument, rejectDocument, reopenDocument, requestReview, submitRevision, withdrawReview } from "./documents.ts";
 import { addMember } from "./members.ts";
 import { listNotifications } from "./notifications.ts";
 import { testDatabase } from "./test/db.ts";
@@ -184,5 +184,29 @@ describe("rejectDocument", () => {
     const id = await draft("Rejected, then review");
     await db.run(rejectDocument(ilse, id));
     expect((await outcome(requestReview(ilse, id, [tomas.memberId]))).error?._tag).toBe("WrongStatus");
+  });
+});
+
+describe("reopenDocument", () => {
+  it("brings a rejected document back to in progress and tells the owner", async () => {
+    const id = await draft("Reopened");
+    await db.run(rejectDocument(ilse, id));
+    expect((await db.run(reopenDocument(tomas, id))).status).toBe("in_progress");
+
+    const view = await latest(ilse, id);
+    expect(view.document.status).toBe("in_progress");
+    expect(view.revision.state).toBe("draft");
+    expect(view.moves).toEqual(["request_review", "reject"]);
+    const inbox = await db.run(listNotifications(ilse));
+    expect(inbox.notifications[0]).toMatchObject({ kind: "reopened", document: { id } });
+  });
+
+  it("refuses a document that is not rejected, bystanders and agents", async () => {
+    const live = await draft("Never rejected");
+    expect((await outcome(reopenDocument(ilse, live))).error?._tag).toBe("WrongStatus");
+    const id = await draft("Guarded reopen");
+    await db.run(rejectDocument(ilse, id));
+    expect((await outcome(reopenDocument(mira, id))).error?._tag).toBe("NotAllowed");
+    expect((await outcome(reopenDocument(ilseAgent, id))).error?._tag).toBe("NotAllowed");
   });
 });
