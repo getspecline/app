@@ -12,6 +12,7 @@ import { Spec } from "./pages/Spec";
 import { Settings } from "./pages/Settings";
 import { SettingsAgents } from "./pages/SettingsAgents";
 import { SettingsTeam } from "./pages/SettingsTeam";
+import { SettingsWorkspace } from "./pages/SettingsWorkspace";
 import { Specs } from "./pages/Specs";
 import "@specline/ui/styles.css";
 
@@ -29,6 +30,7 @@ const specs = createRoute({ getParentRoute: () => app, path: "/specs", component
 const spec = createRoute({ getParentRoute: () => app, path: "/specs/$slug", component: Spec });
 const settings = createRoute({ getParentRoute: () => app, path: "/settings", component: Settings });
 const settingsIndex = createRoute({ getParentRoute: () => settings, path: "/", beforeLoad: ({ params }) => { throw redirect({ to: "/$workspace/settings/team", params, replace: true }); } });
+const settingsWorkspace = createRoute({ getParentRoute: () => settings, path: "/workspace", component: SettingsWorkspace });
 const settingsTeam = createRoute({ getParentRoute: () => settings, path: "/team", component: SettingsTeam });
 const settingsAgents = createRoute({ getParentRoute: () => settings, path: "/agents", component: SettingsAgents });
 // The old Agents page lives in Settings now.
@@ -42,7 +44,7 @@ const router = createRouter({
     newWorkspace,
     home,
     ...oldAddresses,
-    app.addChildren([dashboard, specs, spec, agents, settings.addChildren([settingsIndex, settingsTeam, settingsAgents]), components]),
+    app.addChildren([dashboard, specs, spec, agents, settings.addChildren([settingsIndex, settingsWorkspace, settingsTeam, settingsAgents]), components]),
   ]),
 });
 
