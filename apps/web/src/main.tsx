@@ -2,9 +2,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createRootRoute, createRoute, createRouter, Outlet, redirect, RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { Components } from "./pages/Components";
 import { Consent } from "./pages/Consent";
 import { Dashboard } from "./pages/Dashboard";
+import { Help, helpSearch } from "./pages/Help";
 import { Layout, OpenWorkspace } from "./pages/Layout";
 import { Login } from "./pages/Login";
 import { NewWorkspace, newWorkspaceSearch } from "./pages/NewWorkspace";
@@ -37,8 +37,9 @@ const settings = createRoute({ getParentRoute: () => app, path: "/settings", com
 const oldSettings = ["/settings/workspace", "/settings/team"].map((path) => createRoute({ getParentRoute: () => app, path, beforeLoad: ({ params }) => { throw redirect({ to: "/$workspace/settings", params, replace: true }); } }));
 const oldSettingsAgents = createRoute({ getParentRoute: () => app, path: "/settings/agents", beforeLoad: ({ params }) => { throw redirect({ to: "/$workspace/agents", params, replace: true }); } });
 const agents = createRoute({ getParentRoute: () => app, path: "/agents", component: Agents });
-// Not linked anywhere: the elements a spec can contain, for agents and people writing specs.
-const components = createRoute({ getParentRoute: () => app, path: "/_components", component: Components });
+const help = createRoute({ getParentRoute: () => app, path: "/help", validateSearch: helpSearch, component: Help });
+// The elements a spec can contain used to live here, unlinked; agents and people may still have the address.
+const components = createRoute({ getParentRoute: () => app, path: "/_components", beforeLoad: ({ params }) => { throw redirect({ to: "/$workspace/help", params, search: { topic: "elements" }, replace: true }); } });
 const router = createRouter({
   routeTree: root.addChildren([
     login,
@@ -46,7 +47,7 @@ const router = createRouter({
     newWorkspace,
     home,
     ...oldAddresses,
-    app.addChildren([dashboard, specs, spec, agents, settings, ...oldSettings, oldSettingsAgents, components]),
+    app.addChildren([dashboard, specs, spec, agents, settings, ...oldSettings, oldSettingsAgents, help, components]),
   ]),
 });
 

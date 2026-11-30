@@ -125,6 +125,7 @@ export function Layout() {
             <WorkspaceSwitch current={membership.workspace} others={me.data.workspaces.filter((m) => m.workspace.id !== membership.workspace.id).map((m) => m.workspace)} />
             <hr className="menu-rule" />
             <Link role="menuitem" to="/$workspace/agents" params={{ workspace }}>Your agents</Link>
+            <Link role="menuitem" to="/$workspace/help" params={{ workspace }}>Help</Link>
             <button type="button" role="menuitem" onClick={(e) => void signOut(e.currentTarget)}>Sign out</button>
           </>
         }

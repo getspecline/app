@@ -1,15 +1,18 @@
-import { AGENT_GUIDE, type ConnectedAgent } from "@specline/contract";
-import { Button, ConfirmDialog, EditableText, formatDate, Loading, Markdown, PageHead, Problem, usedAgo } from "@specline/ui";
+import type { ConnectedAgent } from "@specline/contract";
+import { Button, ConfirmDialog, EditableText, formatDate, Loading, PageHead, Problem, usedAgo } from "@specline/ui";
 import { useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { ClientLogo } from "../AgentLogo";
 import { call } from "../api";
 import { ConnectAgent } from "../ConnectAgent";
 import { useAgents } from "../documents";
+import { useWorkspaceSlug } from "../workspace";
 
 /** This person's agents, from the account menu: rename, disconnect, and connecting another one. */
 export function Agents() {
   const agents = useAgents();
+  const workspace = useWorkspaceSlug();
   const queryClient = useQueryClient();
   // Starts the connect steps over after each agent is connected.
   const [round, setRound] = useState(0);
@@ -62,10 +65,10 @@ export function Agents() {
         }}
       />
 
-      <details className="guide">
-        <summary>What your agent is told: the guide specline gives every agent</summary>
-        <Markdown source={AGENT_GUIDE} />
-      </details>
+      <p className="quiet agents-help">
+        What your agent is told, and everything a spec can contain, is in{" "}
+        <Link to="/$workspace/help" params={{ workspace }} search={{ topic: "agents" }}>Help</Link>.
+      </p>
 
       <ConfirmDialog
         open={disconnecting !== null}
