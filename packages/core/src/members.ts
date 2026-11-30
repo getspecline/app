@@ -1,8 +1,8 @@
 import { type Actor, type ConnectedAgent, type Role, type TeamMember, InvalidInput, NotAllowed, NotFound } from "@specline/contract";
 import { and, eq, isNull, ne } from "drizzle-orm";
 import * as Effect from "effect/Effect";
-import { agentsByMember } from "./agents.ts";
-import { session, user } from "./db/auth-schema.ts";
+import { agentsByMember, endConnectionsOf } from "./agents.ts";
+import { user } from "./db/auth-schema.ts";
 import { query, schema, transaction } from "./db/index.ts";
 
 export type Member = typeof schema.members.$inferSelect;
@@ -115,8 +115,10 @@ export const changeRole = (actor: Actor, memberId: string, role: Role) =>
   );
 
 /**
- * Removes a member: they are signed out and can no longer sign in or connect agents. Their row stays
- * so documents, revisions and comments keep their name. Admins only; never the last admin.
+ * Removes a member: they can no longer act in this workspace, and the agents they connected here are
+ * disconnected. Their account stays signed in, since it may be in other workspaces; every request looks
+ * up the membership, which they no longer have here. Their row stays so documents, revisions and
+ * comments keep their name. Admins only; never the last admin.
  */
 export const removeMember = (actor: Actor, memberId: string) =>
   transaction(
@@ -131,7 +133,7 @@ export const removeMember = (actor: Actor, memberId: string) =>
         );
       }
       yield* query((db) => db.update(members).set({ removedAt: new Date() }).where(eq(members.id, member.id)));
-      if (member.userId) yield* query((db) => db.delete(session).where(eq(session.userId, member.userId!)));
+      yield* endConnectionsOf(member.id);
       return { id: member.id };
     }),
   );

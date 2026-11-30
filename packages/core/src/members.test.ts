@@ -2,8 +2,9 @@ import type { Actor } from "@specline/contract";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import { beforeAll, describe, expect, it } from "vitest";
-import { user } from "./db/auth-schema.ts";
-import { eq } from "drizzle-orm";
+import { oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken, session, user } from "./db/auth-schema.ts";
+import { and, eq } from "drizzle-orm";
+import { agentMember, bindAgent, connectedAgents, recordAgentUse, renameAgent } from "./agents.ts";
 import { query, schema } from "./db/index.ts";
 import { changeRole, inviteMember, listMembers, listTeam, removeMember } from "./members.ts";
 import { testDatabase } from "./test/db.ts";
@@ -79,15 +80,19 @@ describe("changeRole", () => {
 });
 
 describe("removeMember", () => {
-  it("removes a member: they leave the team and can no longer sign in, but can be invited again", async () => {
+  it("removes a member: they leave the team and can no longer act in it, but can be invited again", async () => {
     const zed = { id: (await db.run(testMember(ws.id, { email: "zed2@frontyr.example", name: "Zed Two", role: "member" }))).memberId };
     await db.run(query((d) => d.insert(user).values({ id: "u-zed2", name: "Zed Two", email: "zed2@frontyr.example" })));
     await db.run(linkUser(zed.id, "u-zed2"));
+    await db.run(query((d) => d.insert(session).values({ id: "s-zed2", token: "s-zed2", userId: "u-zed2", expiresAt: new Date(Date.now() + 3600_000), updatedAt: new Date() })));
 
     await db.run(removeMember(ilse, zed.id));
     expect((await db.run(listTeam(ilse))).some((m) => m.id === zed.id)).toBe(false);
     expect((await db.run(listMembers(ilse))).some((m) => m.id === zed.id)).toBe(false);
     expect(await db.run(membership("u-zed2", ws.slug))).toBeNull();
+    // Their sessions stay: the account may be in other workspaces, and every request looks up the
+    // membership again, which a removed member no longer has.
+    expect(await db.run(query((d) => d.select().from(session).where(eq(session.userId, "u-zed2"))))).toHaveLength(1);
     expect((await outcome(removeMember(ilse, zed.id))).error?._tag).toBe("NotFound");
 
     const back = await db.run(inviteMember(ilse, { email: "zed2@frontyr.example", name: "Zed Again", role: "admin" }));
@@ -106,5 +111,71 @@ describe("removeMember", () => {
     const other = await db.run(testMember(ws.id, { email: "boss@frontyr.example", name: "Boss", role: "admin" }));
     await db.run(removeMember(other, other.memberId));
     expect((await db.run(listTeam(ilse))).some((m) => m.id === other.memberId)).toBe(false);
+  });
+});
+
+describe("removeMember with the same account in two workspaces", () => {
+  const later = new Date(Date.now() + 3600_000);
+  let here: Actor;
+  let there: Actor;
+  let thereAdmin: Actor;
+  let other: { id: string; slug: string };
+
+  beforeAll(async () => {
+    other = await db.run(testWorkspace("members-other"));
+    thereAdmin = await db.run(testMember(other.id, { email: "boss@other.example", name: "Boss", role: "admin" }));
+    here = await db.run(testMember(ws.id, { email: "pia@frontyr.example", name: "Pia", userId: "u-pia" }));
+    there = await db.run(testMember(other.id, { email: "pia@other.example", name: "Pia elsewhere", userId: "u-pia" }));
+    const now = new Date();
+    await db.run(
+      query(async (d) => {
+        await d.insert(user).values({ id: "u-pia", name: "Pia", email: "pia@frontyr.example" });
+        await d.insert(session).values({ id: "s-pia", token: "s-pia", userId: "u-pia", expiresAt: later, updatedAt: now });
+        for (const id of ["pia-here", "pia-there"]) {
+          await d.insert(oauthClient).values({ id, clientId: id, name: "Claude Code", redirectUris: ["http://127.0.0.1/cb"] });
+          await d.insert(oauthConsent).values({ id: `consent-${id}`, clientId: id, userId: "u-pia", scopes: ["openid"], createdAt: now, updatedAt: now });
+          await d.insert(oauthRefreshToken).values({ id: `r-${id}`, token: `r-${id}`, clientId: id, userId: "u-pia", expiresAt: later, createdAt: now, scopes: ["openid"] });
+          await d.insert(oauthAccessToken).values({ id: `a-${id}`, token: `a-${id}`, clientId: id, userId: "u-pia", expiresAt: later, createdAt: now, scopes: ["openid"] });
+        }
+      }),
+    );
+    await db.run(bindAgent(here, "u-pia", "pia-here"));
+    await db.run(bindAgent(there, "u-pia", "pia-there"));
+    await db.run(renameAgent(there, "pia-there", "Laptop"));
+    await db.run(recordAgentUse(there, "pia-there"));
+  });
+
+  const revoked = async (clientId: string) => {
+    const rows = [];
+    for (const table of [oauthRefreshToken, oauthAccessToken]) {
+      rows.push(...(await db.run(query((d) => d.select({ revoked: table.revoked }).from(table).where(and(eq(table.userId, "u-pia"), eq(table.clientId, clientId)))))));
+    }
+    return rows.map((r) => r.revoked !== null);
+  };
+
+  it("ends the agents bound there, and leaves the same account's membership, sessions and agent elsewhere untouched", async () => {
+    await db.run(removeMember(thereAdmin, there.memberId));
+
+    // There: the agent is gone with its consent, binding, name and last use, and its tokens are revoked.
+    expect(await db.run(agentMember("u-pia", "pia-there"))).toBeNull();
+    expect(await db.run(query((d) => d.select().from(oauthConsent).where(eq(oauthConsent.id, "consent-pia-there"))))).toEqual([]);
+    expect(await revoked("pia-there")).toEqual([true, true]);
+    for (const table of [schema.agentWorkspaces, schema.agentNames, schema.agentUsage]) {
+      expect(await db.run(query((d) => d.select().from(table).where(eq(table.memberId, there.memberId))))).toEqual([]);
+    }
+
+    // Here: still a member, still signed in, the agent still works.
+    expect((await db.run(membership("u-pia", ws.slug)))?.memberId).toBe(here.memberId);
+    expect(await db.run(query((d) => d.select().from(session).where(eq(session.userId, "u-pia"))))).toHaveLength(1);
+    expect(await db.run(agentMember("u-pia", "pia-here"))).toMatchObject({ memberId: here.memberId });
+    expect((await db.run(connectedAgents(here))).map((a) => a.clientId)).toEqual(["pia-here"]);
+    expect(await revoked("pia-here")).toEqual([false, false]);
+  });
+
+  it("re-inviting and removing again does not reach the other workspace either", async () => {
+    await db.run(inviteMember(thereAdmin, { email: "pia@other.example", name: "Pia again", role: "member" }));
+    await db.run(removeMember(thereAdmin, there.memberId));
+    expect(await db.run(query((d) => d.select().from(session).where(eq(session.userId, "u-pia"))))).toHaveLength(1);
+    expect(await db.run(agentMember("u-pia", "pia-here"))).toMatchObject({ memberId: here.memberId });
   });
 });

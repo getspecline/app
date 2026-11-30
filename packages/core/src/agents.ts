@@ -251,6 +251,24 @@ const disconnect = (actor: Actor, memberId: string, clientId: string) =>
     }),
   );
 
+/**
+ * Ends every connection bound to a member, for removing them from their workspace, and drops their
+ * agents' names and last use. Connections the same account has in other workspaces are bound to
+ * other members and stay. Run inside a transaction.
+ */
+export const endConnectionsOf = (memberId: string) =>
+  Effect.gen(function* () {
+    const bindings = yield* query((db) =>
+      db
+        .select({ userId: agentWorkspaces.userId, memberId: agentWorkspaces.memberId, clientId: agentWorkspaces.clientId })
+        .from(agentWorkspaces)
+        .where(eq(agentWorkspaces.memberId, memberId))
+        .for("update"),
+    );
+    yield* Effect.forEach(bindings, endConnection, { discard: true });
+    for (const table of [agentNames, agentUsage]) yield* query((db) => db.delete(table).where(eq(table.memberId, memberId)));
+  });
+
 /** Disconnects one of the actor's own agents. */
 export const disconnectAgent = (actor: Actor, clientId: string) => disconnect(actor, actor.memberId, clientId);
 
