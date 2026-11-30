@@ -281,7 +281,8 @@ export const startThread = (actor: Actor, idOrSlug: string, input: StartThreadIn
           .returning({ id: comments.id }),
       );
       const about = { documentId: document.id, threadId: thread!.id, commentId: first!.id };
-      yield* notify(actor, mentions, { kind: "mentioned", ...about });
+      // An agent that mentions the person it works for is asking them: they are told as well.
+      yield* notify(actor, mentions, { kind: "mentioned", ...about }, actor.viaAgent);
       // Someone mentioned has heard already.
       yield* notify(actor, [document.ownerId].filter((id) => !mentions.includes(id)), { kind: "thread_started", ...about });
       const [view] = yield* threadViews(actor, document, revision.id, [thread!]);
@@ -307,7 +308,8 @@ export const reply = (actor: Actor, threadId: string, body: string) =>
           .returning(),
       );
       const about = { documentId: thread.documentId, threadId: thread.id, commentId: row!.id };
-      yield* notify(actor, mentions, { kind: "mentioned", ...about });
+      // An agent that mentions the person it works for is asking them: they are told as well.
+      yield* notify(actor, mentions, { kind: "mentioned", ...about }, actor.viaAgent);
       // Everyone else who started or replied in the thread so far hears about the reply.
       yield* notify(actor, [thread.authorId, ...before.map((c) => c.authorId)].filter((id) => !mentions.includes(id)), { kind: "replied", ...about });
       return commentView(actor, row!, yield* names, []);

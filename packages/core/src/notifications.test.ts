@@ -247,11 +247,28 @@ describe("mentions", () => {
     expect(await kinds(ilse)).toEqual([]);
   });
 
-  it("says nothing to someone who mentions themselves, and says who the agent acted for", async () => {
-    const doc = await db.run(createDocument(ilse, spec("Mentioned by an agent")));
-    await db.run(startThread(tomasAgent, doc.slug, { part: "design", section: "overview", body: `${at(tomas)} ${at(ana)} check this.` }));
+  it("says nothing to a person who mentions themselves", async () => {
+    const doc = await db.run(createDocument(ilse, spec("Mentioned myself")));
+    await db.run(startThread(tomas, doc.slug, { part: "design", section: "overview", body: `${at(tomas)} note to self.` }));
     expect(await kinds(tomas)).toEqual([]);
+  });
+
+  it("tells the person an agent works for when their agent mentions them, in a comment and in a reply", async () => {
+    const doc = await db.run(createDocument(ilse, spec("Mentioned by my agent")));
+    const thread = await db.run(startThread(tomasAgent, doc.slug, { part: "design", section: "overview", body: `${at(tomas)} ${at(ana)} which limit applies?` }));
+    expect((await inbox(tomas)).notifications).toEqual([
+      expect.objectContaining({ kind: "mentioned", threadId: thread.id, viaAgent: true, clientName: "Cursor", actor: { id: tomas.memberId, name: tomas.name } }),
+    ]);
     expect((await inbox(ana)).notifications[0]).toMatchObject({ kind: "mentioned", viaAgent: true, clientName: "Cursor" });
+
+    await db.run(query((db) => db.delete(schema.notifications)));
+    await db.run(reply(tomasAgent, thread.id, `${at(tomas)} still open.`));
+    expect(await kinds(tomas)).toEqual(["mentioned"]);
+
+    // Without a mention, an agent's own comments still tell its person nothing.
+    await db.run(query((db) => db.delete(schema.notifications)));
+    await db.run(reply(tomasAgent, thread.id, "Revised."));
+    expect(await kinds(tomas)).toEqual([]);
   });
 
   it("refuses a mention of nobody, or of someone removed, and writes nothing", async () => {

@@ -11,15 +11,17 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Tells each recipient about what the actor just did. Run inside the action's transaction. Never the
- * actor themselves (nor when their own agent acted), and never removed members.
+ * actor themselves (nor when their own agent acted), and never removed members. With `toSelf`, the
+ * actor is told too: an agent mentioning the person it works for is asking them something.
  */
 export const notify = (
   actor: Actor,
   recipientIds: Iterable<string | null | undefined>,
   what: { kind: NotificationKind; documentId: string; threadId?: string | null; commentId?: string | null },
+  toSelf = false,
 ) =>
   Effect.gen(function* () {
-    const wanted = [...new Set(recipientIds)].filter((id): id is string => !!id && id !== actor.memberId);
+    const wanted = [...new Set(recipientIds)].filter((id): id is string => !!id && (toSelf || id !== actor.memberId));
     if (wanted.length === 0) return;
     const active = yield* query((db) =>
       db.select({ id: members.id }).from(members).where(and(inArray(members.id, wanted), isNull(members.removedAt))),

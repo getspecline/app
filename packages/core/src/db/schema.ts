@@ -196,7 +196,8 @@ export const agentUsage = pgTable(
 
 /**
  * Tells a member something needs them: a review, a decision on their spec, a comment, a reply, a
- * mention or a resolved thread. Written in the same transaction as the action. Never for one's own actions.
+ * mention or a resolved thread. Written in the same transaction as the action. Never for one's own actions,
+ * except when one's own agent mentions one.
  */
 export const notifications = pgTable(
   "notifications",
