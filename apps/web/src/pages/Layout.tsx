@@ -1,10 +1,11 @@
 import { Loading, Mark, PageHead, Problem, TopBar } from "@specline/ui";
 import { useQuery } from "@tanstack/react-query";
-import { Link, Outlet, useRouter } from "@tanstack/react-router";
+import { Link, Outlet, useRouter, useRouterState } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { ApiError, call } from "../api";
 import { authClient } from "../auth";
 import { NotificationsBell } from "../notifications";
+import { coverWithSplash } from "../splash";
 import { lastWorkspace, rememberWorkspace, useWorkspaceSlug } from "../workspace";
 
 /** The signed-in account and the workspaces it is in. */
@@ -47,8 +48,9 @@ export function OpenWorkspace() {
   return me.error && !signedOut ? <Problem error={me.error} /> : <Loading />;
 }
 
-const signOut = async () => {
-  await authClient.signOut();
+/** Signs out under the splash, grown from `from`; the sign-in page lifts it once it is ready. */
+const signOut = async (from?: Element) => {
+  await Promise.all([authClient.signOut(), coverWithSplash(from)]);
   window.location.href = "/login";
 };
 
@@ -87,6 +89,7 @@ export function Layout() {
   const signedOut = useSignInRedirect(me);
   const workspace = useWorkspaceSlug();
   const membership = useMembership();
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
   useEffect(() => {
     if (membership) rememberWorkspace(membership.workspace.slug);
   }, [membership]);
@@ -98,7 +101,7 @@ export function Layout() {
       <>
         <PageHead title="You are not in a workspace at this address" note={<>It does not exist, or you have not been added to it. <a href="/">Open your workspaces</a></>} />
         <div className="wrap">
-          <button type="button" className="btn" onClick={() => void signOut()}>Sign out</button>
+          <button type="button" className="btn" onClick={(e) => void signOut(e.currentTarget)}>Sign out</button>
         </div>
       </>
     );
@@ -122,11 +125,14 @@ export function Layout() {
             <WorkspaceSwitch current={membership.workspace} others={me.data.workspaces.filter((m) => m.workspace.id !== membership.workspace.id).map((m) => m.workspace)} />
             <hr className="menu-rule" />
             <Link role="menuitem" to="/$workspace/agents" params={{ workspace }}>Your agents</Link>
-            <button type="button" role="menuitem" onClick={() => void signOut()}>Sign out</button>
+            <button type="button" role="menuitem" onClick={(e) => void signOut(e.currentTarget)}>Sign out</button>
           </>
         }
       />
-      <Outlet />
+      {/* A new address fades its page in under the top bar, which stays as it is. */}
+      <div className="page" key={pathname}>
+        <Outlet />
+      </div>
     </>
   );
 }

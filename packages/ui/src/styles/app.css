@@ -92,6 +92,11 @@
 .tabs button { font: 600 15px/1 var(--font); letter-spacing: -0.01em; padding: 9px 15px; border: 0; border-radius: 999px; background: none; cursor: pointer; color: var(--grey); display: flex; gap: 8px; align-items: center; }
 .tabs button:hover { color: var(--ink); }
 .tabs button[aria-selected="true"] { background: var(--ink); color: var(--paper); }
+/* The pill is measured against the row, so the row is its positioning context from the first measure on. */
+.tabs[data-variant="pill"] { position: relative; }
+.tabs[data-pill] button { position: relative; z-index: 1; transition: color .3s cubic-bezier(.2, .75, .2, 1); }
+.tabs[data-pill] button[aria-selected="true"] { background: none; }
+.tabs-pill { position: absolute; left: 0; top: 0; border-radius: 999px; background: var(--ink); transition: transform .3s cubic-bezier(.2, .75, .2, 1), width .3s cubic-bezier(.2, .75, .2, 1), height .3s cubic-bezier(.2, .75, .2, 1); }
 .tabs .n { background: var(--peach); color: var(--peach-ink); font-size: 11px; min-width: 18px; height: 18px; border-radius: 5px; display: grid; place-items: center; padding: 0 4px; }
 .tabs[data-variant="soft"] button { font-size: 14px; background: var(--fog); padding: 9px 14px; }
 .tabs[data-variant="soft"] button[aria-selected="true"] { background: var(--sky); color: var(--sky-ink); }
@@ -271,7 +276,8 @@ label { display: grid; gap: 6px; font-weight: 700; font-size: 14px; }
 .onboard-head .progress-steps { margin-top: clamp(28px, 4vw, 44px); }
 .onboard-head .progress-steps li { width: 104px; }
 .onboard-head .progress-steps::before, .onboard-head .progress-steps::after { left: 52px; right: 52px; }
-.ob-panel { width: min(840px, 100%); margin: clamp(36px, 5vw, 56px) auto 0; display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center; outline: none; animation: rise-in .45s cubic-bezier(.2, .75, .2, 1); }
+.ob-panel { width: min(840px, 100%); margin: clamp(36px, 5vw, 56px) auto 0; display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center; outline: none; }
+.ob-panel[data-moved] { animation: rise-in .45s cubic-bezier(.2, .75, .2, 1); }
 @keyframes rise-in { from { opacity: 0; transform: translateY(12px); } }
 .ob-panel > .copy { width: min(640px, 100%); text-align: left; }
 .ob-panel h3 { margin: 8px 0 0; font-weight: 800; font-size: clamp(22px, 2vw, 30px); line-height: 1.05; letter-spacing: -0.035em; }
@@ -398,12 +404,23 @@ label { display: grid; gap: 6px; font-weight: 700; font-size: 14px; }
 }
 @media (max-width: 420px) { .consent-lists { grid-template-columns: 1fr; } }
 
+/* ---------- entering: a new page fades and rises in under the top bar; a spec's tab slides in from its side, a part fades in ---------- */
+.page { animation: page-in .32s cubic-bezier(.2, .75, .2, 1) backwards; }
+@keyframes page-in { from { opacity: 0; transform: translateY(8px); } }
+.content[data-enter] { animation: .3s cubic-bezier(.2, .75, .2, 1) backwards; }
+.content[data-enter="forward"] { animation-name: tab-in-right; }
+.content[data-enter="backward"] { animation-name: tab-in-left; }
+.content[data-enter="fade"] { animation: fade-in .22s ease-out backwards; }
+/* Within the page's side padding, so the page never scrolls sideways while it moves. */
+@keyframes tab-in-right { from { opacity: 0; transform: translateX(16px); } }
+@keyframes tab-in-left { from { opacity: 0; transform: translateX(-16px); } }
+
 /* ---------- motion: everything above stays still for people who ask for less ---------- */
 @media (prefers-reduced-motion: reduce) {
-  .live i, .skeleton i, .dialog[open], .dialog[open]::backdrop, .ob-panel, .ob-waiting i, .ob-done, .ob-wire i, .ob-wire-row .agent-tile, .auth-spark, .auth-panel { animation: none !important; }
+  .live i, .skeleton i, .dialog[open], .dialog[open]::backdrop, .ob-panel[data-moved], .ob-waiting i, .ob-done, .ob-wire i, .ob-wire-row .agent-tile, .auth-spark, .auth-panel, .page, .content[data-enter] { animation: none !important; }
   .ob-wire-row[data-state="waiting"] .ob-wire i { left: calc(50% - 5px); }
   .confetti { display: none; }
-  .btn, .doc-row, .review-card, .seg button, .twist svg, .progress-steps::after, .progress-steps .dot, .copy-button, .ob-wire, .agent-option, .agent-option .agent-tile { transition: none !important; }
+  .btn, .doc-row, .review-card, .seg button, .twist svg, .progress-steps::after, .progress-steps .dot, .copy-button, .ob-wire, .agent-option, .agent-option .agent-tile, .tabs-pill, .tabs[data-pill] button { transition: none !important; }
   .review-card:hover { transform: none; }
 }
 

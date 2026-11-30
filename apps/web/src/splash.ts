@@ -3,9 +3,9 @@ import { useRouterState } from "@tanstack/react-router";
 import { useEffect } from "react";
 
 /**
- * The splash between signing in and the workspace. Signing in grows the brand over the page from
+ * The splash between signing in and the workspace, and on signing out. It grows the brand over the page from
  * the button that was pressed; the page reloads under it, and index.html shows it again from the
- * first paint; once the workspace has loaded, the mark zooms away and the page settles in.
+ * first paint; once the next page has loaded, the mark zooms away and the page settles in.
  * The markup and styles live in index.html.
  */
 const KEY = "specline:splash";

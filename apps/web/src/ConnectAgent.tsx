@@ -46,6 +46,12 @@ function Wire({ agent, state }: { agent: AgentSetup; state: "waiting" | "connect
  */
 export function ConnectAgent({ title, onDone }: { title?: ReactNode; onDone: () => void }) {
   const [step, setStep] = useState(0);
+  // Each step rises in when you move to it; the first one arrives with its page.
+  const [moved, setMoved] = useState(false);
+  const goTo = (next: number) => {
+    setMoved(true);
+    setStep(next);
+  };
   const [agent, setAgent] = useState(rememberedAgent);
   const [connected, setConnected] = useState<ConnectedAgent | null>(null);
   const agents = useAgents(!connected);
@@ -64,7 +70,7 @@ export function ConnectAgent({ title, onDone }: { title?: ReactNode; onDone: () 
     const fresh = agents.data.agents.find((a) => !known.current!.has(a.clientId));
     if (fresh) {
       setConnected(fresh);
-      setStep(2);
+      goTo(2);
     }
   }, [agents.data, connected]);
 
@@ -90,7 +96,7 @@ export function ConnectAgent({ title, onDone }: { title?: ReactNode; onDone: () 
         <Steps steps={STEPS} current={step} label="Connecting your agent" />
       </header>
 
-      <div className="ob-panel" key={step} ref={panel} tabIndex={-1}>
+      <div className="ob-panel" key={step} ref={panel} tabIndex={-1} data-moved={moved || undefined}>
         {step === 0 ? (
           <>
             <fieldset className="agent-picker">
@@ -116,7 +122,7 @@ export function ConnectAgent({ title, onDone }: { title?: ReactNode; onDone: () 
             <CopyField multiline={!agent.command || undefined} text={agent.setup(mcpUrl, "specline")} label={agent.command ? "Copy the command" : agent.id === "other" ? "Copy the address" : "Copy the configuration"} />
             <p className="quiet">{agent.next}</p>
             <div className="actions">
-              <Button variant="fill" onClick={() => setStep(1)}>I've added it</Button>
+              <Button variant="fill" onClick={() => goTo(1)}>I've added it</Button>
             </div>
           </>
         ) : null}
@@ -136,7 +142,7 @@ export function ConnectAgent({ title, onDone }: { title?: ReactNode; onDone: () 
             </p>
             <p className="ob-waiting" role="status"><i aria-hidden="true" />Waiting for {name} to connect…</p>
             <div className="actions">
-              <Button onClick={() => setStep(0)}>Back</Button>
+              <Button onClick={() => goTo(0)}>Back</Button>
             </div>
           </>
         ) : null}

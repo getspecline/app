@@ -2,7 +2,7 @@ import { type CommentThread, type DocumentView, mentionsAsText, type Part } from
 import { ago, CommentTools, Commentable, InstructionsView, Loading, MentionPeople, openQuestions, PartsRow, Problem, RejectDialog, RequestReviewDialog, ReviewBanner, SectionTabs, SectionView, SpecFooter, SpecHero, type SpecMove, STATUS_LABEL } from "@specline/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { call } from "../api";
 import { useCommentActions, usePeople, useThreads } from "../comments";
 import { useDocuments, useTeam } from "../documents";
@@ -147,11 +147,19 @@ function Comments({ documentId, revision, part, section, threads, focused, onFoc
   return <Commentable threads={threads} focused={focused} onFocus={onFocus} actions={actions}>{children}</Commentable>;
 }
 
+interface Enter {
+  /** "part/section" it was picked for. */
+  to: string;
+  how: "forward" | "backward" | "fade";
+}
+
 export function Spec() {
   const { workspace, slug } = useParams({ from: "/$workspace/specs/$slug" });
   const search = useSearch({ from: "/$workspace/specs/$slug" }) as SpecSearch;
   const navigate = useNavigate();
   const [about, setAbout] = useState(false);
+  // How the content of the tab or part just picked comes in; links and first loads just show it.
+  const [enter, setEnter] = useState<Enter | null>(null);
   const documents = useDocuments();
   const summary = documents.data?.find((d) => d.slug === slug);
   // A document in review shows the revision under review; otherwise the approved one.
@@ -179,6 +187,18 @@ export function Spec() {
     }
   }, [search, threadsQuery.data, view.data, navigate, workspace, slug]);
 
+  // Another tab or part keeps the tabs where they are: when the page is scrolled past them, the new
+  // content starts right under them, instead of the page jumping back to the top.
+  const main = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const el = main.current;
+    if (!el) return;
+    const bar = el.previousElementSibling;
+    const under = bar instanceof HTMLElement && bar.classList.contains("tabs-bar") ? bar.offsetHeight : 0;
+    const top = el.getBoundingClientRect().top + window.scrollY - under;
+    if (window.scrollY > top) window.scrollTo({ top, behavior: "instant" });
+  }, [search.part, search.section]);
+
   if (documents.isLoading || view.isLoading) return <Loading />;
   if (view.error) return <Problem error={view.error} />;
   const v = view.data!;
@@ -188,7 +208,11 @@ export function Spec() {
   const part: Part = search.part && parts.includes(search.part) ? search.part : (parts[0] ?? "design");
   const sections = v.sections.filter((s) => s.part === part);
   const current = sections.find((s) => s.key === search.section) ?? sections[0];
-  const go = (next: SpecSearch) => navigate({ to: "/$workspace/specs/$slug", params: { workspace, slug }, search: { ...search, thread: undefined, ...next } });
+  const go = (next: SpecSearch, how: Enter["how"]) => {
+    const toPart = next.part ?? part;
+    setEnter({ to: `${toPart}/${next.section ?? v.sections.find((s) => s.part === toPart)?.key ?? ""}`, how });
+    void navigate({ to: "/$workspace/specs/$slug", params: { workspace, slug }, search: { ...search, thread: undefined, ...next }, resetScroll: false });
+  };
   const focusThread = (thread: string | undefined) => void navigate({ to: "/$workspace/specs/$slug", params: { workspace, slug }, search: { ...search, thread }, replace: true, resetScroll: false });
   // Threads of this part, each on its tab; one whose section is gone goes on the part's first tab.
   const keys = new Set(sections.map((s) => s.key));
@@ -222,13 +246,13 @@ export function Spec() {
           title={doc.title}
           summary={doc.summary}
         />
-        <Parts key={doc.id} view={v} parts={parts} part={part} onSelect={(p) => go({ part: p, section: undefined })} />
+        <Parts key={doc.id} view={v} parts={parts} part={part} onSelect={(p) => go({ part: p, section: undefined }, "fade")} />
       </section>
       {part !== "instructions" ? (
-        <SectionTabs sections={sections.map((s) => ({ key: s.key, title: s.title, open: openIn(s.key), comments: commentsIn(s.key) }))} selected={current?.key ?? ""} onSelect={(key) => go({ section: key })} />
+        <SectionTabs key={part} sections={sections.map((s) => ({ key: s.key, title: s.title, open: openIn(s.key), comments: commentsIn(s.key) }))} selected={current?.key ?? ""} onSelect={(key) => go({ section: key }, sections.findIndex((s) => s.key === key) < sections.findIndex((s) => s.key === current?.key) ? "backward" : "forward")} />
       ) : null}
 
-      <main className="wrap">
+      <main className="wrap" ref={main}>
         {approved !== null && v.revision.number !== approved ? (
           <p className="notice">
             You are looking at revision {v.revision.number}. The approved revision is{" "}
@@ -243,7 +267,8 @@ export function Spec() {
             threadLink={(thread, children) => <Link to="/$workspace/specs/$slug" params={{ workspace, slug }} search={{ ...search, thread }} resetScroll={false}>{children}</Link>}
           />
         ) : null}
-        <div className="content">
+        {/* Only the content changes with a tab or a part: it slides in from the side of the tab picked, or fades in for a part. */}
+        <div className="content" key={`${part}/${current?.key ?? ""}`} data-enter={enter?.to === `${part}/${current?.key ?? ""}` ? enter.how : undefined}>
           {threadsQuery.error ? <p className="error-text" role="alert">Comments could not be loaded: {threadsQuery.error.message}</p> : null}
           {part === "instructions" && current ? (
             commented(current.key, <InstructionsView markdown={sections.map((s) => s.markdown).join("\n\n")} tools={<CommentTools />} />)
