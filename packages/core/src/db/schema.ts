@@ -254,3 +254,18 @@ export const notifications = pgTable(
   },
   (t) => [index("notifications_recipient_created_idx").on(t.recipientId, t.createdAt)],
 );
+
+/** What people wrote to improve specline, from the account menu. Admins read it in Settings. */
+export const feedback = pgTable(
+  "feedback",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id),
+    authorId: uuid("author_id").notNull().references(() => members.id),
+    kind: text("kind", { enum: ["idea", "problem", "other"] }).notNull(),
+    body: text("body").notNull(),
+    page: text("page"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("feedback_workspace_idx").on(t.workspaceId, t.createdAt)],
+);

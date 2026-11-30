@@ -1,10 +1,11 @@
 import { EditableText, PageHead } from "@specline/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { call } from "../api";
+import { FeedbackList } from "../feedback";
 import { useMembership } from "./Layout";
 import { Team } from "./SettingsTeam";
 
-/** Settings on one page: the workspace's name and address, then the team and their agents. */
+/** Settings on one page: the workspace's name and address, the team and their agents, and for admins the feedback people sent. */
 export function Settings() {
   const { workspace, role } = useMembership()!;
   const queryClient = useQueryClient();
@@ -38,6 +39,7 @@ export function Settings() {
           </div>
         </dl>
         <Team />
+        {role === "admin" ? <FeedbackList /> : null}
         <div className="list-end" />
       </div>
     </>

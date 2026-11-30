@@ -272,3 +272,17 @@ export type Notification = typeof Notification.Type;
 /** The newest notifications (at most 50) and how many of all of them are unread. */
 export const Inbox = Schema.Struct({ notifications: Schema.Array(Notification), unread: Schema.Number });
 export type Inbox = typeof Inbox.Type;
+
+/** What someone wrote to improve specline: an idea, a problem or anything else, with the page they were on. */
+export const FeedbackKind = Schema.Literals(["idea", "problem", "other"]);
+export type FeedbackKind = typeof FeedbackKind.Type;
+export const Feedback = Schema.Struct({
+  id: Schema.String,
+  kind: FeedbackKind,
+  body: Schema.String,
+  /** The address they sent it from, such as "/acme/specs/payments". */
+  page: Schema.NullOr(Schema.String),
+  author: Person,
+  createdAt: Schema.String,
+});
+export type Feedback = typeof Feedback.Type;

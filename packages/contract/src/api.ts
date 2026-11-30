@@ -11,6 +11,8 @@ import {
   Decision,
   DocumentSummary,
   DocumentView,
+  Feedback,
+  FeedbackKind,
   Inbox,
   Membership,
   Part,
@@ -292,4 +294,25 @@ export const RenameWorkspace = HttpApiEndpoint.post("renameWorkspace", "/api/wor
 export class WorkspacesGroup extends HttpApiGroup.make("workspaces").add(CreateWorkspace).add(RenameWorkspace) {}
 
 /** The JSON API the web app calls. The Worker implements it; the web app derives a typed client from it. */
-export class Api extends HttpApi.make("specline").add(DocumentsGroup).add(CommentsGroup).add(SettingsGroup).add(NotificationsGroup).add(WorkspacesGroup) {}
+// ---------- Feedback ----------
+
+/** Anyone in the workspace, not agents: an idea, a problem or anything else, with the page it was sent from. */
+export const SendFeedback = HttpApiEndpoint.post("sendFeedback", "/api/feedback", {
+  payload: Schema.Struct({
+    kind: FeedbackKind,
+    body: Schema.String.check(Schema.isMaxLength(5000)),
+    page: Schema.optional(Schema.String.check(Schema.isMaxLength(500))),
+  }),
+  success: Feedback,
+  error: [HttpApiError.Unauthorized, NotAllowed, InvalidInput],
+});
+
+/** Admins only: what the workspace sent, newest first. */
+export const ListFeedback = HttpApiEndpoint.get("listFeedback", "/api/feedback", {
+  success: Schema.Array(Feedback),
+  error: [HttpApiError.Unauthorized, NotAllowed],
+});
+
+export class FeedbackGroup extends HttpApiGroup.make("feedback").add(SendFeedback).add(ListFeedback) {}
+
+export class Api extends HttpApi.make("specline").add(DocumentsGroup).add(CommentsGroup).add(SettingsGroup).add(NotificationsGroup).add(WorkspacesGroup).add(FeedbackGroup) {}

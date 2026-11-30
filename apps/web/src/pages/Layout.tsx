@@ -4,6 +4,7 @@ import { Link, Outlet, useRouter, useRouterState } from "@tanstack/react-router"
 import { useEffect, useState } from "react";
 import { ApiError, call } from "../api";
 import { authClient } from "../auth";
+import { FeedbackDialog } from "../feedback";
 import { NotificationsBell } from "../notifications";
 import { coverWithSplash } from "../splash";
 import { lastWorkspace, rememberWorkspace, useWorkspaceSlug } from "../workspace";
@@ -90,6 +91,7 @@ export function Layout() {
   const workspace = useWorkspaceSlug();
   const membership = useMembership();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const [feedback, setFeedback] = useState(false);
   useEffect(() => {
     if (membership) rememberWorkspace(membership.workspace.slug);
   }, [membership]);
@@ -126,10 +128,12 @@ export function Layout() {
             <hr className="menu-rule" />
             <Link role="menuitem" to="/$workspace/agents" params={{ workspace }}>Your agents</Link>
             <Link role="menuitem" to="/$workspace/help" params={{ workspace }}>Help</Link>
+            <button type="button" role="menuitem" onClick={() => setFeedback(true)}>Send feedback</button>
             <button type="button" role="menuitem" onClick={(e) => void signOut(e.currentTarget)}>Sign out</button>
           </>
         }
       />
+      <FeedbackDialog open={feedback} onClose={() => setFeedback(false)} />
       {/* A new address fades its page in under the top bar, which stays as it is. */}
       <div className="page" key={pathname}>
         <Outlet />

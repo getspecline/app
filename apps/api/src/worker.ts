@@ -17,6 +17,7 @@ import {
   inviteMember,
   linkInvites,
   listDocuments,
+  listFeedback,
   listMembers,
   listTeam,
   listNotifications,
@@ -30,6 +31,7 @@ import {
   renameWorkspace,
   recordAgentUse,
   rejectDocument,
+  sendFeedback,
   reopenDocument,
   reply,
   requestReview,
@@ -265,6 +267,12 @@ export default Cloudflare.Worker(
         .handle("renameWorkspace", ({ payload }) => asMember((actor) => renameWorkspace(actor, payload.name))),
     );
 
+    const feedbackGroup = HttpApiBuilder.group(Api, "feedback", (handlers) =>
+      handlers
+        .handle("sendFeedback", ({ payload }) => asMember((actor) => sendFeedback(actor, payload)))
+        .handle("listFeedback", () => asMember((actor) => listFeedback(actor))),
+    );
+
     // Plain web handlers beside the typed API: Better Auth and the MCP endpoint.
     const webRoute = (method: "GET" | "POST" | "*", path: HttpRouter.PathInput, handle: (request: Request, url: string) => Promise<Response>) =>
       HttpRouter.add(
@@ -374,7 +382,7 @@ export default Cloudflare.Worker(
 
     return {
       fetch: HttpApiBuilder.layer(Api).pipe(
-        Layer.provide([documents, comments, settingsGroup, notificationsGroup, workspacesGroup]),
+        Layer.provide([documents, comments, settingsGroup, notificationsGroup, workspacesGroup, feedbackGroup]),
         Layer.merge(web),
         Layer.provide([Etag.layer, HttpPlatformStub, Path.layer]),
         HttpRouter.toHttpEffect,

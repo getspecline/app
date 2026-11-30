@@ -290,6 +290,15 @@ label { display: grid; gap: 6px; font-weight: 700; font-size: 14px; }
 .agent-row > .agent-mark svg { width: 20px; height: 20px; }
 .agent-who { min-width: 0; display: grid; gap: 2px; }
 .agent-who small { color: var(--grey); font-size: 14px; }
+/* feedback people sent, for admins */
+.feedback-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.feedback-list li { background: var(--card); border-radius: 18px; padding: 16px 20px; }
+.feedback-head { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.feedback-head small { color: var(--grey); font-weight: 600; font-size: 13.5px; }
+.feedback-kind { font-size: 12.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: var(--sky); color: var(--sky-ink); }
+.feedback-kind[data-kind="problem"] { background: var(--peach); color: var(--peach-ink); }
+.feedback-kind[data-kind="other"] { background: var(--fog); color: var(--grey); }
+.feedback-list p { margin: 10px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .agents-help { margin: 28px 0 0; }
 .agents-help a { color: var(--ink); font-weight: 700; }
 
