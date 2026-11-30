@@ -116,7 +116,8 @@ export const files = pgTable("files", {
 /**
  * A comment thread, anchored to a section (part + key) of the revision it was written on, and
  * optionally to quoted text in it. Threads follow the document across revisions. A general thread
- * has no part or section: it is about the document as a whole, and comes from a review's note.
+ * has no part or section: it is about the document as a whole, and comes from a review's note or
+ * from the reason given when rejecting.
  */
 export const commentThreads = pgTable(
   "comment_threads",

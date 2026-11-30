@@ -76,14 +76,21 @@ const slugify = (title: string) =>
 
 type DocumentRow = typeof documents.$inferSelect;
 
+const matching = (idOrSlug: string) =>
+  UUID.test(idOrSlug) ? or(eq(documents.id, idOrSlug), eq(documents.slug, idOrSlug)) : eq(documents.slug, idOrSlug);
+
 /** Finds a document by id or slug. */
 export const findDocument = (idOrSlug: string) =>
-  query((db) =>
-    db
-      .select()
-      .from(documents)
-      .where(UUID.test(idOrSlug) ? or(eq(documents.id, idOrSlug), eq(documents.slug, idOrSlug)) : eq(documents.slug, idOrSlug)),
-  ).pipe(
+  query((db) => db.select().from(documents).where(matching(idOrSlug))).pipe(
+    Effect.flatMap((rows) => (rows[0] ? Effect.succeed(rows[0]) : Effect.fail(new NotFound({ what: "document", id: idOrSlug })))),
+  );
+
+/**
+ * Finds a document to change its state, and locks its row until the transaction ends. Every state
+ * move reads the document this way first, so two moves on one document run one after the other.
+ */
+const findDocumentToMove = (idOrSlug: string) =>
+  query((db) => db.select().from(documents).where(matching(idOrSlug)).for("update")).pipe(
     Effect.flatMap((rows) => (rows[0] ? Effect.succeed(rows[0]) : Effect.fail(new NotFound({ what: "document", id: idOrSlug })))),
   );
 
@@ -130,10 +137,14 @@ const record = (actor: Actor, documentId: string, kind: string, detail: string |
 /** The owner or an admin may move a document between states. An agent counts as the person it works for. */
 const mayManage = (actor: Actor, document: Pick<DocumentRow, "ownerId">) => document.ownerId === actor.memberId || actor.role === "admin";
 
-/** The state changes a person may make from the spec page now. Agents and bystanders get none. */
+/**
+ * The state changes a person may make from the spec page now. Agents and bystanders get none. An
+ * approved document offers a review only of a newer revision nobody rejected.
+ */
 export const movesFor = (
   actor: Actor | null,
   document: Pick<DocumentRow, "ownerId" | "status" | "latestRevisionId" | "approvedRevisionId">,
+  latestState: RevisionInfo["state"] | null,
 ): Move[] => {
   if (!actor || actor.viaAgent || !mayManage(actor, document)) return [];
   switch (document.status) {
@@ -145,7 +156,7 @@ export const movesFor = (
     case "rejected":
       return ["reopen"];
     case "approved":
-      return document.latestRevisionId === document.approvedRevisionId ? [] : ["request_review"];
+      return document.latestRevisionId === document.approvedRevisionId || latestState === "rejected" ? [] : ["request_review"];
   }
 };
 
@@ -157,7 +168,10 @@ const managerOnly = (actor: Actor, document: DocumentRow, what: string) =>
       ? Effect.void
       : Effect.fail(new NotAllowed({ reason: `Only the document's owner or an admin can ${what}.` }));
 
-/** Sets a document's status, failing when someone else changed it since it was read. */
+/**
+ * Sets a document's status. Callers lock the row when they read it, so the status cannot have
+ * changed since; the condition only catches a caller that forgot to.
+ */
 const moveStatus = (document: DocumentRow, status: DocumentRow["status"]) =>
   Effect.gen(function* () {
     const moved = yield* query((db) =>
@@ -222,7 +236,7 @@ export const createDocument = (actor: Actor, markdown: string) =>
 export const submitRevision = (actor: Actor, idOrSlug: string, markdown: string) =>
   transaction(
     Effect.gen(function* () {
-      const document = yield* findDocument(idOrSlug);
+      const document = yield* findDocumentToMove(idOrSlug);
       const { file, frontmatter } = yield* parse(markdown);
       const parent = frontmatter.parent ? yield* findParent(frontmatter.parent) : null;
       if (parent?.id === document.id) return yield* new InvalidSpecFile({ reason: "A document cannot be its own parent." });
@@ -261,7 +275,7 @@ export const submitRevision = (actor: Actor, idOrSlug: string, markdown: string)
 export const requestReview = (actor: Actor, idOrSlug: string, named: ReadonlyArray<string>) =>
   transaction(
     Effect.gen(function* () {
-      const document = yield* findDocument(idOrSlug);
+      const document = yield* findDocumentToMove(idOrSlug);
       if (!mayManage(actor, document)) {
         return yield* new NotAllowed({ reason: "Only the document's owner or an admin can ask for a review." });
       }
@@ -273,6 +287,11 @@ export const requestReview = (actor: Actor, idOrSlug: string, named: ReadonlyArr
       }
       if (document.status === "approved" && document.latestRevisionId === document.approvedRevisionId) {
         return yield* new WrongStatus({ status: document.status, reason: "Nothing to review: submit a new revision first." });
+      }
+      const revisionId = document.latestRevisionId!;
+      const [latest] = yield* query((db) => db.select({ state: revisions.state }).from(revisions).where(eq(revisions.id, revisionId)));
+      if (latest?.state === "rejected") {
+        return yield* new WrongStatus({ status: document.status, reason: "This proposal was rejected. Submit a new revision first." });
       }
       const reviewers = named.length > 0 ? named : [actor.memberId];
 
@@ -293,8 +312,13 @@ export const requestReview = (actor: Actor, idOrSlug: string, named: ReadonlyArr
       const missing = reviewers.filter((r) => !found.some((m) => m.email === r.toLowerCase() || m.id === r));
       if (missing.length > 0) return yield* new NotFound({ what: "member", id: missing.join(", ") });
 
-      const revisionId = document.latestRevisionId!;
-      yield* query((db) => db.insert(reviews).values(found.map((m) => ({ revisionId, reviewerId: m.id }))).onConflictDoNothing());
+      // Someone who already decided on this revision is asked again.
+      yield* query((db) =>
+        db
+          .insert(reviews)
+          .values(found.map((m) => ({ revisionId, reviewerId: m.id })))
+          .onConflictDoUpdate({ target: [reviews.revisionId, reviews.reviewerId], set: { decision: "pending", reason: null, decidedAt: null } }),
+      );
       yield* query((db) => db.update(revisions).set({ state: "proposed" }).where(eq(revisions.id, revisionId)));
       yield* query((db) => db.update(documents).set({ status: "in_review", updatedAt: new Date() }).where(eq(documents.id, document.id)));
       yield* record(actor, document.id, "review_requested", found.map((m) => m.name).join(", "));
@@ -321,7 +345,7 @@ export const decide = (actor: Actor, idOrSlug: string, decision: Decision, reaso
     Effect.gen(function* () {
       if (actor.viaAgent) return yield* new NotAllowed({ reason: "Agents cannot approve or request changes. A person has to decide." });
       const note = reason?.trim() || null;
-      const document = yield* findDocument(idOrSlug);
+      const document = yield* findDocumentToMove(idOrSlug);
       const revisionId = document.latestRevisionId!;
       const [review] = yield* query((db) =>
         db
@@ -394,7 +418,7 @@ export const decide = (actor: Actor, idOrSlug: string, decision: Decision, reaso
 export const withdrawReview = (actor: Actor, idOrSlug: string) =>
   transaction(
     Effect.gen(function* () {
-      const document = yield* findDocument(idOrSlug);
+      const document = yield* findDocumentToMove(idOrSlug);
       yield* managerOnly(actor, document, "withdraw a review");
       if (document.status !== "in_review") {
         return yield* new WrongStatus({ status: document.status, reason: "This document is not in review." });
@@ -424,7 +448,7 @@ export const rejectDocument = (actor: Actor, idOrSlug: string, reason?: string) 
     Effect.gen(function* () {
       const note = reason?.trim() || null;
       if (note && note.length > MAX_REASON) return yield* new InvalidInput({ reason: `A reason can be at most ${MAX_REASON} characters.` });
-      const document = yield* findDocument(idOrSlug);
+      const document = yield* findDocumentToMove(idOrSlug);
       yield* managerOnly(actor, document, "reject a document");
       if (document.status === "rejected") {
         return yield* new WrongStatus({ status: document.status, reason: "This document is already rejected." });
@@ -459,7 +483,7 @@ export const rejectDocument = (actor: Actor, idOrSlug: string, reason?: string) 
 export const reopenDocument = (actor: Actor, idOrSlug: string) =>
   transaction(
     Effect.gen(function* () {
-      const document = yield* findDocument(idOrSlug);
+      const document = yield* findDocumentToMove(idOrSlug);
       yield* managerOnly(actor, document, "reopen a document");
       if (document.status !== "rejected") {
         return yield* new WrongStatus({ status: document.status, reason: "This document is not rejected." });
@@ -629,7 +653,7 @@ export const getDocument = (idOrSlug: string, options: GetDocumentOptions = {}) 
         decidedAt: r.review.decidedAt?.toISOString() ?? null,
       })),
       revisions: history.map(info),
-      moves: movesFor(options.actor ?? null, document),
+      moves: movesFor(options.actor ?? null, document, history[0]?.revision.state ?? null),
       source: chosen.revision.source,
     };
     return view;

@@ -1,11 +1,12 @@
 import type { Actor } from "@specline/contract";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import { Client } from "pg";
 import { beforeAll, describe, expect, it } from "vitest";
 import { listThreads } from "./comments.ts";
 import { createDocument, decide, getDocument, rejectDocument, reopenDocument, requestReview, submitRevision, withdrawReview } from "./documents.ts";
 import { addMember } from "./members.ts";
-import { listNotifications } from "./notifications.ts";
+import { listNotifications, markNotificationRead } from "./notifications.ts";
 import { testDatabase } from "./test/db.ts";
 
 const db = await testDatabase();
@@ -92,6 +93,42 @@ describe("requestReview", () => {
     expect((await outcome(requestReview({ ...mira, viaAgent: true, clientName: "Cursor" }, id, [tomas.memberId]))).error?._tag).toBe("NotAllowed");
     expect((await db.run(requestReview(tomas, id, [mira.memberId]))).status).toBe("in_review");
   });
+
+  it("asks a reviewer who already decided again on the same revision", async () => {
+    const id = await inReview("Asked twice");
+    await db.run(decide(tomas, id, "changes_requested", "Say who approves."));
+    await db.run(requestReview(ilse, id, [tomas.memberId]));
+
+    const view = await latest(tomas, id);
+    expect(view.document.waitingForMe).toBe(true);
+    expect(view.reviews).toEqual([expect.objectContaining({ decision: "pending", reason: null, decidedAt: null })]);
+    expect((await db.run(decide(tomas, id, "approved"))).status).toBe("approved");
+  });
+});
+
+describe("two moves at once", () => {
+  it("makes the second wait for the first and then see what it did", async () => {
+    const id = await inReview("Decided while withdrawn");
+    // Someone takes the document out of review and has not committed yet.
+    const other = new Client({ connectionString: db.url });
+    await other.connect();
+    try {
+      await other.query("begin");
+      await other.query("update documents set status = 'in_progress' where id = $1", [id]);
+      const decided = outcome(decide(tomas, id, "approved"));
+      // Until the decision waits for the row, committing proves nothing.
+      for (;;) {
+        const { rows } = await other.query("select 1 from pg_locks where not granted and pg_backend_pid() = any(pg_blocking_pids(pid))");
+        if (rows.length > 0) break;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      await other.query("commit");
+      expect((await decided).error?._tag).toBe("WrongStatus");
+    } finally {
+      await other.end();
+    }
+    expect((await latest(tomas, id)).document.status).toBe("in_progress");
+  });
 });
 
 describe("withdrawReview", () => {
@@ -101,11 +138,33 @@ describe("withdrawReview", () => {
 
     const view = await latest(tomas, id);
     expect(view.document.status).toBe("in_progress");
-    expect(view.document.waitingForMe).toBe(false);
     expect(view.revision.state).toBe("draft");
     expect(view.reviews).toEqual([]);
     const inbox = await db.run(listNotifications(tomas));
     expect(inbox.notifications.filter((n) => n.document.id === id)).toEqual([]);
+  });
+
+  it("leaves a proposal on an approved document a proposal", async () => {
+    const id = await inReview("Withdrawn proposal");
+    await db.run(decide(tomas, id, "approved"));
+    await db.run(submitRevision(ilse, id, spec("Withdrawn proposal")));
+    await db.run(requestReview(ilse, id, [tomas.memberId]));
+    await db.run(withdrawReview(ilse, id));
+
+    const view = await latest(ilse, id);
+    expect(view.document.status).toBe("in_progress");
+    expect(view.approvedRevisionNumber).toBe(1);
+    expect(view.revision).toMatchObject({ number: 2, state: "proposed" });
+  });
+
+  it("keeps a request the reviewer already read", async () => {
+    const id = await inReview("Withdrawn after reading");
+    const asked = (await db.run(listNotifications(tomas))).notifications.find((n) => n.document.id === id)!;
+    await db.run(markNotificationRead(tomas, asked.id));
+    await db.run(withdrawReview(ilse, id));
+
+    const inbox = await db.run(listNotifications(tomas));
+    expect(inbox.notifications.filter((n) => n.document.id === id)).toEqual([expect.objectContaining({ id: asked.id, kind: "review_requested" })]);
   });
 
   it("can be asked again afterwards", async () => {
@@ -141,6 +200,12 @@ describe("rejectDocument", () => {
     expect(inbox.notifications[0]).toMatchObject({ kind: "rejected", document: { id }, threadId: done.threadId });
   });
 
+  it("refuses a reason longer than a comment may be", async () => {
+    const id = await draft("Rejected at length");
+    expect((await outcome(rejectDocument(ilse, id, "x".repeat(10_001)))).error?._tag).toBe("InvalidInput");
+    expect((await db.run(rejectDocument(ilse, id, "x".repeat(10_000)))).status).toBe("rejected");
+  });
+
   it("needs no reason", async () => {
     const id = await draft("Rejected without a reason");
     expect(await db.run(rejectDocument(ilse, id))).toMatchObject({ status: "rejected", threadId: null });
@@ -151,7 +216,8 @@ describe("rejectDocument", () => {
     await db.run(rejectDocument(ilse, id));
     const view = await latest(tomas, id);
     expect(view.reviews).toEqual([]);
-    expect(view.document.waitingForMe).toBe(false);
+    const inbox = await db.run(listNotifications(tomas));
+    expect(inbox.notifications.filter((n) => n.document.id === id)).toEqual([]);
   });
 
   it("rejects only the proposal when an approved revision is live", async () => {
@@ -165,6 +231,12 @@ describe("rejectDocument", () => {
     expect(view.document.status).toBe("approved");
     expect(view.approvedRevisionNumber).toBe(1);
     expect(view.revision).toMatchObject({ number: 2, state: "rejected" });
+
+    // A rejected proposal does not go back to review; a new revision does.
+    expect(view.moves).toEqual([]);
+    expect((await outcome(requestReview(ilseAgent, id, [tomas.memberId]))).error?._tag).toBe("WrongStatus");
+    await db.run(submitRevision(ilse, id, spec("Rejected proposal")));
+    expect((await latest(ilse, id)).moves).toEqual(["request_review"]);
   });
 
   it("refuses a document already rejected or approved, bystanders and agents", async () => {
