@@ -1,5 +1,5 @@
 import { createMcpHandler, McpServer, type StandardSchemaWithJSON } from "@modelcontextprotocol/server";
-import { type Actor, type CommentThread, type DocumentView, AGENT_GUIDE, AGENT_INSTRUCTIONS, SPEC_FORMAT, lintSpec } from "@specline/contract";
+import { type Actor, type CommentThread, type DocumentView, AGENT_GUIDE, AGENT_INSTRUCTIONS, SPEC_FORMAT, lintSpec, mentionsAsText, mentionToken } from "@specline/contract";
 import {
   createDocument,
   getDocument,
@@ -71,7 +71,7 @@ const describeThreads = (slug: string, threads: ReadonlyArray<CommentThread>, op
           : `On the whole section${t.outdated ? " (outdated)" : ""}`;
     const comments = t.comments.map((c, i) => {
       const who = `${c.author.name}${c.viaAgent ? ` via ${c.clientName ?? "agent"}` : ""}`;
-      return `${i === 0 ? "-" : "  - reply:"} ${who}: ${c.deleted ? "(deleted)" : c.body}`;
+      return `${i === 0 ? "-" : "  - reply:"} ${who}: ${c.deleted ? "(deleted)" : mentionsAsText(c.body, c.mentions)}`;
     });
     return [`### Thread ${t.id} · ${state} · ${where} · written on revision ${t.revisionNumber}`, anchor, ...comments].join("\n");
   });
@@ -131,10 +131,10 @@ export const makeMcpHandler = (db: Database) =>
     server.registerTool(
       "list_members",
       {
-        description: "People in this workspace, with the email to use when asking them to review.",
+        description: "People in this workspace, with the email to use when asking them to review, and the token that mentions them in a comment.",
         annotations: { readOnlyHint: true },
       },
-      async () => run(listMembers, (members) => text(members.map((m) => `- ${m.name} <${m.email}> (${m.role})`).join("\n"))),
+      async () => run(listMembers, (members) => text(members.map((m) => `- ${m.name} <${m.email}> (${m.role}), mention as ${mentionToken(m.id)}`).join("\n"))),
     );
 
     server.registerPrompt(
@@ -270,7 +270,7 @@ export const makeMcpHandler = (db: Database) =>
       "add_comment",
       {
         description:
-          "Start a comment thread on a section of the latest revision, for example to ask reviewers a question about a passage. Give the part and the section's key (get_document lists them as '## [part] Title'; the key is the title in lower case with dashes, e.g. 'behaviour'). Optionally quote the exact words the comment is about; the quote must occur in that section.",
+          "Start a comment thread on a section of the latest revision, for example to ask reviewers a question about a passage. Give the part and the section's key (get_document lists them as '## [part] Title'; the key is the title in lower case with dashes, e.g. 'behaviour'). Optionally quote the exact words the comment is about; the quote must occur in that section. To make sure someone sees it, mention them: write their token from list_members, like <@id>, in the text. They are notified.",
         inputSchema: input(
           Schema.Struct({
             document: Schema.String.annotate({ description: "Slug or id" }),
@@ -297,7 +297,7 @@ export const makeMcpHandler = (db: Database) =>
       "reply_to_comment",
       {
         description:
-          "Reply to a comment thread, general ones included, for example to say how you addressed it in a new revision. You cannot resolve threads; the person who started it, the document owner or an admin does.",
+          "Reply to a comment thread, general ones included, for example to say how you addressed it in a new revision. You cannot resolve threads; the person who started it, the document owner or an admin does. To make sure someone sees it, mention them: write their token from list_members, like <@id>, in the text. They are notified.",
         inputSchema: input(
           Schema.Struct({
             thread: Schema.String.annotate({ description: "The thread id from list_comments" }),

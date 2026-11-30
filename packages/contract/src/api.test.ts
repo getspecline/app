@@ -18,5 +18,6 @@ describe("Api errors", () => {
     expect(statuses.requestReview).toEqual([401, 403, 404, 409]);
     expect(statuses.move).toEqual([400, 401, 403, 404, 409]);
     expect(statuses.markNotificationRead).toEqual([401, 404]);
+    expect(statuses.listPeople).toEqual([401]);
   });
 });

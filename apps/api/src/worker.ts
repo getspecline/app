@@ -13,6 +13,7 @@ import {
   getFile,
   inviteMember,
   listDocuments,
+  listMembers,
   listTeam,
   listNotifications,
   listThreads,
@@ -204,7 +205,8 @@ export default Cloudflare.Worker(
         .handle("reply", ({ params, payload }) => asMember((actor) => reply(actor, params.id, payload.body)))
         .handle("setResolved", ({ params, payload }) => asMember((actor) => setResolved(actor, params.id, payload.resolved)))
         .handle("toggleReaction", ({ params, payload }) => asMember((actor) => toggleReaction(actor, params.id, payload.emoji)))
-        .handle("deleteComment", ({ params }) => asMember((actor) => deleteComment(actor, params.id))),
+        .handle("deleteComment", ({ params }) => asMember((actor) => deleteComment(actor, params.id)))
+        .handle("listPeople", () => asMember(() => listMembers.pipe(Effect.map((rows) => rows.map((m) => ({ id: m.id, name: m.name })))))),
     );
 
     const settingsGroup = HttpApiBuilder.group(Api, "settings", (handlers) =>

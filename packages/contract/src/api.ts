@@ -4,7 +4,7 @@ import * as HttpApiError from "effect/http-api/HttpApiError";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as Schema from "effect/Schema";
 import { AlreadyDecided, InvalidInput, NotAllowed, NotFound, WrongStatus } from "./errors.ts";
-import { Comment, CommentThread, ConnectedAgent, Decision, DocumentSummary, DocumentView, Inbox, Part, Quote, Reaction, ReactionEmoji, Resolution, Role, Status, TeamMember } from "./model.ts";
+import { Comment, CommentThread, ConnectedAgent, Decision, DocumentSummary, DocumentView, Inbox, Part, Person, Quote, Reaction, ReactionEmoji, Resolution, Role, Status, TeamMember } from "./model.ts";
 
 export const Me = Schema.Struct({ id: Schema.String, name: Schema.String, email: Schema.String, role: Role });
 export type Me = typeof Me.Type;
@@ -126,13 +126,20 @@ export const DeleteComment = HttpApiEndpoint.delete("deleteComment", "/api/comme
   error: [HttpApiError.Unauthorized, NotFound, NotAllowed],
 });
 
+/** The workspace's active people, by name: who can be mentioned in a comment. */
+export const ListPeople = HttpApiEndpoint.get("listPeople", "/api/people", {
+  success: Schema.Array(Person),
+  error: HttpApiError.Unauthorized,
+});
+
 export class CommentsGroup extends HttpApiGroup.make("comments")
   .add(ListThreads)
   .add(StartThread)
   .add(Reply)
   .add(SetResolved)
   .add(ToggleReaction)
-  .add(DeleteComment) {}
+  .add(DeleteComment)
+  .add(ListPeople) {}
 
 // ---------- Settings: team and agents ----------
 
