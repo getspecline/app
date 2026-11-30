@@ -12,7 +12,7 @@ export const useDocuments = () =>
 export const useAgents = (poll = false) =>
   useQuery({ queryKey: ["agents"], queryFn: () => call((api) => api.documents.agents()), refetchInterval: poll ? 2_000 : 30_000 });
 
-export const useTeam = () => useQuery({ queryKey: ["team"], queryFn: () => call((api) => api.settings.listTeam()) });
+export const useTeam = (enabled = true) => useQuery({ queryKey: ["team"], queryFn: () => call((api) => api.settings.listTeam()), enabled });
 
 /** The last change, or what an agent is doing right now. */
 export function Changed({ doc }: { doc: DocumentSummary }) {

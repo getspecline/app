@@ -1,11 +1,11 @@
 import type { CommentThread, DocumentView, Part } from "@specline/contract";
-import { ago, CommentTools, Commentable, InstructionsView, Loading, openQuestions, PartsRow, Problem, ReviewBanner, SectionTabs, SectionView, SpecFooter, SpecHero, STATUS_LABEL } from "@specline/ui";
+import { ago, CommentTools, Commentable, InstructionsView, Loading, openQuestions, PartsRow, Problem, RejectDialog, RequestReviewDialog, ReviewBanner, SectionTabs, SectionView, SpecFooter, SpecHero, type SpecMove, STATUS_LABEL } from "@specline/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useState } from "react";
 import { call } from "../api";
 import { useCommentActions, useThreads } from "../comments";
-import { useDocuments } from "../documents";
+import { useDocuments, useTeam } from "../documents";
 
 interface SpecSearch {
   part?: Part;
@@ -45,6 +45,56 @@ function Review({ view, parts, threads, threadLink }: { view: DocumentView; part
       onApprove={() => decide.mutate({ decision: "approved" })}
       onRequestChanges={(reason) => decide.mutate({ decision: "changes_requested", ...(reason ? { reason } : {}) })}
     />
+  );
+}
+
+/** The parts row, with the status pill as a menu for whoever may change the spec's state. */
+function Parts({ view, parts, part, onSelect }: { view: DocumentView; parts: ReadonlyArray<Part>; part: Part; onSelect: (part: Part) => void }) {
+  const queryClient = useQueryClient();
+  const [asking, setAsking] = useState<"request_review" | "reject" | null>(null);
+  const team = useTeam(asking === "request_review");
+  const id = view.document.id;
+  // Refetch whatever happened: after a refusal the page may be showing a state that is gone.
+  const settled = { onSettled: () => queryClient.invalidateQueries() };
+  const request = useMutation({
+    mutationFn: (reviewers: string[]) => call((api) => api.documents.requestReview({ params: { id }, payload: { reviewers } })),
+    onSuccess: () => setAsking(null),
+    ...settled,
+  });
+  const move = useMutation({
+    mutationFn: (payload: { move: "withdraw" | "reject" | "reopen"; reason?: string }) => call((api) => api.documents.move({ params: { id }, payload })),
+    onSuccess: () => setAsking(null),
+    ...settled,
+  });
+  const close = () => {
+    request.reset();
+    move.reset();
+    setAsking(null);
+  };
+  const onMove = (m: SpecMove) => {
+    move.reset();
+    if (m === "request_review" || m === "reject") setAsking(m);
+    else move.mutate({ move: m });
+  };
+  return (
+    <>
+      <PartsRow
+        parts={parts.map((p) => ({ key: p, label: PART_LABEL[p] }))}
+        selected={part}
+        onSelect={onSelect}
+        status={view.document.status}
+        statusTitle={`Revision ${view.revision.number}: ${STATUS_LABEL[view.document.status].toLowerCase()}`}
+        moves={view.moves}
+        onMove={onMove}
+      />
+      {asking === null && move.error ? <p className="error-text" role="alert">{move.error.message}</p> : null}
+      {asking === "request_review" ? (
+        <RequestReviewDialog people={team.data ?? []} busy={request.isPending} error={request.error?.message ?? team.error?.message} onClose={close} onSubmit={(reviewers) => request.mutate(reviewers)} />
+      ) : null}
+      {asking === "reject" ? (
+        <RejectDialog proposal={view.approvedRevisionNumber !== null ? view.revision.number : undefined} busy={move.isPending} error={move.error?.message} onClose={close} onSubmit={(reason) => move.mutate({ move: "reject", ...(reason ? { reason } : {}) })} />
+      ) : null}
+    </>
   );
 }
 
@@ -108,6 +158,8 @@ export function Spec() {
     queryKey: ["document", slug, revision ?? "default"],
     queryFn: () => call((api) => api.documents.get({ params: { id: slug }, query: { revision } })),
     enabled: !documents.isLoading,
+    // A state change can switch which revision is asked for; keep showing this spec meanwhile.
+    placeholderData: (previous) => (previous?.document.slug === slug ? previous : undefined),
   });
   const threadsQuery = useThreads(view.data?.document.id, view.data?.revision.number);
 
@@ -164,17 +216,10 @@ export function Spec() {
     <>
       <section className="wrap">
         <SpecHero
-          crumbs={<><Link to="/specs">documents</Link>{doc.path.map((p) => <span key={p}> / {p}</span>)}</>}
           title={doc.title}
           summary={doc.summary}
         />
-        <PartsRow
-          parts={parts.map((p) => ({ key: p, label: PART_LABEL[p] }))}
-          selected={part}
-          onSelect={(p) => go({ part: p, section: undefined })}
-          status={doc.status}
-          statusTitle={`Revision ${v.revision.number}: ${STATUS_LABEL[doc.status].toLowerCase()}`}
-        />
+        <Parts key={doc.id} view={v} parts={parts} part={part} onSelect={(p) => go({ part: p, section: undefined })} />
       </section>
       {part !== "instructions" ? (
         <SectionTabs sections={sections.map((s) => ({ key: s.key, title: s.title, open: openIn(s.key), comments: commentsIn(s.key) }))} selected={current?.key ?? ""} onSelect={(key) => go({ section: key })} />
