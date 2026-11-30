@@ -14,6 +14,10 @@
 .menu { position: relative; }
 .menu-button { display: flex; gap: 10px; align-items: center; font: 700 15px/1 var(--font); color: var(--ink); background: none; border: 0; padding: 4px 6px 4px 4px; border-radius: 12px; cursor: pointer; }
 .menu-button:hover, .menu-button[aria-expanded="true"] { background: var(--fog); }
+.menu-list { transform-origin: top right; animation: menu-in .18s cubic-bezier(.2, .75, .2, 1); }
+.menu-list[data-leaving] { pointer-events: none; animation: menu-out .12s ease-in forwards; }
+@keyframes menu-in { from { opacity: 0; transform: translateY(-6px) scale(.97); } }
+@keyframes menu-out { to { opacity: 0; transform: translateY(-4px) scale(.98); } }
 .menu-list { position: absolute; right: 0; top: calc(100% + 8px); z-index: 40; min-width: 200px; margin: 0; padding: 6px; list-style: none; background: var(--card); border-radius: 16px; box-shadow: 0 0 0 1px var(--line), 0 12px 32px rgb(0 0 0 / .08); }
 .menu-list [role="menuitem"] { display: block; width: 100%; text-align: left; font: 600 15px/1.2 var(--font); color: var(--ink); text-decoration: none; background: none; border: 0; padding: 10px 12px; border-radius: 10px; cursor: pointer; }
 .menu-list [role="menuitem"]:hover, .menu-list [role="menuitem"]:focus-visible { background: var(--fog); outline: none; }
@@ -435,7 +439,7 @@ label { display: grid; gap: 6px; font-weight: 700; font-size: 14px; }
 
 /* ---------- motion: everything above stays still for people who ask for less ---------- */
 @media (prefers-reduced-motion: reduce) {
-  .live i, .skeleton i, .dialog[open], .dialog[open]::backdrop, .ob-panel[data-moved], .ob-waiting i, .ob-done, .ob-wire i, .ob-wire-row .agent-tile, .auth-spark, .auth-panel, .page, .content[data-enter], .select-list { animation: none !important; }
+  .live i, .skeleton i, .dialog[open], .dialog[open]::backdrop, .ob-panel[data-moved], .ob-waiting i, .ob-done, .ob-wire i, .ob-wire-row .agent-tile, .auth-spark, .auth-panel, .page, .content[data-enter], .select-list, .menu-list { animation: none !important; }
   .ob-wire-row[data-state="waiting"] .ob-wire i { left: calc(50% - 5px); }
   .confetti { display: none; }
   .btn, .doc-row, .review-card, .seg button, .twist svg, .progress-steps::after, .progress-steps .dot, .copy-button, .ob-wire, .agent-option, .agent-option .agent-tile, .tabs-pill, .tabs[data-pill] button { transition: none !important; }
