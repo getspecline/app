@@ -118,8 +118,8 @@ export interface ReviewThread {
 
 /**
  * Asks the reviewer to decide. Requesting changes shows the open threads they left on this revision and
- * takes an optional overall note, required only when they left none. Approving while threads are still
- * open asks first.
+ * takes an optional overall note, required only when they left none. Approving always asks first, and
+ * says so when threads are still open.
  */
 export function ReviewBanner({ revision, note, busy, error, openThreads, myThreads, threadLink, onApprove, onRequestChanges }: { revision: number; note: string; busy?: boolean; error?: string | null; openThreads: number; myThreads: ReadonlyArray<ReviewThread>; threadLink: (id: string, children: ReactNode) => ReactNode; onApprove: () => void; onRequestChanges: (note: string) => void }) {
   const [asking, setAsking] = useState<"approve" | "changes" | null>(null);
@@ -136,7 +136,7 @@ export function ReviewBanner({ revision, note, busy, error, openThreads, myThrea
           <p>Revision {revision}. {note}</p>
         </div>
         <div className="actions">
-          <Button variant="fill" disabled={busy} onClick={() => (openThreads ? setAsking("approve") : onApprove())}>Approve</Button>
+          <Button variant="fill" disabled={busy} onClick={() => setAsking("approve")}>Approve</Button>
           <Button disabled={busy} onClick={() => setAsking("changes")}>Request changes</Button>
         </div>
         {asking ? null : failed}
@@ -145,7 +145,7 @@ export function ReviewBanner({ revision, note, busy, error, openThreads, myThrea
       <Dialog
         open={asking === "approve"}
         onClose={close}
-        title={`Approve with ${openThreads} open comment${openThreads === 1 ? "" : "s"}?`}
+        title={openThreads ? `Approve with ${openThreads} open comment${openThreads === 1 ? "" : "s"}?` : `Approve revision ${revision}?`}
         actions={
           <>
             <Button variant="fill" disabled={busy} onClick={onApprove}>{busy ? "Approving…" : "Approve"}</Button>
@@ -153,7 +153,10 @@ export function ReviewBanner({ revision, note, busy, error, openThreads, myThrea
           </>
         }
       >
-        <p className="dialog-text">{openThreads === 1 ? "One comment thread is" : `${openThreads} comment threads are`} still open on this spec. {openThreads === 1 ? "It stays" : "They stay"} open after you approve.</p>
+        <p className="dialog-text">
+          Your approval is recorded on revision {revision}. Once approved, it is the version builders, people and agents, work from.
+          {openThreads ? ` ${openThreads === 1 ? "One comment thread is" : `${openThreads} comment threads are`} still open on this spec. ${openThreads === 1 ? "It stays" : "They stay"} open after you approve.` : ""}
+        </p>
         {failed}
       </Dialog>
 
