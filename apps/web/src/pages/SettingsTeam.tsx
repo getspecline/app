@@ -1,7 +1,8 @@
 import type { ConnectedAgent, Role, TeamMember } from "@specline/contract";
-import { AgentMark, Avatar, Button, ConfirmDialog, Dialog, Field, formatDate, Loading, Problem, Select, type SelectOption, Tag, usedAgo } from "@specline/ui";
+import { Avatar, Button, ConfirmDialog, Dialog, Field, formatDate, Loading, Problem, Select, type SelectOption, Tag, usedAgo } from "@specline/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { ClientLogo } from "../AgentLogo";
 import { call } from "../api";
 import { useTeam } from "../documents";
 import { useMembership } from "./Layout";
@@ -158,7 +159,7 @@ export function Team() {
                   <ul className="agent-chips" aria-label={`Agents ${m.name} connected`}>
                     {m.agents.map((a) => (
                       <li key={a.clientId} className="agent-chip" title={`${a.clientName}, connected ${formatDate(a.connectedAt)}`}>
-                        <AgentMark />
+                        <ClientLogo clientName={a.clientName} />
                         <span>{a.name}</span>
                         <small>{usedAgo(a.lastUsedAt)}</small>
                         {canDisconnect ? (

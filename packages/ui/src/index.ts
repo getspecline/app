@@ -10,7 +10,6 @@ export { AuthLayout } from "./app/AuthLayout";
 export { CopyField } from "./app/Copy";
 export { ConfirmDialog, Dialog } from "./app/Dialog";
 export { EditableText } from "./app/EditableText";
-export { Celebrate, Steps } from "./app/Steps";
 
 // Spec components
 export { Diagram } from "./spec/diagrams/Diagram";

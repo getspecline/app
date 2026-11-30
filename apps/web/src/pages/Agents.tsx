@@ -1,7 +1,8 @@
 import { AGENT_GUIDE, type ConnectedAgent } from "@specline/contract";
-import { AgentMark, Button, ConfirmDialog, EditableText, formatDate, Loading, Markdown, PageHead, Problem, usedAgo } from "@specline/ui";
+import { Button, ConfirmDialog, EditableText, formatDate, Loading, Markdown, PageHead, Problem, usedAgo } from "@specline/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { ClientLogo } from "../AgentLogo";
 import { call } from "../api";
 import { ConnectAgent } from "../ConnectAgent";
 import { useAgents } from "../documents";
@@ -30,7 +31,7 @@ export function Agents() {
         <ul className="agent-rows">
           {mine.map((a) => (
             <li key={a.clientId} className="agent-row">
-              <AgentMark />
+              <ClientLogo clientName={a.clientName} />
               <div className="agent-who">
                 <EditableText
                   value={a.name}

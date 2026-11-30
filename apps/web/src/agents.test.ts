@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AGENTS, agentSetup, shellQuote } from "./agents";
+import { AGENTS, agentForClient, agentSetup, shellQuote } from "./agents";
 
 const url = "https://specline.example/mcp";
 const setup = (id: string, mcpUrl = url, name = "specline") => agentSetup(id).setup(mcpUrl, name);
@@ -43,5 +43,16 @@ describe("agent setup", () => {
   it("falls back to the first agent for an unknown or missing choice", () => {
     expect(agentSetup("nope")).toBe(AGENTS[0]);
     expect(agentSetup(null)).toBe(AGENTS[0]);
+  });
+});
+
+describe("agentForClient", () => {
+  it("tells the agent from the name its client signed in with", () => {
+    expect(agentForClient("Claude Code")).toBe("claude");
+    expect(agentForClient("codex-mcp-client")).toBe("codex");
+    expect(agentForClient("Visual Studio Code")).toBe("vscode");
+    expect(agentForClient("Amp")).toBe("amp");
+    expect(agentForClient("Example Tool")).toBeNull();
+    expect(agentForClient("Sample app")).toBeNull();
   });
 });

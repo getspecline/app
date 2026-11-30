@@ -1,13 +1,9 @@
 import type { ConnectedAgent } from "@specline/contract";
-import { Button, Celebrate, CopyField, Loading, Mark, Problem, Steps } from "@specline/ui";
+import { Button, CopyField, Loading, Mark, Problem } from "@specline/ui";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { AgentLogo } from "./AgentLogo";
 import { AGENTS, type AgentSetup, agentSetup } from "./agents";
 import { useAgents } from "./documents";
-
-/** An agent's monogram tile. */
-const AgentTile = ({ agent }: { agent: AgentSetup }) => (
-  <span className="agent-tile" data-tone={agent.tone} aria-hidden="true">{agent.mono}</span>
-);
 
 const AGENT_KEY = "specline.agent";
 
@@ -30,14 +26,14 @@ function remember(agent: AgentSetup) {
 const FIRST_PROMPT = "Use specline to write a spec for <your idea>. Follow its guide, and ask me to review it when the draft is ready.";
 const STEPS = ["Add", "Connect", "Try it"];
 
-/** The agent and specline with a line between: a dot travels along it while waiting, it turns green once connected. */
+/** The agent and specline with a short line between: a dot travels along it while waiting, it turns green once connected. */
 function Wire({ agent, state }: { agent: AgentSetup; state: "waiting" | "connected" }) {
   return (
-    <div className="ob-wire-row" data-state={state} aria-hidden="true">
-      <AgentTile agent={agent} />
+    <span className="ob-wire-row" data-state={state} aria-hidden="true">
+      <AgentLogo agent={agent} />
       <span className="ob-wire"><i /></span>
-      <span className="agent-tile ob-mark"><Mark /></span>
-    </div>
+      <span className="ob-mark"><Mark /></span>
+    </span>
   );
 }
 
@@ -92,13 +88,13 @@ export function ConnectAgent({ title, onDone }: { title?: ReactNode; onDone: () 
     <section className="onboard" aria-label="Connect your agent">
       <header className="onboard-head">
         <h2>{title ?? "Connect your agent"}</h2>
-        <p>Agents write specs here over MCP. You read, comment and approve.</p>
-        <Steps steps={STEPS} current={step} label="Connecting your agent" />
+        <p className="onboard-step" aria-live="polite">Step {step + 1} of 3 · {STEPS[step]}</p>
       </header>
 
       <div className="ob-panel" key={step} ref={panel} tabIndex={-1} data-moved={moved || undefined}>
         {step === 0 ? (
           <>
+            <p className="quiet">Agents write specs here over MCP, as you. You read, comment and approve. Pick yours:</p>
             <fieldset className="agent-picker">
               <legend className="visually-hidden">Your agent</legend>
               {AGENTS.map((a) => (
@@ -113,55 +109,47 @@ export function ConnectAgent({ title, onDone }: { title?: ReactNode; onDone: () 
                       remember(a);
                     }}
                   />
-                  <AgentTile agent={a} />
+                  <AgentLogo agent={a} />
                   <span>{a.name}</span>
                 </label>
               ))}
             </fieldset>
-            <h3>Add specline to {name}</h3>
             <CopyField multiline={!agent.command || undefined} text={agent.setup(mcpUrl, "specline")} label={agent.command ? "Copy the command" : agent.id === "other" ? "Copy the address" : "Copy the configuration"} />
-            <p className="quiet">{agent.next}</p>
-            <div className="actions">
-              <Button variant="fill" onClick={() => goTo(1)}>I've added it</Button>
+            <div className="ob-foot">
+              <p className="quiet">{agent.next}</p>
+              <Button variant="fill" small onClick={() => goTo(1)}>I've added it</Button>
             </div>
           </>
         ) : null}
 
         {step === 1 ? (
           <>
-            <Wire agent={agent} state="waiting" />
-            <h3>Now use it once</h3>
+            <p className="ob-waiting" role="status"><Wire agent={agent} state="waiting" />Waiting for {name} to connect…</p>
             <p>
               When {name} opens this site in your browser, sign in and click <b>Allow</b>. If it has not yet, ask it
               something like <q>list my specline specs</q>. It acts as you, marked “via agent”, and can never approve or delete.
             </p>
             <p className="quiet">
-              An agent works in one workspace. One you already allowed is not asked again, so to use it in a second
-              workspace, add it again there under another name, for example{" "}
+              An agent works in one workspace. To use it in a second one, add it again there under another name, for example{" "}
               <code>{agent.command ? agent.setup(mcpUrl, "specline-acme") : "specline-acme"}</code>.
             </p>
-            <p className="ob-waiting" role="status"><i aria-hidden="true" />Waiting for {name} to connect…</p>
-            <div className="actions">
-              <Button onClick={() => goTo(0)}>Back</Button>
+            <div className="ob-foot">
+              <Button small onClick={() => goTo(0)}>Back</Button>
             </div>
           </>
         ) : null}
 
         {step === 2 && connected ? (
           <>
-            <Wire agent={agent} state="connected" />
-            <Celebrate>
-              <h3 className="ob-done" role="status">{connected.name} is connected</h3>
-            </Celebrate>
+            <p className="ob-done" role="status"><Wire agent={agent} state="connected" />{connected.name} is connected</p>
             <p>Try your first spec. Tell it what you want specified:</p>
             <CopyField text={FIRST_PROMPT} label="Copy the prompt" />
-            {connected.clientName.startsWith("Claude Code") ? (
-              <p className="quiet">Or run the <code>/mcp__specline__write_spec</code> command. The draft shows up on your dashboard, waiting for your review.</p>
-            ) : (
-              <p className="quiet">The draft shows up on your dashboard, waiting for your review.</p>
-            )}
-            <div className="actions">
-              <Button variant="fill" onClick={onDone}>Done</Button>
+            <div className="ob-foot">
+              <p className="quiet">
+                {connected.clientName.startsWith("Claude Code") ? <>Or run <code>/mcp__specline__write_spec</code>. </> : null}
+                The draft shows up on your dashboard, waiting for your review.
+              </p>
+              <Button variant="fill" small onClick={onDone}>Done</Button>
             </div>
           </>
         ) : null}

@@ -9,9 +9,6 @@ export type AgentId = "claude" | "codex" | "cursor" | "gemini" | "vscode" | "ope
 export interface AgentSetup {
   id: AgentId;
   name: string;
-  /** Its tile in the picker and next to specline: a short monogram on a pastel. */
-  mono: string;
-  tone: "peach" | "mint" | "butter" | "sky" | "lilac" | "fog";
   /** False when `setup` is not a terminal command but a snippet for a configuration file, or the bare address. */
   command: boolean;
   setup: (mcpUrl: string, name: string) => string;
@@ -30,8 +27,6 @@ export const AGENTS: ReadonlyArray<AgentSetup> = [
     // https://code.claude.com/docs/en/mcp
     id: "claude",
     name: "Claude Code",
-    mono: "Cl",
-    tone: "peach",
     command: true,
     setup: (url, name) => `claude mcp add --transport http --scope user ${shellQuote(name)} ${shellQuote(url)} && claude mcp login ${shellQuote(name)}`,
     next: "Run it in a terminal. It opens this site for you to sign in.",
@@ -40,8 +35,6 @@ export const AGENTS: ReadonlyArray<AgentSetup> = [
     // https://learn.chatgpt.com/docs/extend/mcp?surface=cli, https://learn.chatgpt.com/docs/developer-commands?surface=cli
     id: "codex",
     name: "Codex",
-    mono: "Cx",
-    tone: "mint",
     command: true,
     setup: (url, name) => `codex mcp add ${shellQuote(name)} --url ${shellQuote(url)} && codex mcp login ${shellQuote(name)}`,
     next: "Run it in a terminal. It opens this site for you to sign in.",
@@ -50,8 +43,6 @@ export const AGENTS: ReadonlyArray<AgentSetup> = [
     // https://cursor.com/docs/context/mcp
     id: "cursor",
     name: "Cursor",
-    mono: "Cu",
-    tone: "butter",
     command: false,
     setup: (url, name) => JSON.stringify({ mcpServers: { [name]: { url } } }, null, 2),
     next: "Put it in ~/.cursor/mcp.json (inside mcpServers if the file has one), then sign in when Cursor asks.",
@@ -60,8 +51,6 @@ export const AGENTS: ReadonlyArray<AgentSetup> = [
     // https://geminicli.com/docs/tools/mcp-server/
     id: "gemini",
     name: "Gemini CLI",
-    mono: "Ge",
-    tone: "sky",
     command: true,
     setup: (url, name) => `gemini mcp add --transport http --scope user ${shellQuote(name)} ${shellQuote(url)}`,
     next: "Run it in a terminal, then type /mcp auth specline in Gemini CLI to sign in.",
@@ -69,9 +58,7 @@ export const AGENTS: ReadonlyArray<AgentSetup> = [
   {
     // https://code.visualstudio.com/docs/agents/reference/mcp-configuration
     id: "vscode",
-    name: "VS Code",
-    mono: "VS",
-    tone: "lilac",
+    name: "VS Code Copilot",
     command: true,
     setup: (url, name) => `code --add-mcp ${shellQuote(JSON.stringify({ name, type: "http", url }))}`,
     next: "Run it in a terminal. VS Code asks you to sign in when Copilot first uses it.",
@@ -80,8 +67,6 @@ export const AGENTS: ReadonlyArray<AgentSetup> = [
     // https://opencode.ai/docs/mcp-servers/
     id: "opencode",
     name: "opencode",
-    mono: "oc",
-    tone: "mint",
     command: true,
     setup: (url, name) => `opencode mcp add ${shellQuote(name)} --url ${shellQuote(url)} --global && opencode mcp auth ${shellQuote(name)}`,
     next: "Run it in a terminal. It opens this site for you to sign in.",
@@ -90,8 +75,6 @@ export const AGENTS: ReadonlyArray<AgentSetup> = [
     // https://ampcode.com/docs/customize/mcp
     id: "amp",
     name: "Amp",
-    mono: "Amp",
-    tone: "butter",
     command: true,
     setup: (url, name) => `amp mcp add ${shellQuote(name)} ${shellQuote(url)}`,
     next: "Run it in a terminal. Amp opens this site for you to sign in the next time it starts.",
@@ -99,8 +82,6 @@ export const AGENTS: ReadonlyArray<AgentSetup> = [
   {
     id: "other",
     name: "Another agent",
-    mono: "+",
-    tone: "fog",
     command: false,
     setup: (url) => url,
     next: "Add this address to your agent as a remote MCP server (Streamable HTTP, OAuth).",
@@ -109,4 +90,17 @@ export const AGENTS: ReadonlyArray<AgentSetup> = [
 
 export function agentSetup(id: string | null | undefined): AgentSetup {
   return AGENTS.find((a) => a.id === id) ?? AGENTS[0]!;
+}
+
+/** Which agent a connected client is, from the name it signed in with ("Claude Code", "Codex CLI", "Visual Studio Code"…), or null. */
+export function agentForClient(clientName: string): AgentId | null {
+  const name = clientName.toLowerCase();
+  if (name.includes("claude")) return "claude";
+  if (name.includes("codex")) return "codex";
+  if (name.includes("cursor")) return "cursor";
+  if (name.includes("gemini")) return "gemini";
+  if (name.includes("copilot") || name.includes("visual studio code") || name.includes("vs code") || name.includes("vscode")) return "vscode";
+  if (name.includes("opencode")) return "opencode";
+  if (/\bamp\b/.test(name)) return "amp";
+  return null;
 }

@@ -90,6 +90,7 @@
 .comment-count svg { width: 13px; height: 13px; fill: currentColor; }
 .agent-mark { width: 22px; height: 22px; border-radius: 7px; flex-shrink: 0; display: inline-grid; place-items: center; background: var(--lilac); color: var(--lilac-ink); }
 .agent-mark svg { width: 13px; height: 13px; fill: currentColor; }
+.agent-mark-logo { background: var(--fog); color: var(--ink); }
 
 /* ---------- tabs (pill style) ---------- */
 .tabs { display: flex; flex-wrap: wrap; gap: 4px; }
@@ -187,7 +188,7 @@ button.twist:hover { background: var(--fog); color: var(--ink); }
 .review-card-when { color: #42618a; font-weight: 600; }
 .review-card .live { color: var(--sky-ink); }
 .review-card .live i { background: var(--sky-ink); }
-.dash > .onboard + .dash-section .group-title { margin-top: 56px; }
+.dash > .onboard + .dash-section .group-title { margin-top: 44px; }
 
 /* ---------- segmented choice ---------- */
 .seg { display: inline-flex; gap: 4px; background: var(--fog); padding: 4px; border-radius: 999px; }
@@ -257,7 +258,7 @@ label { display: grid; gap: 6px; font-weight: 700; font-size: 14px; }
 .facts dd > b { font-weight: 700; }
 .facts-dim { color: var(--grey); }
 .group-title + .members { margin-top: 0; }
-.agent-rows + .onboard, .empty + .onboard { margin-top: 32px; }
+.agent-rows + .onboard, .empty + .onboard { margin-top: 28px; }
 .members { list-style: none; margin: 22px 0 0; padding: 0; display: grid; gap: 10px; }
 .member { background: var(--card); border-radius: 20px; padding: 18px 22px; }
 .member-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 16px; align-items: center; }
@@ -290,106 +291,54 @@ label { display: grid; gap: 6px; font-weight: 700; font-size: 14px; }
   .agent-row > .btn { grid-column: 2; justify-self: start; }
 }
 
-/* ---------- connecting an agent ---------- */
-.onboard { position: relative; background: var(--card); border-radius: 26px; padding: clamp(32px, 5vw, 72px) clamp(20px, 4vw, 56px); }
-.onboard-head { display: grid; justify-items: center; text-align: center; }
-.onboard-head h2 { margin: 0; font-weight: 800; font-size: clamp(32px, 3.4vw, 54px); line-height: .98; letter-spacing: -0.045em; }
-.onboard-head p { margin: 12px 0 0; color: var(--grey); font-weight: 600; }
-.onboard-head .progress-steps { margin-top: clamp(28px, 4vw, 44px); }
-.onboard-head .progress-steps li { width: 104px; }
-.onboard-head .progress-steps::before, .onboard-head .progress-steps::after { left: 52px; right: 52px; }
-.ob-panel { width: min(840px, 100%); margin: clamp(36px, 5vw, 56px) auto 0; display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center; outline: none; }
-.ob-panel[data-moved] { animation: rise-in .45s cubic-bezier(.2, .75, .2, 1); }
+/* ---------- connecting an agent: a compact card, a row of agents, the command ---------- */
+.onboard { background: var(--card); border-radius: 22px; padding: clamp(20px, 2.4vw, 28px); }
+.onboard-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+.onboard-head h2 { margin: 0; font-weight: 800; font-size: clamp(22px, 1.8vw, 26px); line-height: 1.1; letter-spacing: -0.03em; }
+.onboard-step { margin: 0; font-weight: 700; font-size: 13px; color: var(--grey); }
+.ob-panel { margin-top: 14px; display: flex; flex-direction: column; gap: 14px; outline: none; }
+.ob-panel[data-moved] { animation: rise-in .3s cubic-bezier(.2, .75, .2, 1); }
 @keyframes rise-in { from { opacity: 0; transform: translateY(12px); } }
-.ob-panel > .copy { width: min(640px, 100%); text-align: left; }
-.ob-panel h3 { margin: 8px 0 0; font-weight: 800; font-size: clamp(22px, 2vw, 30px); line-height: 1.05; letter-spacing: -0.035em; }
-.ob-panel p { margin: 0; color: var(--text); max-width: 56ch; }
+.ob-panel p { margin: 0; color: var(--text); max-width: 72ch; }
 .ob-panel .quiet { color: var(--grey); font-size: 14.5px; }
 .ob-panel q { font-weight: 700; color: var(--ink); }
 .ob-panel code { font: 400 .86em var(--mono); background: var(--fog); padding: 2px 6px; border-radius: 6px; }
-.ob-panel .actions { margin-top: 12px; justify-content: center; }
-.ob-waiting { display: flex; gap: 10px; align-items: center; color: var(--butter-ink) !important; font-weight: 700; }
-.ob-waiting i { width: 9px; height: 9px; border-radius: 50%; background: currentColor; animation: blink 1.2s ease-in-out infinite; }
+.ob-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; }
+.ob-foot .btn { margin-left: auto; }
+.ob-waiting, .ob-done { display: flex; gap: 14px; align-items: center; font-weight: 700; }
+.ob-waiting { color: var(--butter-ink) !important; }
+.ob-done { color: var(--mint-ink) !important; font-size: 17px; }
 @keyframes blink { 50% { opacity: .25; } }
-.ob-done { color: var(--mint-ink); font-size: clamp(26px, 2.4vw, 36px) !important; animation: pop .5s cubic-bezier(.3, 1.6, .5, 1); }
-@keyframes pop { from { transform: scale(.85); opacity: 0; } }
 
-/* an agent's monogram tile, and the picker made of them */
-.agent-tile { width: 56px; height: 56px; border-radius: 17px; display: inline-grid; place-items: center; flex-shrink: 0; font-weight: 800; font-size: 19px; letter-spacing: -0.04em; background: var(--fog); color: var(--ink); }
-.agent-tile[data-tone="peach"] { background: var(--peach); color: var(--peach-ink); }
-.agent-tile[data-tone="mint"] { background: var(--mint); color: var(--mint-ink); }
-.agent-tile[data-tone="butter"] { background: var(--butter); color: var(--butter-ink); }
-.agent-tile[data-tone="sky"] { background: var(--sky); color: var(--sky-ink); }
-.agent-tile[data-tone="lilac"] { background: var(--lilac); color: var(--lilac-ink); }
-.agent-tile[data-tone="fog"] { font-size: 26px; font-weight: 600; color: var(--grey); }
-.agent-picker { border: 0; margin: 0 0 8px; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
-.agent-option { position: relative; width: 96px; display: grid; justify-items: center; gap: 10px; padding: 14px 4px 12px; border-radius: 20px; cursor: pointer; font-weight: 700; font-size: 13.5px; line-height: 1.2; color: var(--grey); transition: background-color .15s, color .15s; }
+/* an agent's mark, and the row of agents to pick from */
+.agent-logo { width: 18px; height: 18px; flex-shrink: 0; fill: currentColor; }
+.agent-logo[data-agent="claude"] { color: #d97757; }
+.agent-picker { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.agent-option { position: relative; display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px 8px 11px; border-radius: 999px; cursor: pointer; font-weight: 700; font-size: 14px; color: var(--grey); background: var(--paper); box-shadow: inset 0 0 0 1px var(--line); transition: color .15s, box-shadow .15s, background-color .15s; }
 .agent-option input { position: absolute; opacity: 0; pointer-events: none; }
-.agent-option .agent-tile { transition: transform .2s cubic-bezier(.3, 1.6, .5, 1), box-shadow .15s; }
+.agent-option .agent-logo { color: var(--ink); opacity: .55; transition: opacity .15s; }
+.agent-option .agent-logo[data-agent="claude"] { color: #d97757; }
 .agent-option:hover { color: var(--ink); }
-.agent-option:hover .agent-tile { transform: translateY(-2px); }
-.agent-option:has(input:checked) { background: var(--paper); color: var(--ink); }
-.agent-option:has(input:checked) .agent-tile { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--ink); }
+.agent-option:hover .agent-logo, .agent-option:has(input:checked) .agent-logo { opacity: 1; }
+.agent-option:has(input:checked) { color: var(--ink); background: var(--card); box-shadow: inset 0 0 0 1.5px var(--ink); }
 .agent-option:has(input:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
-.ob-mark { background: var(--paper); font-size: 0; box-shadow: inset 0 0 0 1.5px var(--ink); }
+
+/* the agent, a short wire and specline, in the waiting and connected lines */
+.ob-wire-row { display: inline-flex; align-items: center; flex-shrink: 0; color: var(--ink); }
+.ob-wire-row .agent-logo { width: 22px; height: 22px; }
+.ob-mark { display: inline-grid; font-size: 0; }
 .ob-mark .mark, .ob-mark { gap: 0; }
-.ob-mark i { display: block; width: 22px; height: 22px; border-radius: 6px; border: 1.5px solid var(--ink); background: conic-gradient(var(--mint) 0 25%, var(--butter) 0 50%, var(--lilac) 0 75%, var(--sky) 0); }
-
-/* the agent, a wire and specline */
-.ob-wire-row { display: flex; align-items: center; justify-content: center; align-self: stretch; padding: 4px 0 8px; }
-.ob-wire-row .agent-tile { width: 76px; height: 76px; border-radius: 22px; font-size: 24px; }
-.ob-wire-row .ob-mark { font-size: 0; }
-.ob-wire-row .ob-mark i { width: 34px; height: 34px; border-radius: 9px; }
-.ob-wire { position: relative; flex: 1; max-width: 160px; min-width: 60px; height: 2px; margin: 0 12px; background: repeating-linear-gradient(90deg, var(--soft) 0 6px, transparent 6px 12px); transition: background .4s; }
-.ob-wire i { position: absolute; top: -4px; left: 0; width: 10px; height: 10px; border-radius: 50%; background: var(--butter-ink); opacity: 0; }
+.ob-mark i { display: block; width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid var(--ink); background: conic-gradient(var(--mint) 0 25%, var(--butter) 0 50%, var(--lilac) 0 75%, var(--sky) 0); }
+.ob-wire { position: relative; width: 44px; height: 2px; margin: 0 8px; background: repeating-linear-gradient(90deg, var(--soft) 0 4px, transparent 4px 8px); transition: background .4s; }
+.ob-wire i { position: absolute; top: -3px; left: 0; width: 8px; height: 8px; border-radius: 50%; background: var(--butter-ink); opacity: 0; }
 .ob-wire-row[data-state="waiting"] .ob-wire i { opacity: 1; animation: travel 1.6s cubic-bezier(.45, 0, .55, 1) infinite; }
-@keyframes travel { 0% { left: 0; } 50% { left: calc(100% - 10px); } 100% { left: 0; } }
-.ob-wire-row[data-state="connected"] .ob-wire { height: 3px; background: var(--mint-ink); }
-.ob-wire-row[data-state="connected"] .agent-tile { animation: pop .5s cubic-bezier(.3, 1.6, .5, 1) both; }
-.ob-wire-row[data-state="connected"] .ob-mark { animation-delay: .12s; box-shadow: inset 0 0 0 1.5px var(--ink), 0 0 0 6px var(--mint); }
-
-/* a short burst of confetti */
-.celebrate { position: relative; }
-.confetti { position: absolute; left: 24px; top: 50%; width: 0; height: 0; pointer-events: none; }
-.confetti i { position: absolute; width: 8px; height: 8px; border-radius: 2px; opacity: 0; animation: burst 1s cubic-bezier(.15, .7, .3, 1) forwards; }
-.confetti i:nth-child(3n) { width: 6px; height: 10px; }
-.confetti i[data-tone="mint"] { background: var(--mint-ink); }
-.confetti i[data-tone="butter"] { background: #e2b400; }
-.confetti i[data-tone="lilac"] { background: var(--lilac-ink); }
-.confetti i[data-tone="sky"] { background: #4b86d4; }
-.confetti i[data-tone="peach"] { background: #e9774a; }
-@keyframes burst {
-  0% { opacity: 1; transform: rotate(var(--a)) translateX(0) rotate(0); }
-  70% { opacity: 1; }
-  100% { opacity: 0; transform: rotate(var(--a)) translateX(var(--d)) rotate(var(--r)); }
-}
-
-/* steps: dots on a line that fills as you go */
-.progress-steps { list-style: none; margin: 0; padding: 0; display: flex; position: relative; width: max-content; }
-.progress-steps::before, .progress-steps::after { content: ""; position: absolute; top: 15px; left: 32px; right: 32px; height: 2px; background: var(--line); }
-.progress-steps::after { background: var(--ink); transform-origin: left; transform: scaleX(var(--progress, 0)); transition: transform .5s cubic-bezier(.2, .75, .2, 1); }
-.progress-steps li { position: relative; z-index: 1; width: 64px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
-.progress-steps .dot { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--card); box-shadow: inset 0 0 0 2px var(--line); font-weight: 800; font-size: 13px; color: var(--grey); transition: background-color .3s, color .3s, box-shadow .3s; }
-.progress-steps .dot svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-.progress-steps .label { font-weight: 700; font-size: 12.5px; color: var(--soft); white-space: nowrap; }
-.progress-steps [data-state="current"] .dot { background: var(--ink); color: var(--paper); box-shadow: none; }
-.progress-steps [data-state="current"] .label { color: var(--ink); }
-.progress-steps [data-state="done"] .dot { background: var(--mint); color: var(--mint-ink); box-shadow: none; }
-.progress-steps [data-state="done"] .label { color: var(--grey); }
+@keyframes travel { 0% { left: 0; } 50% { left: calc(100% - 8px); } 100% { left: 0; } }
+.ob-wire-row[data-state="connected"] .ob-wire { background: var(--mint-ink); }
 
 @media (max-width: 900px) {
   .top { grid-template-columns: 1fr auto; gap: 16px; }
   .top .nav { grid-column: 1 / -1; grid-row: 2; }
   .menu-button .menu-name { display: none; }
-  .ob-wire-row .agent-tile { width: 56px; height: 56px; border-radius: 17px; font-size: 19px; }
-  .ob-wire-row .ob-mark i { width: 26px; height: 26px; }
-  .onboard-head .progress-steps li { width: 80px; }
-  .onboard-head .progress-steps::before, .onboard-head .progress-steps::after { left: 40px; right: 40px; }
-  .agent-option { width: 84px; }
-}
-@media (max-width: 420px) {
-  .progress-steps li { width: 56px; }
-  .progress-steps::before, .progress-steps::after { left: 28px; right: 28px; }
 }
 
 /* ---------- sign-in and consent ---------- */
@@ -439,10 +388,9 @@ label { display: grid; gap: 6px; font-weight: 700; font-size: 14px; }
 
 /* ---------- motion: everything above stays still for people who ask for less ---------- */
 @media (prefers-reduced-motion: reduce) {
-  .live i, .skeleton i, .dialog[open], .dialog[open]::backdrop, .ob-panel[data-moved], .ob-waiting i, .ob-done, .ob-wire i, .ob-wire-row .agent-tile, .auth-spark, .auth-panel, .page, .content[data-enter], .select-list, .menu-list { animation: none !important; }
+  .live i, .skeleton i, .dialog[open], .dialog[open]::backdrop, .ob-panel[data-moved], .ob-wire i, .auth-spark, .auth-panel, .page, .content[data-enter], .select-list, .menu-list { animation: none !important; }
   .ob-wire-row[data-state="waiting"] .ob-wire i { left: calc(50% - 5px); }
-  .confetti { display: none; }
-  .btn, .doc-row, .review-card, .seg button, .twist svg, .progress-steps::after, .progress-steps .dot, .copy-button, .ob-wire, .agent-option, .agent-option .agent-tile, .tabs-pill, .tabs[data-pill] button { transition: none !important; }
+  .btn, .doc-row, .review-card, .seg button, .twist svg, .copy-button, .ob-wire, .agent-option, .agent-option .agent-logo, .tabs-pill, .tabs[data-pill] button { transition: none !important; }
   .review-card:hover { transform: none; }
 }
 
