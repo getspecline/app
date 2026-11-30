@@ -89,6 +89,7 @@ describe("requestReview", () => {
   it("is for the owner and admins only", async () => {
     const id = await draft("Who may ask for review");
     expect((await outcome(requestReview(mira, id, [tomas.memberId]))).error?._tag).toBe("NotAllowed");
+    expect((await outcome(requestReview({ ...mira, viaAgent: true, clientName: "Cursor" }, id, [tomas.memberId]))).error?._tag).toBe("NotAllowed");
     expect((await db.run(requestReview(tomas, id, [mira.memberId]))).status).toBe("in_review");
   });
 });

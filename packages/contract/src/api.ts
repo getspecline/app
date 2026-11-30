@@ -32,6 +32,26 @@ export const Decide = HttpApiEndpoint.post("decide", "/api/documents/:id/decisio
   error: [HttpApiError.Unauthorized, NotFound, NotAllowed, AlreadyDecided, WrongStatus, InvalidInput],
 });
 
+/** Asks members (by id or email) to review the latest revision. The owner or an admin. */
+export const RequestReview = HttpApiEndpoint.post("requestReview", "/api/documents/:id/review", {
+  params: IdParams,
+  payload: Schema.Struct({ reviewers: Schema.Array(Schema.String) }),
+  success: Schema.Struct({ status: Status }),
+  error: [HttpApiError.Unauthorized, NotFound, NotAllowed, WrongStatus],
+});
+
+/** Withdraws a review, rejects the document (with an optional reason) or reopens a rejected one. The owner or an admin. */
+export const MoveDocument = HttpApiEndpoint.post("move", "/api/documents/:id/move", {
+  params: IdParams,
+  payload: Schema.Struct({
+    move: Schema.Literals(["withdraw", "reject", "reopen"]),
+    /** For reject only. */
+    reason: Schema.optional(Schema.String.check(Schema.isMaxLength(10_000))),
+  }),
+  success: Schema.Struct({ status: Status }),
+  error: [HttpApiError.Unauthorized, NotFound, NotAllowed, WrongStatus, InvalidInput],
+});
+
 /**
  * What the onboarding needs: where agents connect, which ones this person has connected, and whether
  * they ever connected one (true even after disconnecting them all).
@@ -41,7 +61,7 @@ export const ListAgents = HttpApiEndpoint.get("agents", "/api/agents", {
   error: HttpApiError.Unauthorized,
 });
 
-export class DocumentsGroup extends HttpApiGroup.make("documents").add(GetMe).add(ListDocuments).add(GetDocument).add(Decide).add(ListAgents) {}
+export class DocumentsGroup extends HttpApiGroup.make("documents").add(GetMe).add(ListDocuments).add(GetDocument).add(Decide).add(RequestReview).add(MoveDocument).add(ListAgents) {}
 
 // ---------- Comments ----------
 

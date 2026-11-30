@@ -22,10 +22,14 @@ import {
   removeMember,
   renameAgent,
   recordAgentUse,
+  rejectDocument,
+  reopenDocument,
   reply,
+  requestReview,
   setResolved,
   startThread,
   toggleReaction,
+  withdrawReview,
 } from "@specline/core";
 import { type Database, Db, layer as dbLayer, schema } from "@specline/core/db";
 import { oauthClient } from "@specline/core/auth-schema";
@@ -176,6 +180,18 @@ export default Cloudflare.Worker(
         )
         .handle("decide", ({ params, payload }) =>
           asMember((actor) => decide(actor, params.id, payload.decision, payload.reason).pipe(Effect.map(({ status }) => ({ status })))),
+        )
+        .handle("requestReview", ({ params, payload }) =>
+          asMember((actor) => requestReview(actor, params.id, payload.reviewers).pipe(Effect.map(({ status }) => ({ status })))),
+        )
+        .handle("move", ({ params, payload }) =>
+          asMember((actor) =>
+            Effect.gen(function* () {
+              if (payload.move === "withdraw") return { status: (yield* withdrawReview(actor, params.id)).status };
+              if (payload.move === "reject") return { status: (yield* rejectDocument(actor, params.id, payload.reason)).status };
+              return { status: (yield* reopenDocument(actor, params.id)).status };
+            }),
+          ),
         ),
     );
 

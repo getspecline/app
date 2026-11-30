@@ -235,7 +235,7 @@ export const makeMcpHandler = (db: Database) =>
       "request_review",
       {
         description:
-          "Ask people to review the latest revision. Without reviewers it goes to the person you work for. Reviewers approve the Design and Implementation parts only. Agents can request review but never approve.",
+          "Ask people to review the latest revision. Without reviewers it goes to the person you work for. Reviewers approve the Design and Implementation parts only. Agents can request review but never approve. Only works on documents the person you work for owns, or when they are an admin. A rejected document has to be reopened by a person first.",
         inputSchema: input(
           Schema.Struct({
             document: Schema.String,
