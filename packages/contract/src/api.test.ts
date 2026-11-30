@@ -19,5 +19,21 @@ describe("Api errors", () => {
     expect(statuses.move).toEqual([400, 401, 403, 404, 409]);
     expect(statuses.markNotificationRead).toEqual([401, 404]);
     expect(statuses.listPeople).toEqual([401]);
+    expect(statuses.createWorkspace).toEqual([400, 401]);
+    expect(statuses.renameWorkspace).toEqual([400, 401, 403]);
+  });
+});
+
+describe("Api workspaces", () => {
+  it("has the workspace endpoints in their own group", () => {
+    const endpoints: Record<string, { group: string; method: string; path: string }> = {};
+    HttpApi.reflect(Api, {
+      onGroup: () => {},
+      onEndpoint: ({ group, endpoint }) => {
+        endpoints[endpoint.identifier] = { group: group.identifier, method: endpoint.method, path: endpoint.path };
+      },
+    });
+    expect(endpoints.createWorkspace).toEqual({ group: "workspaces", method: "POST", path: "/api/workspaces" });
+    expect(endpoints.renameWorkspace).toEqual({ group: "workspaces", method: "POST", path: "/api/workspace/name" });
   });
 });

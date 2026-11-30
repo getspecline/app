@@ -13,6 +13,11 @@ const step = (name: string, value: unknown) => console.log(`• ${name}:`, typeo
 // 1. The person signs in, here with the demo button's endpoint.
 let r = await req("/api/demo/sign-in", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
 step("sign in as demo user", r.status);
+// HTTP API calls name the workspace in a header: the demo user's first one, where the agent is bound too.
+const me = await (await req("/api/me")).json() as { workspaces: Array<{ workspace: { slug: string } }> };
+const workspace = me.workspaces[0]?.workspace.slug;
+if (!workspace) throw new Error("The demo user is in no workspace.");
+step("workspace", workspace);
 
 // 2. Discovery, as an MCP client does it.
 const challenge = (await fetch(BASE + "/mcp", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })).headers.get("www-authenticate")!;
@@ -70,7 +75,7 @@ const threadId = (await call("list_comments", { document: slug })).match(/### Th
 step("reply_to_comment", await call("reply_to_comment", { thread: threadId, body: "Kept 30: it fits the account header on mobile." }));
 step("list_comments", await call("list_comments", { document: slug }));
 // The same threads over the web app's API, as the person.
-const api = async (method: string, path: string, body?: unknown) => { const res = await req(path, { method, headers: { "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) }); return `${res.status} ${await res.text()}`; };
+const api = async (method: string, path: string, body?: unknown) => { const res = await req(path, { method, headers: { "content-type": "application/json", "x-specline-workspace": workspace }, body: body === undefined ? undefined : JSON.stringify(body) }); return `${res.status} ${await res.text()}`; };
 const threads = JSON.parse((await api("GET", `/api/documents/${slug}/threads?revision=latest`)).slice(4)) as Array<{ id: string; outdated: boolean; comments: Array<{ id: string; viaAgent: boolean }> }>;
 step("HTTP list threads", threads.map((t) => ({ outdated: t.outdated, comments: t.comments.length, viaAgent: t.comments[0]!.viaAgent })));
 step("HTTP react", await api("POST", `/api/comments/${threads[0]!.comments[0]!.id}/reactions`, { emoji: "👍" }));

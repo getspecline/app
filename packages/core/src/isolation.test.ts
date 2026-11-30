@@ -21,7 +21,7 @@ import {
   submitRevision,
   withdrawReview,
 } from "./documents.ts";
-import { getFile, saveFile } from "./files.ts";
+import { getFile, getFileFor, saveFile } from "./files.ts";
 import { changeRole, inviteMember, listMembers, listTeam, removeMember } from "./members.ts";
 import { listNotifications, markAllNotificationsRead, markNotificationRead, notify } from "./notifications.ts";
 import { testDatabase } from "./test/db.ts";
@@ -191,6 +191,9 @@ describe("another workspace's people, files and notifications", () => {
     expect(await tag(markNotificationRead(bo, n!.id))).toBe("NotFound");
     expect(await tag(markNotificationRead(bo, "not-a-uuid"))).toBe("NotFound");
     expect(await tag(getFile(bo, "not-a-uuid"))).toBe("NotFound");
+    // By account, as a file URL is opened: another workspace's account cannot, a member's can.
+    expect(await tag(getFileFor("user-bo", fileId))).toBe("NotFound");
+    expect((await db.run(getFileFor("user-aki", fileId))).filename).toBe("shot.png");
     expect(await tag(reply(bo, "not-a-uuid", "Hello"))).toBe("NotFound");
   });
 

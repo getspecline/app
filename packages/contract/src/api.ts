@@ -4,9 +4,36 @@ import * as HttpApiError from "effect/http-api/HttpApiError";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as Schema from "effect/Schema";
 import { AlreadyDecided, InvalidInput, NotAllowed, NotFound, WrongStatus } from "./errors.ts";
-import { Comment, CommentThread, ConnectedAgent, Decision, DocumentSummary, DocumentView, Inbox, Part, Person, Quote, Reaction, ReactionEmoji, Resolution, Role, Status, TeamMember } from "./model.ts";
+import {
+  Comment,
+  CommentThread,
+  ConnectedAgent,
+  Decision,
+  DocumentSummary,
+  DocumentView,
+  Inbox,
+  Membership,
+  Part,
+  Person,
+  Quote,
+  Reaction,
+  ReactionEmoji,
+  Resolution,
+  Role,
+  Status,
+  TeamMember,
+  Workspace,
+} from "./model.ts";
 
-export const Me = Schema.Struct({ id: Schema.String, name: Schema.String, email: Schema.String, role: Role });
+/**
+ * Every endpoint acts in the workspace this request header names (its slug), except `me` and
+ * `createWorkspace`, which need none. A missing header, an unknown workspace or one the account is
+ * not in answers 401.
+ */
+export const WORKSPACE_HEADER = "x-specline-workspace";
+
+/** The signed-in account and the workspaces it is in. Needs no workspace header. */
+export const Me = Schema.Struct({ name: Schema.String, email: Schema.String, workspaces: Schema.Array(Membership) });
 export type Me = typeof Me.Type;
 
 const IdParams = Schema.Struct({ id: Schema.String });
@@ -230,5 +257,25 @@ export class NotificationsGroup extends HttpApiGroup.make("notifications")
   .add(MarkNotificationRead)
   .add(MarkAllNotificationsRead) {}
 
+// ---------- Workspaces ----------
+
+const WorkspaceName = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(60));
+
+/** Creates a workspace; the caller becomes its admin. Needs no workspace header. */
+export const CreateWorkspace = HttpApiEndpoint.post("createWorkspace", "/api/workspaces", {
+  payload: Schema.Struct({ name: WorkspaceName }),
+  success: Membership,
+  error: [HttpApiError.Unauthorized, InvalidInput],
+});
+
+/** Renames the current workspace. Admins only. Its address stays. */
+export const RenameWorkspace = HttpApiEndpoint.post("renameWorkspace", "/api/workspace/name", {
+  payload: Schema.Struct({ name: WorkspaceName }),
+  success: Workspace,
+  error: [HttpApiError.Unauthorized, NotAllowed, InvalidInput],
+});
+
+export class WorkspacesGroup extends HttpApiGroup.make("workspaces").add(CreateWorkspace).add(RenameWorkspace) {}
+
 /** The JSON API the web app calls. The Worker implements it; the web app derives a typed client from it. */
-export class Api extends HttpApi.make("specline").add(DocumentsGroup).add(CommentsGroup).add(SettingsGroup).add(NotificationsGroup) {}
+export class Api extends HttpApi.make("specline").add(DocumentsGroup).add(CommentsGroup).add(SettingsGroup).add(NotificationsGroup).add(WorkspacesGroup) {}

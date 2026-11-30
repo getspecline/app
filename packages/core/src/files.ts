@@ -1,5 +1,5 @@
 import { type Actor, InvalidInput, NotFound } from "@specline/contract";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import { query, schema } from "./db/index.ts";
 
@@ -52,3 +52,23 @@ export const getFile = (actor: Actor, id: string) =>
     ? query((db) => db.select().from(schema.files).where(and(eq(schema.files.id, id), eq(schema.files.workspaceId, actor.workspaceId))))
     : Effect.succeed([])
   ).pipe(Effect.flatMap((rows) => (rows[0] ? Effect.succeed(rows[0]) : Effect.fail(new NotFound({ what: "file", id })))));
+
+/**
+ * A file for an account rather than an actor, for a file URL (an `<img>` cannot name the workspace):
+ * the account must be an active member of the file's workspace. Otherwise, or for a malformed id, not found.
+ */
+export const getFileFor = (userId: string, id: string) =>
+  (UUID.test(id)
+    ? query((db) =>
+        db
+          .select({ file: schema.files })
+          .from(schema.files)
+          .innerJoin(
+            schema.members,
+            and(eq(schema.members.workspaceId, schema.files.workspaceId), eq(schema.members.userId, userId), isNull(schema.members.removedAt)),
+          )
+          .where(eq(schema.files.id, id))
+          .limit(1),
+      )
+    : Effect.succeed([])
+  ).pipe(Effect.flatMap((rows) => (rows[0] ? Effect.succeed(rows[0].file) : Effect.fail(new NotFound({ what: "file", id })))));

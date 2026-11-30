@@ -1,10 +1,11 @@
 import * as Cloudflare from "@alchemy.run/cloudflare";
-import { Api, type Actor, type Me, NotFound } from "@specline/contract";
+import { Api, type Actor, type Me, WORKSPACE_HEADER } from "@specline/contract";
 import {
   agentMember,
   bindOnFirstUse,
   changeRole,
   connectedAgents,
+  createWorkspace,
   decide,
   deleteComment,
   disconnectAgent,
@@ -12,7 +13,7 @@ import {
   ensureDemoMember,
   everConnectedAgent,
   getDocument,
-  getFile,
+  getFileFor,
   inviteMember,
   listDocuments,
   listMembers,
@@ -21,9 +22,11 @@ import {
   listThreads,
   markAllNotificationsRead,
   markNotificationRead,
+  membership,
   membershipsOf,
   removeMember,
   renameAgent,
+  renameWorkspace,
   recordAgentUse,
   rejectDocument,
   reopenDocument,
@@ -37,7 +40,7 @@ import {
 import { type Database, Db, layer as dbLayer, schema } from "@specline/core/db";
 import { oauthClient } from "@specline/core/auth-schema";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -108,15 +111,6 @@ const demoPassword = async (secret: string) => {
   return [...new Uint8Array(mac)].map((b) => b.toString(16).padStart(2, "0")).join("");
 };
 
-/**
- * The person an account acts as: for now, its member row in the first workspace it belongs to.
- * Null for an account that is in no workspace.
- */
-const firstMembership = (userId: string) =>
-  Effect.map(membershipsOf(userId), ([mine]) =>
-    mine ? { workspaceId: mine.workspace.id, memberId: mine.memberId, name: mine.name, role: mine.role } : null,
-  );
-
 /** "approved", "latest" or a revision number, as the `revision` query parameter carries it. */
 const revisionParam = (value: string | undefined) =>
   value === undefined ? undefined : value === "latest" || value === "approved" ? value : Number(value);
@@ -157,32 +151,39 @@ export default Cloudflare.Worker(
     // One-click sign-in as a demo member. Local and demo deployments only; off unless set.
     const demoSignIn = yield* Config.Boolean("DEMO_SIGN_IN").pipe(Config.withDefault(false));
 
-    /** Runs a core effect for the signed-in person behind the current request. */
-    const asMember = <A, E>(use: (actor: Actor) => Effect.Effect<A, E, Db>) =>
+    /** Runs a core effect for the signed-in account behind the current request, in no workspace. */
+    const asUser = <A, E>(use: (user: { id: string; name: string; email: string }, request: HttpServerRequest.HttpServerRequest) => Effect.Effect<A, E, Db>) =>
       Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest;
         const url = yield* databaseUrl;
         return yield* Effect.gen(function* () {
           const db = yield* Db;
           const session = yield* Effect.promise(() => makeAuth(db, settings).api.getSession({ headers: new Headers(request.headers as Record<string, string>) }));
-          const member = session ? yield* firstMembership(session.user.id) : null;
-          if (!member) return yield* new HttpApiError.Unauthorized({});
-          return yield* use({ ...member, viaAgent: false, clientName: null });
+          if (!session) return yield* new HttpApiError.Unauthorized({});
+          const { id, name, email } = session.user;
+          return yield* use({ id, name, email }, request);
         }).pipe(Effect.provide(dbLayer(url)));
       });
+
+    /**
+     * Runs a core effect for the signed-in person in the workspace the request names in its header.
+     * No header, an unknown workspace or one the account is not an active member of: Unauthorized.
+     */
+    const asMember = <A, E>(use: (actor: Actor, account: { userId: string }) => Effect.Effect<A, E, Db>) =>
+      asUser((user, request) =>
+        Effect.gen(function* () {
+          const slug = request.headers[WORKSPACE_HEADER];
+          const mine = slug ? yield* membership(user.id, slug) : null;
+          if (!mine) return yield* new HttpApiError.Unauthorized({});
+          const actor: Actor = { workspaceId: mine.workspace.id, memberId: mine.memberId, name: mine.name, role: mine.role, viaAgent: false, clientName: null };
+          return yield* use(actor, { userId: user.id });
+        }),
+      );
 
     const documents = HttpApiBuilder.group(Api, "documents", (handlers) =>
       handlers
         .handle("me", () =>
-          asMember((actor) =>
-            Effect.gen(function* () {
-              const db = yield* Db;
-              const [row] = yield* Effect.promise(() =>
-                db.select().from(schema.members).where(and(eq(schema.members.id, actor.memberId), eq(schema.members.workspaceId, actor.workspaceId))),
-              );
-              return { id: row!.id, name: row!.name, email: row!.email, role: row!.role } satisfies Me;
-            }),
-          ),
+          asUser((user) => Effect.map(membershipsOf(user.id), (workspaces) => ({ name: user.name, email: user.email, workspaces }) satisfies Me)),
         )
         .handle("list", () => asMember((actor) => listDocuments(actor)))
         .handle("get", ({ params, query }) =>
@@ -243,6 +244,12 @@ export default Cloudflare.Worker(
         .handle("markAllNotificationsRead", () => asMember((actor) => markAllNotificationsRead(actor))),
     );
 
+    const workspacesGroup = HttpApiBuilder.group(Api, "workspaces", (handlers) =>
+      handlers
+        .handle("createWorkspace", ({ payload }) => asUser((user) => createWorkspace(user, payload.name)))
+        .handle("renameWorkspace", ({ payload }) => asMember((actor) => renameWorkspace(actor, payload.name))),
+    );
+
     // Plain web handlers beside the typed API: Better Auth and the MCP endpoint.
     const webRoute = (method: "GET" | "POST" | "*", path: HttpRouter.PathInput, handle: (request: Request, url: string) => Promise<Response>) =>
       HttpRouter.add(
@@ -277,19 +284,17 @@ export default Cloudflare.Worker(
         return auth.api.signUpEmail({ body: { ...body, name: DEMO_MEMBER.name }, headers: request.headers, asResponse: true });
       });
 
-    /** A file a spec embeds. Members only; SVGs are sandboxed so opening one directly cannot run scripts. */
+    /**
+     * A file a spec embeds. Members of its workspace only: an `<img>` sends no workspace header, so the
+     * file's own workspace decides. SVGs are sandboxed so opening one directly cannot run scripts.
+     */
     const fileHandler = (request: Request, url: string) =>
       withConnection(url, async (db) => {
         const session = await makeAuth(db, settings).api.getSession({ headers: request.headers });
         if (!session) return new Response("Sign in to see this file.", { status: 401 });
         const id = new URL(request.url).pathname.split("/").pop() ?? "";
         if (!/^[0-9a-f-]{36}$/i.test(id)) return new Response("Not found", { status: 404 });
-        const read = Effect.gen(function* () {
-          const member = yield* firstMembership(session.user.id);
-          if (!member) return yield* new NotFound({ what: "file", id });
-          return yield* getFile({ ...member, viaAgent: false, clientName: null }, id);
-        });
-        const exit = await Effect.runPromiseExit(Effect.provideService(read, Db, db));
+        const exit = await Effect.runPromiseExit(Effect.provideService(getFileFor(session.user.id, id), Db, db));
         if (exit._tag === "Failure") return new Response("Not found", { status: 404 });
         const file = exit.value;
         return new Response(new Uint8Array(file.bytes), {
@@ -343,7 +348,7 @@ export default Cloudflare.Worker(
 
     return {
       fetch: HttpApiBuilder.layer(Api).pipe(
-        Layer.provide([documents, comments, settingsGroup, notificationsGroup]),
+        Layer.provide([documents, comments, settingsGroup, notificationsGroup, workspacesGroup]),
         Layer.merge(web),
         Layer.provide([Etag.layer, HttpPlatformStub, Path.layer]),
         HttpRouter.toHttpEffect,
