@@ -347,14 +347,14 @@ label { display: grid; gap: 6px; font-weight: 700; font-size: 14px; }
 }
 
 /* ---------- sign-in and consent ---------- */
-.auth { min-height: 100vh; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
-.auth-brand { background: var(--sky); padding: clamp(24px, 3.4vw, 56px); display: flex; flex-direction: column; gap: clamp(32px, 7vh, 88px); overflow: hidden; }
-.auth-headline { margin: 0; font-weight: 800; font-size: clamp(44px, 5.4vw, 96px); line-height: .92; letter-spacing: -0.05em; max-width: 11ch; }
+.auth { height: 100vh; height: 100dvh; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
+.auth-brand { background: var(--sky); padding: clamp(24px, 3.4vw, 56px); display: flex; flex-direction: column; gap: clamp(24px, 6vh, 88px); overflow: hidden; }
+.auth-headline { margin: 0; font-weight: 800; font-size: clamp(40px, min(5.4vw, 9vh), 96px); line-height: .92; letter-spacing: -0.05em; max-width: 11ch; }
 .auth-headline em { font-style: normal; color: var(--sky-ink); }
-.auth-art { width: min(460px, 92%); height: auto; margin-top: auto; align-self: flex-end; }
+.auth-art { width: min(460px, 92%); height: auto; min-height: 0; flex-shrink: 1; margin-top: auto; align-self: flex-end; }
 .auth-spark { transform-origin: 41px 36px; animation: twinkle 4s ease-in-out infinite; }
 @keyframes twinkle { 0%, 100% { transform: scale(1) rotate(0); } 50% { transform: scale(1.25) rotate(20deg); } }
-.auth-main { display: grid; place-items: center; padding: clamp(24px, 3.4vw, 56px); }
+.auth-main { display: grid; place-items: center; padding: clamp(24px, 3.4vw, 56px); overflow-y: auto; }
 .auth-panel { width: min(420px, 100%); display: grid; gap: 16px; animation: rise-in .5s cubic-bezier(.2, .75, .2, 1); }
 .auth-panel h1 { margin: 0; font-weight: 800; font-size: clamp(36px, 3.4vw, 54px); line-height: .98; letter-spacing: -0.045em; overflow-wrap: anywhere; }
 .auth-note { margin: 0; color: var(--grey); font-weight: 600; }
@@ -372,7 +372,7 @@ label { display: grid; gap: 6px; font-weight: 700; font-size: 14px; }
 .consent-can { background: var(--mint); color: var(--mint-ink); }
 .consent-cannot { background: var(--peach); color: var(--peach-ink); }
 @media (max-width: 860px) {
-  .auth { grid-template-columns: 1fr; min-height: 100dvh; grid-template-rows: auto 1fr; }
+  .auth { grid-template-columns: 1fr; height: auto; min-height: 100dvh; grid-template-rows: auto 1fr; }
   .auth-brand { gap: 20px; padding: 20px 16px 28px; }
   .auth-headline { font-size: clamp(36px, 10vw, 52px); }
   .auth-art { display: none; }

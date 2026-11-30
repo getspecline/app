@@ -1,8 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import { useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 import { authClient } from "../auth";
 import { safeNext } from "../next";
+import { coverWithSplash } from "../splash";
 import { AuthLayout, Field } from "@specline/ui";
 
 /**
@@ -11,7 +12,6 @@ import { AuthLayout, Field } from "@specline/ui";
  */
 export function Login() {
   const search = useSearch({ strict: false }) as { next?: string };
-  const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -25,7 +25,7 @@ export function Login() {
   });
 
   /** Where to go once signed in: back into an agent's authorization if one is waiting, else where the visitor was going. */
-  const continueAfterSignIn = async () => {
+  const continueAfterSignIn = async (from: Element | null) => {
     const params = new URLSearchParams(window.location.search);
     if (params.has("client_id") && params.has("response_type")) {
       params.delete("exp");
@@ -35,20 +35,23 @@ export function Login() {
       return;
     }
     const next = safeNext(search.next, window.location.origin);
-    await navigate({ to: next && !next.startsWith("/login") ? next : "/" });
-    window.location.reload();
+    await coverWithSplash(from);
+    // A fresh load, so nothing cached while signed out carries over.
+    window.location.assign(next && !next.startsWith("/login") ? next : "/");
   };
 
-  const signInAsDemo = async () => {
+  const signInAsDemo = async (from: Element) => {
     setBusy(true);
     setError(null);
     const res = await fetch("/api/demo/sign-in", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
-    setBusy(false);
-    if (!res.ok) return setError(((await res.json().catch(() => null)) as { message?: string } | null)?.message ?? "Could not sign in as the demo user.");
-    await continueAfterSignIn();
+    if (!res.ok) {
+      setBusy(false);
+      return setError(((await res.json().catch(() => null)) as { message?: string } | null)?.message ?? "Could not sign in as the demo user.");
+    }
+    await continueAfterSignIn(from);
   };
 
-  const submit = async (form: FormData) => {
+  const submit = async (form: FormData, from: Element | null) => {
     setBusy(true);
     setError(null);
     const email = String(form.get("email"));
@@ -56,12 +59,14 @@ export function Login() {
     const result = creating
       ? await authClient.signUp.email({ email, password, name: String(form.get("name")) })
       : await authClient.signIn.email({ email, password });
-    setBusy(false);
-    if (result.error) return setError(result.error.message ?? "Could not sign in.");
+    if (result.error) {
+      setBusy(false);
+      return setError(result.error.message ?? "Could not sign in.");
+    }
     const data = result.data as { url?: string; redirect?: boolean } | null;
     // During an agent's OAuth flow, Better Auth answers with where to continue.
     if (data?.url) return void (window.location.href = data.url);
-    await continueAfterSignIn();
+    await continueAfterSignIn(from);
   };
 
   return (
@@ -70,7 +75,7 @@ export function Login() {
       {creating ? <p className="auth-note">Create an account, then create a workspace or join one you were invited to.</p> : null}
       {demo.data?.enabled ? (
         <div className="auth-demo">
-          <button className="btn fill" type="button" disabled={busy} onClick={() => void signInAsDemo()}>Continue as demo user</button>
+          <button className="btn fill" type="button" disabled={busy} onClick={(e) => void signInAsDemo(e.currentTarget)}>Continue as demo user</button>
           <small>A shared demo account, no password needed.</small>
         </div>
       ) : null}
@@ -78,7 +83,7 @@ export function Login() {
         className="form"
         onSubmit={(e) => {
           e.preventDefault();
-          void submit(new FormData(e.currentTarget));
+          void submit(new FormData(e.currentTarget), e.currentTarget.querySelector('[type="submit"]'));
         }}
       >
         {creating ? <Field label="Name"><input className="input" name="name" required autoComplete="name" /></Field> : null}

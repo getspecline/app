@@ -8,9 +8,38 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<!--
+  The splash between signing in and the workspace (see src/splash.ts). Styled here, not in the
+  app's stylesheet, so it is on screen from the first paint of the page that loads after sign-in.
+-->
+<script>if (sessionStorage.getItem("specline:splash")) document.documentElement.dataset.splash = "hold";</script>
+<style>
+  #splash { position: fixed; inset: 0; z-index: 1000; display: none; place-items: center; background: #dbe9fb; color: #0b0c0b; }
+  #splash b { display: flex; gap: 16px; align-items: center; font: 800 44px/1 "Inter Tight", Helvetica, Arial, sans-serif; letter-spacing: -0.04em; }
+  #splash i { width: 40px; height: 40px; border-radius: 10px; border: 2.5px solid #0b0c0b; background: conic-gradient(#d4eedd 0 25%, #fbecb2 0 50%, #e4defa 0 75%, #f7f7f4 0); animation: splash-turn 1.6s cubic-bezier(.7, 0, .2, 1) infinite; }
+  [data-splash] #splash { display: grid; }
+  [data-splash="enter"] #splash { animation: splash-grow .6s cubic-bezier(.7, 0, .2, 1) both; }
+  [data-splash="enter"] #splash b { animation: splash-pop .45s .25s cubic-bezier(.2, .75, .2, 1.2) both; }
+  [data-splash="leave"] #splash { animation: splash-fade .5s .1s ease-out both; }
+  [data-splash="leave"] #splash b { animation: splash-zoom .55s cubic-bezier(.4, 0, .2, 1) both; }
+  [data-splash="leave"] #root { animation: splash-settle .6s .1s cubic-bezier(.2, .75, .2, 1) both; }
+  @keyframes splash-grow { from { clip-path: circle(0 at var(--x, 50%) var(--y, 50%)); } to { clip-path: circle(150vmax at var(--x, 50%) var(--y, 50%)); } }
+  @keyframes splash-pop { from { opacity: 0; transform: scale(.8); } }
+  @keyframes splash-turn { 0%, 30% { transform: rotate(0); } 70%, 100% { transform: rotate(90deg); } }
+  @keyframes splash-zoom { to { opacity: 0; transform: scale(1.15); } }
+  @keyframes splash-fade { to { opacity: 0; visibility: hidden; } }
+  @keyframes splash-settle { from { opacity: 0; transform: scale(.985); } }
+  @media (prefers-reduced-motion: reduce) {
+    #splash, #splash b, #splash i, #root { animation-name: none !important; }
+    [data-splash="enter"] #splash { animation: splash-in .2s both !important; }
+    [data-splash="leave"] #splash { animation: splash-fade .2s both !important; }
+    @keyframes splash-in { from { opacity: 0; } }
+  }
+</style>
 </head>
 <body>
 <div id="root"></div>
+<div id="splash" aria-hidden="true"><b><i></i>specline</b></div>
 <script type="module" src="/src/main.tsx"></script>
 </body>
 </html>

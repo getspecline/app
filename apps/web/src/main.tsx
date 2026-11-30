@@ -14,9 +14,15 @@ import { SettingsAgents } from "./pages/SettingsAgents";
 import { SettingsTeam } from "./pages/SettingsTeam";
 import { SettingsWorkspace } from "./pages/SettingsWorkspace";
 import { Specs } from "./pages/Specs";
+import { useLiftSplash } from "./splash";
 import "@specline/ui/styles.css";
 
-const root = createRootRoute({ component: Outlet });
+function Root() {
+  useLiftSplash();
+  return <Outlet />;
+}
+
+const root = createRootRoute({ component: Root });
 const login = createRoute({ getParentRoute: () => root, path: "/login", component: Login });
 const consent = createRoute({ getParentRoute: () => root, path: "/consent", component: Consent });
 const newWorkspace = createRoute({ getParentRoute: () => root, path: "/new", validateSearch: newWorkspaceSearch, component: NewWorkspace });
