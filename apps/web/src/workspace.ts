@@ -1,7 +1,8 @@
+import { APP_PATHS } from "@specline/contract";
 import { useParams } from "@tanstack/react-router";
 
-/** First path segments that are not workspaces: the app's own pages and old addresses. Keep in step with RESERVED_SLUGS in core. */
-const OWN = new Set(["", "login", "consent", "new", "api", "mcp", "files", "assets", "specs", "settings", "agents", "_components"]);
+/** First path segments that are not workspaces: the app's own pages and old addresses, and "/" itself. */
+const OWN = new Set<string>(["", ...APP_PATHS]);
 const KEY = "specline.workspace";
 
 /** The workspace the address bar is in, or null on pages outside any (sign-in, consent, creating one). */

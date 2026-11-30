@@ -1,5 +1,5 @@
-import { type Actor, type Membership, type Role, type Workspace, InvalidInput, NotAllowed } from "@specline/contract";
-import { and, asc, eq, isNull, like } from "drizzle-orm";
+import { type Actor, type Membership, type Role, type Workspace, APP_PATHS, InvalidInput, NotAllowed } from "@specline/contract";
+import { and, asc, eq, isNull, like, sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import { query, schema, transaction } from "./db/index.ts";
 import { slugify } from "./documents.ts";
@@ -7,8 +7,10 @@ import { slugify } from "./documents.ts";
 const { workspaces, members } = schema;
 const MAX_NAME = 60;
 
-/** First path segments the web app and the Worker use themselves; a workspace cannot have one as its address. */
-export const RESERVED_SLUGS = ["api", "mcp", "files", "assets", "login", "consent", "new", "specs", "settings", "agents", "_components"];
+const DEMO_SLUG = "demo";
+
+/** Addresses no new workspace gets: the app's own first path segments, and the demo account's. */
+export const RESERVED_SLUGS: readonly string[] = [...APP_PATHS, DEMO_SLUG];
 
 const checkName = (name: string) =>
   Effect.gen(function* () {
@@ -93,16 +95,23 @@ export const renameWorkspace = (actor: Actor, name: string) =>
 
 /**
  * Makes sure the demo sign-in has a member to sign in as. When no workspace has a member with the
- * demo email, it goes into the workspace at `demo` (made the first time). Safe to call on every sign-in.
+ * demo email, it makes a new "Demo" workspace (at `demo`, or the next free address when that is
+ * taken) and puts the member there. It never joins a workspace it did not make, since anyone can
+ * use the demo account. Safe to call on every sign-in.
  */
 export const ensureDemoMember = (demo: { email: string; name: string; role: Role }) =>
   transaction(
     Effect.gen(function* () {
+      // Two demo sign-ins at once would otherwise both find no member and make two workspaces.
+      yield* query((db) => db.execute(sql`select pg_advisory_xact_lock(hashtext('specline.demo-member'))`));
       const email = demo.email.toLowerCase();
       const existing = yield* query((db) => db.select({ id: members.id }).from(members).where(eq(members.email, email)).limit(1));
       if (existing.length > 0) return;
-      yield* query((db) => db.insert(workspaces).values({ slug: "demo", name: "Demo" }).onConflictDoNothing());
-      const [workspace] = yield* query((db) => db.select({ id: workspaces.id }).from(workspaces).where(eq(workspaces.slug, "demo")));
-      yield* query((db) => db.insert(members).values({ workspaceId: workspace!.id, email, name: demo.name, role: demo.role }).onConflictDoNothing());
+      let [workspace] = yield* query((db) => db.insert(workspaces).values({ slug: DEMO_SLUG, name: "Demo" }).onConflictDoNothing().returning());
+      while (!workspace) {
+        const slug = yield* freeSlug("Demo");
+        [workspace] = yield* query((db) => db.insert(workspaces).values({ slug, name: "Demo" }).onConflictDoNothing().returning());
+      }
+      yield* query((db) => db.insert(members).values({ workspaceId: workspace!.id, email, name: demo.name, role: demo.role }));
     }),
   );

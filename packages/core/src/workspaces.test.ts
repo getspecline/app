@@ -98,4 +98,19 @@ describe("ensureDemoMember", () => {
     await db.run(ensureDemoMember({ ...demo, email: "other-demo@specline.local" }));
     expect(await db.run(rowsFor("other-demo@specline.local"))).toEqual([{ workspace: "has-demo", name: "has-demo", role: "admin" }]);
   });
+
+  it("never joins a workspace at `demo` that someone else made, and makes its own instead", async () => {
+    // A database of its own: here nobody has run the demo sign-in yet, and `demo` is someone else's.
+    const fresh = await testDatabase();
+    // Creating one named "Demo" steps around the address; one made at `demo` before it was reserved still can be there.
+    expect((await fresh.run(createWorkspace(ada, "Demo"))).workspace.slug).toBe("demo-2");
+    const theirs = await fresh.run(testWorkspace("demo"));
+    await fresh.run(testMember(theirs.id, { email: "eve@example.com", name: "Eve", role: "admin", userId: "user-eve" }));
+    await fresh.run(ensureDemoMember(demo));
+    await fresh.run(ensureDemoMember(demo));
+    const rows = await fresh.run(rowsFor(demo.email));
+    expect(rows).toEqual([{ workspace: "demo-3", name: "Demo", role: "admin" }]);
+    const inTheirs = await fresh.run(query((d) => d.select({ email: schema.members.email }).from(schema.members).where(eq(schema.members.workspaceId, theirs.id))));
+    expect(inTheirs).toEqual([{ email: "eve@example.com" }]);
+  });
 });

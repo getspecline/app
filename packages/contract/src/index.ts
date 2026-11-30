@@ -7,3 +7,4 @@ export * from "./lint.ts";
 export * from "./elements.ts";
 export * from "./outline.ts";
 export * from "./mentions.ts";
+export * from "./addresses.ts";
