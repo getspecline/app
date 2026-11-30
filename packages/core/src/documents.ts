@@ -411,6 +411,50 @@ export const withdrawReview = (actor: Actor, idOrSlug: string) =>
     }),
   );
 
+/** How long a reject reason may be; the same as a comment, which it becomes. */
+const MAX_REASON = 10_000;
+
+/**
+ * Says this will not be done. The latest revision becomes rejected and any review of it ends. A
+ * document with an approved revision stays approved: only the proposal is rejected. The optional
+ * reason becomes a general thread on the document. The owner or an admin; people only.
+ */
+export const rejectDocument = (actor: Actor, idOrSlug: string, reason?: string) =>
+  transaction(
+    Effect.gen(function* () {
+      const note = reason?.trim() || null;
+      if (note && note.length > MAX_REASON) return yield* new InvalidInput({ reason: `A reason can be at most ${MAX_REASON} characters.` });
+      const document = yield* findDocument(idOrSlug);
+      yield* managerOnly(actor, document, "reject a document");
+      if (document.status === "rejected") {
+        return yield* new WrongStatus({ status: document.status, reason: "This document is already rejected." });
+      }
+      if (document.status === "approved") {
+        return yield* new WrongStatus({ status: document.status, reason: "This document is approved. Ask for a review of a new revision to change it." });
+      }
+      const revisionId = document.latestRevisionId!;
+      const status = document.approvedRevisionId ? ("approved" as const) : ("rejected" as const);
+      yield* moveStatus(document, status);
+      yield* endReview(document.id, revisionId);
+      yield* query((db) => db.update(revisions).set({ state: "rejected" }).where(eq(revisions.id, revisionId)));
+
+      let threadId: string | null = null;
+      if (note) {
+        const [thread] = yield* query((db) =>
+          db
+            .insert(commentThreads)
+            .values({ documentId: document.id, revisionId, part: null, sectionKey: null, authorId: actor.memberId })
+            .returning({ id: commentThreads.id }),
+        );
+        threadId = thread!.id;
+        yield* query((db) => db.insert(comments).values({ threadId: thread!.id, authorId: actor.memberId, viaAgent: false, clientName: null, body: note }));
+      }
+      yield* record(actor, document.id, "rejected", note);
+      yield* notify(actor, [document.ownerId], { kind: "rejected", documentId: document.id, threadId });
+      return { id: document.id, status, threadId };
+    }),
+  );
+
 /** An agent says what it is working on; shown on the dashboard for a few minutes. */
 export const reportProgress = (actor: Actor, idOrSlug: string, text: string) =>
   Effect.gen(function* () {

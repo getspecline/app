@@ -2,7 +2,8 @@ import type { Actor } from "@specline/contract";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import { beforeAll, describe, expect, it } from "vitest";
-import { createDocument, decide, getDocument, requestReview, submitRevision, withdrawReview } from "./documents.ts";
+import { listThreads } from "./comments.ts";
+import { createDocument, decide, getDocument, rejectDocument, requestReview, submitRevision, withdrawReview } from "./documents.ts";
 import { addMember } from "./members.ts";
 import { listNotifications } from "./notifications.ts";
 import { testDatabase } from "./test/db.ts";
@@ -119,5 +120,69 @@ describe("withdrawReview", () => {
     const id = await inReview("Guarded withdraw");
     expect((await outcome(withdrawReview(mira, id))).error?._tag).toBe("NotAllowed");
     expect((await outcome(withdrawReview(ilseAgent, id))).error?._tag).toBe("NotAllowed");
+  });
+});
+
+describe("rejectDocument", () => {
+  it("rejects a draft, keeps the reason as a thread on the whole spec and tells the owner", async () => {
+    const id = await draft("Rejected with a reason");
+    const done = await db.run(rejectDocument(tomas, id, "  We are not building this.  "));
+    expect(done.status).toBe("rejected");
+
+    const view = await latest(ilse, id);
+    expect(view.document.status).toBe("rejected");
+    expect(view.revision.state).toBe("rejected");
+    expect(view.moves).toEqual(["reopen"]);
+    const threads = await db.run(listThreads(ilse, id, { revision: "latest" }));
+    expect(threads).toEqual([expect.objectContaining({ id: done.threadId, part: null, review: null })]);
+    expect(threads[0]!.comments[0]!.body).toBe("We are not building this.");
+    const inbox = await db.run(listNotifications(ilse));
+    expect(inbox.notifications[0]).toMatchObject({ kind: "rejected", document: { id }, threadId: done.threadId });
+  });
+
+  it("needs no reason", async () => {
+    const id = await draft("Rejected without a reason");
+    expect(await db.run(rejectDocument(ilse, id))).toMatchObject({ status: "rejected", threadId: null });
+  });
+
+  it("ends the review of a document in review", async () => {
+    const id = await inReview("Rejected in review");
+    await db.run(rejectDocument(ilse, id));
+    const view = await latest(tomas, id);
+    expect(view.reviews).toEqual([]);
+    expect(view.document.waitingForMe).toBe(false);
+  });
+
+  it("rejects only the proposal when an approved revision is live", async () => {
+    const id = await inReview("Rejected proposal");
+    await db.run(decide(tomas, id, "approved"));
+    await db.run(submitRevision(ilse, id, spec("Rejected proposal")));
+    await db.run(requestReview(ilse, id, [tomas.memberId]));
+
+    expect((await db.run(rejectDocument(tomas, id))).status).toBe("approved");
+    const view = await latest(ilse, id);
+    expect(view.document.status).toBe("approved");
+    expect(view.approvedRevisionNumber).toBe(1);
+    expect(view.revision).toMatchObject({ number: 2, state: "rejected" });
+  });
+
+  it("refuses a document already rejected or approved, bystanders and agents", async () => {
+    const rejected = await draft("Rejected twice");
+    await db.run(rejectDocument(ilse, rejected));
+    expect((await outcome(rejectDocument(ilse, rejected))).error?._tag).toBe("WrongStatus");
+
+    const approved = await inReview("Approved, then rejected");
+    await db.run(decide(tomas, approved, "approved"));
+    expect((await outcome(rejectDocument(ilse, approved))).error?._tag).toBe("WrongStatus");
+
+    const id = await draft("Guarded reject");
+    expect((await outcome(rejectDocument(mira, id))).error?._tag).toBe("NotAllowed");
+    expect((await outcome(rejectDocument(ilseAgent, id))).error?._tag).toBe("NotAllowed");
+  });
+
+  it("cannot be sent to review while rejected", async () => {
+    const id = await draft("Rejected, then review");
+    await db.run(rejectDocument(ilse, id));
+    expect((await outcome(requestReview(ilse, id, [tomas.memberId]))).error?._tag).toBe("WrongStatus");
   });
 });
