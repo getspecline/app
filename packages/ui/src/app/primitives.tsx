@@ -167,3 +167,55 @@ export function DocKindBadge({ kind, label }: { kind: DocKind; label?: boolean }
     </span>
   );
 }
+
+export type Priority = "low" | "medium" | "high" | "urgent";
+export const PRIORITY_LABEL: Record<Priority, string> = { low: "Low", medium: "Medium", high: "High", urgent: "Urgent" };
+
+/** A priority as a small mark: bars that fill with it, urgent in peach. */
+export function PriorityBadge({ priority, label }: { priority: Priority; label?: boolean }) {
+  const filled = { low: 1, medium: 2, high: 3, urgent: 3 }[priority];
+  return (
+    <span className="priority" data-priority={priority} title={label ? undefined : `${PRIORITY_LABEL[priority]} priority`}>
+      <svg viewBox="0 0 14 14" aria-hidden="true">
+        {[0, 1, 2].map((i) => <rect key={i} x={1 + i * 4.5} y={9 - i * 3.5} width="3" height={4 + i * 3.5} rx="1" data-on={i < filled || undefined} />)}
+      </svg>
+      {label ? <span>{PRIORITY_LABEL[priority]}</span> : <span className="visually-hidden">{PRIORITY_LABEL[priority]} priority</span>}
+    </span>
+  );
+}
+
+/** Whole days from today to a YYYY-MM-DD date, in the reader's time zone: 0 today, negative when past. */
+export function daysUntil(day: string, now = new Date()): number {
+  const [y, m, d] = day.split("-").map(Number);
+  const due = Date.UTC(y!, m! - 1, d!);
+  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  return Math.round((due - today) / 86_400_000);
+}
+
+/** "Due today", "Due tomorrow", "Due in 3 days", "Due 24 Dec", "2 days overdue". */
+export function dueText(day: string, now = new Date()): string {
+  const days = daysUntil(day, now);
+  if (days < 0) return days === -1 ? "1 day overdue" : `${-days} days overdue`;
+  if (days === 0) return "Due today";
+  if (days === 1) return "Due tomorrow";
+  if (days < 7) return `Due in ${days} days`;
+  const [y, m, d] = day.split("-").map(Number);
+  const date = new Date(y!, m! - 1, d!);
+  return `Due ${date.toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(y === now.getFullYear() ? {} : { year: "numeric" }) })}`;
+}
+
+/** A due date, butter when it is close and peach once it is past. */
+export function DueBadge({ day }: { day: string }) {
+  const days = daysUntil(day);
+  return (
+    <span className="due" data-when={days < 0 ? "overdue" : days <= 2 ? "soon" : undefined} title={formatDate(`${day}T12:00:00`)}>
+      <svg viewBox="0 0 14 14" aria-hidden="true"><rect x="1.5" y="2.5" width="11" height="10" rx="2" /><path d="M1.5 6h11M4.5 1v3M9.5 1v3" /></svg>
+      {dueText(day)}
+    </span>
+  );
+}
+
+/** A tag as a small chip. */
+export function TagChip({ children }: { children: ReactNode }) {
+  return <span className="tag-chip">{children}</span>;
+}

@@ -12,6 +12,7 @@ import {
   requestReview,
   searchDocuments,
   submitRevision,
+  updateFields,
 } from "./documents.ts";
 import { testDatabase } from "./test/db.ts";
 import { testMember, testWorkspace } from "./test/workspace.ts";
@@ -203,5 +204,29 @@ describe("reading", () => {
     await db.run(reportProgress(ilseAgent, id, "Writing Behaviour"));
     const row = (await db.run(listDocuments(ilse))).find((d) => d.id === id);
     expect(row).toMatchObject({ activity: "Writing Behaviour", changedViaAgent: true });
+  });
+});
+
+describe("updateFields", () => {
+  it("sets tags, a due date and a priority, changing only what is given", async () => {
+    const { id } = await db.run(createDocument(ilse, spec("Fields")));
+    const fresh = (await db.run(listDocuments(ilse))).find((d) => d.id === id)!;
+    expect(fresh).toMatchObject({ tags: [], dueDate: null, priority: null });
+
+    const tagged = await db.run(updateFields(tomas, id, { tags: [" Payments ", "payments", "Q3  launch", ""], priority: "high" }));
+    expect(tagged).toMatchObject({ tags: ["Payments", "Q3 launch"], priority: "high", dueDate: null });
+
+    const dated = await db.run(updateFields(ilse, id, { dueDate: "2026-12-24" }));
+    expect(dated).toMatchObject({ tags: ["Payments", "Q3 launch"], priority: "high", dueDate: "2026-12-24" });
+
+    const cleared = await db.run(updateFields(ilse, id, { dueDate: null, priority: null }));
+    expect(cleared).toMatchObject({ dueDate: null, priority: null });
+  });
+
+  it("refuses agents, a malformed date and too many tags", async () => {
+    const { id } = await db.run(createDocument(ilse, spec("Fields refused")));
+    expect((await outcome(updateFields(ilseAgent, id, { priority: "low" }))).error?._tag).toBe("NotAllowed");
+    expect((await outcome(updateFields(ilse, id, { dueDate: "24/12/2026" }))).error?._tag).toBe("InvalidInput");
+    expect((await outcome(updateFields(ilse, id, { tags: Array.from({ length: 11 }, (_, i) => `t${i}`) }))).error?._tag).toBe("InvalidInput");
   });
 });

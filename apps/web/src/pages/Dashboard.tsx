@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { ConnectAgent } from "../ConnectAgent";
-import { Changed, DocRows, Owner, useAgents, useDocuments } from "../documents";
+import { Changed, DocMarks, DocRows, Owner, useAgents, useDocuments } from "../documents";
 import { useWorkspaceSlug } from "../workspace";
 import { useMembership } from "./Layout";
 
@@ -16,7 +16,7 @@ function ReviewRow({ doc }: { doc: DocumentSummary }) {
       <Link className="review-row" to="/$workspace/specs/$slug" params={{ workspace, slug: doc.slug }}>
         <DocKindBadge kind={doc.type} />
         <span className="review-row-main">
-          <b>{doc.title}</b>
+          <span className="review-row-title"><b>{doc.title}</b><DocMarks doc={doc} /></span>
           <small>{[doc.path.join(" / "), doc.summary].filter(Boolean).join(" · ")}</small>
         </span>
         <span className="review-row-meta">

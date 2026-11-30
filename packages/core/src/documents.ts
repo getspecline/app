@@ -5,6 +5,7 @@ import {
   type DocumentView,
   type Move,
   type Part,
+  type Priority,
   type RevisionInfo,
   type SearchHit,
   type TreeNode,
@@ -580,6 +581,9 @@ export const listDocuments = (actor: Actor) =>
           activity: activity.get(doc.id) ?? null,
           waitingForMe: doc.status === "in_review" && !!doc.latestRevisionId && waiting.has(doc.latestRevisionId),
           openThreads: openThreads.get(doc.id) ?? 0,
+          tags: doc.tags,
+          dueDate: doc.dueDate,
+          priority: doc.priority,
         }),
       )
       .sort((a, b) => b.changedAt.localeCompare(a.changedAt));
@@ -587,6 +591,48 @@ export const listDocuments = (actor: Actor) =>
 
 const summaryOf = (actor: Actor, id: string) =>
   Effect.map(listDocuments(actor), (all) => all.find((d) => d.id === id)!);
+
+export const MAX_TAGS = 10;
+const MAX_TAG = 32;
+
+/** Trimmed, at most MAX_TAG characters each, without repeats (in any case), in the order given. */
+export const cleanTags = (tags: ReadonlyArray<string>): string[] => {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of tags) {
+    const tag = raw.trim().replace(/\s+/g, " ").slice(0, MAX_TAG);
+    if (tag && !seen.has(tag.toLowerCase())) {
+      seen.add(tag.toLowerCase());
+      out.push(tag);
+    }
+  }
+  return out;
+};
+
+/**
+ * Sets a document's tags, due date and priority; only those given change, and null clears a due date
+ * or a priority. Anyone in the workspace may, but not agents: these are people's triage.
+ */
+export const updateFields = (actor: Actor, idOrSlug: string, input: { tags?: ReadonlyArray<string>; dueDate?: string | null; priority?: Priority | null }) =>
+  Effect.gen(function* () {
+    if (actor.viaAgent) return yield* new NotAllowed({ reason: "Tags, due dates and priorities are set by people." });
+    const document = yield* findDocument(actor, idOrSlug);
+    const change: Partial<Pick<DocumentRow, "tags" | "dueDate" | "priority">> = {};
+    if (input.tags !== undefined) {
+      const tags = cleanTags(input.tags);
+      if (tags.length > MAX_TAGS) return yield* new InvalidInput({ reason: `A document can have at most ${MAX_TAGS} tags.` });
+      change.tags = tags;
+    }
+    if (input.dueDate !== undefined) {
+      if (input.dueDate !== null && (!/^\d{4}-\d{2}-\d{2}$/.test(input.dueDate) || Number.isNaN(Date.parse(`${input.dueDate}T00:00:00Z`)))) {
+        return yield* new InvalidInput({ reason: "Give the due date as YYYY-MM-DD." });
+      }
+      change.dueDate = input.dueDate;
+    }
+    if (input.priority !== undefined) change.priority = input.priority;
+    if (Object.keys(change).length) yield* query((db) => db.update(documents).set(change).where(eq(documents.id, document.id)));
+    return yield* summaryOf(actor, document.id);
+  });
 
 export interface GetDocumentOptions {
   /** "approved" (the default, falling back to the latest when nothing is approved), "latest", or a number. */

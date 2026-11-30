@@ -54,6 +54,9 @@ export type Frontmatter = typeof Frontmatter.Type;
 export const Person = Schema.Struct({ id: Schema.String, name: Schema.String });
 
 /** One row in the dashboard and the Specs list. */
+export const Priority = Schema.Literals(["low", "medium", "high", "urgent"]);
+export type Priority = typeof Priority.Type;
+
 export const DocumentSummary = Schema.Struct({
   id: Schema.String,
   slug: Schema.String,
@@ -73,6 +76,10 @@ export const DocumentSummary = Schema.Struct({
   waitingForMe: Schema.Boolean,
   /** Comment threads not yet resolved, across all revisions. */
   openThreads: Schema.Number,
+  tags: Schema.Array(Schema.String),
+  /** When a decision is needed by, as YYYY-MM-DD. */
+  dueDate: Schema.NullOr(Schema.String),
+  priority: Schema.NullOr(Priority),
 });
 export type DocumentSummary = typeof DocumentSummary.Type;
 

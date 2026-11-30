@@ -38,6 +38,7 @@ import {
   setResolved,
   startThread,
   toggleReaction,
+  updateFields,
   withdrawReview,
 } from "@specline/core";
 import { type Database, Db, layer as dbLayer, schema } from "@specline/core/db";
@@ -202,6 +203,7 @@ export default Cloudflare.Worker(
           asUser((user) => Effect.map(membershipsOf(user.id), (workspaces) => ({ name: user.name, email: user.email, workspaces }) satisfies Me)),
         )
         .handle("list", () => asMember((actor) => listDocuments(actor)))
+        .handle("updateFields", ({ params, payload }) => asMember((actor) => updateFields(actor, params.id, payload)))
         .handle("get", ({ params, query }) =>
           asMember((actor) => getDocument(actor, params.id, { revision: revisionParam(query.revision) })),
         )

@@ -1,5 +1,5 @@
 import type { DocumentSummary } from "@specline/contract";
-import { ago, Avatar, CommentCount, DocKindBadge, LiveActivity, StatusPill } from "@specline/ui";
+import { ago, Avatar, CommentCount, DocKindBadge, DueBadge, LiveActivity, PriorityBadge, StatusPill, TagChip } from "@specline/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
@@ -30,6 +30,20 @@ export function Owner({ person, size = 24 }: { person: DocumentSummary["owner"];
   );
 }
 
+/** What sits beside a title in lists: a high or urgent priority, the due date, and the tags. */
+export function DocMarks({ doc }: { doc: DocumentSummary }) {
+  const urgent = doc.priority === "high" || doc.priority === "urgent";
+  if (!urgent && !doc.dueDate && !doc.tags.length) return null;
+  return (
+    <span className="doc-marks">
+      {urgent ? <PriorityBadge priority={doc.priority!} /> : null}
+      {doc.dueDate ? <DueBadge day={doc.dueDate} /> : null}
+      {doc.tags.slice(0, 3).map((t) => <TagChip key={t}>{t}</TagChip>)}
+      {doc.tags.length > 3 ? <small>+{doc.tags.length - 3}</small> : null}
+    </span>
+  );
+}
+
 export function DocLink({ doc }: { doc: DocumentSummary }) {
   const workspace = useWorkspaceSlug();
   return <Link className="doc-title" to="/$workspace/specs/$slug" params={{ workspace, slug: doc.slug }}>{doc.title}</Link>;
@@ -50,6 +64,7 @@ export function DocRow({ doc, detail = "path", lead, depth = 0, children }: { do
             <span className="doc-name">
               <DocKindBadge kind={doc.type} />
               <DocLink doc={doc} />
+              <DocMarks doc={doc} />
             </span>
             {sub ? <small>{sub}</small> : null}
           </div>

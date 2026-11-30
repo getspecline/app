@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, customType, index, integer, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, customType, date, index, integer, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { oauthClient, user } from "./auth-schema.ts";
 
 const tsvector = customType<{ data: string }>({ dataType: () => "tsvector" });
@@ -53,6 +53,11 @@ export const documents = pgTable(
     parentId: uuid("parent_id").references((): any => documents.id),
     latestRevisionId: uuid("latest_revision_id"),
     approvedRevisionId: uuid("approved_revision_id"),
+    /** People's labels for finding and grouping documents, as typed. */
+    tags: text("tags").array().notNull().default(sql`'{}'::text[]`),
+    /** When a decision is needed by. */
+    dueDate: date("due_date", { mode: "string" }),
+    priority: text("priority", { enum: ["low", "medium", "high", "urgent"] }),
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

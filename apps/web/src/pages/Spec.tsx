@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router"
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { call } from "../api";
 import { useCommentActions, usePeople, useThreads } from "../comments";
+import { DocFields } from "../DocFields";
 import { useDocuments, useTeam } from "../documents";
 import { useWorkspaceSlug } from "../workspace";
 
@@ -247,6 +248,7 @@ export function Spec() {
           title={doc.title}
           summary={doc.summary}
         />
+        <DocFields doc={doc} />
         <Parts key={doc.id} view={v} parts={parts} part={part} onSelect={(p) => go({ part: p, section: undefined }, "fade")} />
       </section>
       {part !== "instructions" ? (

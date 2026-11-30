@@ -17,6 +17,7 @@ import {
   Membership,
   Part,
   Person,
+  Priority,
   Quote,
   Reaction,
   ReactionEmoji,
@@ -90,7 +91,22 @@ export const ListAgents = HttpApiEndpoint.get("agents", "/api/agents", {
   error: HttpApiError.Unauthorized,
 });
 
-export class DocumentsGroup extends HttpApiGroup.make("documents").add(GetMe).add(ListDocuments).add(GetDocument).add(Decide).add(RequestReview).add(MoveDocument).add(ListAgents) {}
+/**
+ * People only: a document's tags, due date and priority. Only the fields given change; null clears a
+ * due date or a priority. Answers the document's summary as it now is.
+ */
+export const UpdateFields = HttpApiEndpoint.post("updateFields", "/api/documents/:id/fields", {
+  params: IdParams,
+  payload: Schema.Struct({
+    tags: Schema.optional(Schema.Array(Schema.String)),
+    dueDate: Schema.optional(Schema.NullOr(Schema.String)),
+    priority: Schema.optional(Schema.NullOr(Priority)),
+  }),
+  success: DocumentSummary,
+  error: [HttpApiError.Unauthorized, NotFound, NotAllowed, InvalidInput],
+});
+
+export class DocumentsGroup extends HttpApiGroup.make("documents").add(GetMe).add(ListDocuments).add(GetDocument).add(Decide).add(RequestReview).add(MoveDocument).add(ListAgents).add(UpdateFields) {}
 
 // ---------- Comments ----------
 

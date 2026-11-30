@@ -142,6 +142,42 @@
 .doc-main { display: flex; gap: 6px; align-items: flex-start; min-width: 0; padding-left: calc(var(--depth, 0) * 26px); }
 .doc-text { min-width: 0; display: grid; gap: 2px; }
 .doc-name { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
+/* priority, due date and tags: small marks beside a title */
+.doc-marks { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.doc-marks small { color: var(--grey); font-weight: 700; font-size: 12.5px; }
+.priority { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); font-weight: 700; font-size: 13.5px; }
+.priority svg { width: 14px; height: 14px; flex-shrink: 0; }
+.priority rect { fill: var(--line); }
+.priority rect[data-on] { fill: currentColor; }
+.priority[data-priority="urgent"] { color: var(--peach-ink); }
+.due { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; background: var(--fog); color: var(--grey); font-weight: 700; font-size: 12.5px; white-space: nowrap; }
+.due svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
+.due[data-when="soon"] { background: var(--butter); color: var(--butter-ink); }
+.due[data-when="overdue"] { background: var(--peach); color: var(--peach-ink); }
+.tag-chip { display: inline-flex; align-items: center; gap: 2px; padding: 3px 9px; border-radius: 999px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); color: var(--text); font-weight: 600; font-size: 12.5px; white-space: nowrap; }
+.tag-chip::before { content: "#"; color: var(--soft); margin-right: 1px; }
+.review-row-title { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
+
+/* the fields under a document's title, changed in place */
+.doc-fields { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 18px; }
+.field-chip, .doc-fields .select-button { display: inline-flex; align-items: center; gap: 6px; width: auto; padding: 6px 12px; border: 0; border-radius: 999px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); color: var(--grey); font: 700 13.5px/1.2 var(--font); cursor: pointer; }
+.field-chip:hover:not(:disabled), .doc-fields .select-button:hover:not(:disabled) { color: var(--ink); box-shadow: inset 0 0 0 1px var(--soft); }
+.field-chip > svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+.field-chip:has(.due) { padding: 2px; box-shadow: none; background: none; }
+.field-chip .due { font-size: 13.5px; padding: 4px 11px; }
+.field-due { position: relative; display: inline-flex; align-items: center; }
+.field-date { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.field-clear, .tag-chip button { display: inline-grid; place-items: center; width: 20px; height: 20px; border: 0; padding: 0; border-radius: 50%; background: none; color: var(--grey); cursor: pointer; }
+.field-clear:hover, .tag-chip button:hover { background: var(--fog); color: var(--ink); }
+.field-clear svg, .tag-chip button svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.tag-editor { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.tag-editor .tag-chip { font-size: 13.5px; padding: 4px 4px 4px 11px; }
+.tag-add-box { position: relative; }
+.tag-input { font: 600 13.5px/1.2 var(--font); width: 130px; padding: 6px 12px; border: 0; border-radius: 999px; box-shadow: inset 0 0 0 1.5px var(--ink); background: var(--card); color: var(--ink); outline: none; }
+.tag-suggestions { position: absolute; left: 0; top: calc(100% + 6px); z-index: 30; min-width: 180px; margin: 0; padding: 5px; list-style: none; background: var(--card); border-radius: 12px; box-shadow: 0 0 0 1px var(--line), 0 12px 32px rgb(0 0 0 / .1); animation: pop-in .14s cubic-bezier(.2, .75, .2, 1); }
+.tag-suggestions li { padding: 7px 10px; border-radius: 8px; font-weight: 600; font-size: 14px; cursor: pointer; }
+.tag-suggestions li[aria-selected="true"] { background: var(--fog); }
+
 /* the kind of document: a specification (lilac, a ruled page) or research (butter, a magnifier) */
 .doc-kind { display: inline-grid; grid-auto-flow: column; align-items: center; gap: 6px; flex-shrink: 0; width: 24px; height: 24px; justify-content: center; border-radius: 7px; background: var(--lilac); color: var(--lilac-ink); }
 .doc-kind[data-kind="research"] { background: var(--butter); color: var(--butter-ink); }
@@ -425,7 +461,7 @@ label { display: grid; gap: 6px; font-weight: 700; font-size: 14px; }
 
 /* ---------- motion: everything above stays still for people who ask for less ---------- */
 @media (prefers-reduced-motion: reduce) {
-  .live i, .skeleton i, .dialog[open], .dialog[open]::backdrop, .ob-panel[data-moved], .ob-wire i, .auth-spark, .auth-panel, .page, .content[data-enter], .select-list, .menu-list { animation: none !important; }
+  .live i, .skeleton i, .dialog[open], .dialog[open]::backdrop, .ob-panel[data-moved], .ob-wire i, .auth-spark, .auth-panel, .page, .content[data-enter], .select-list, .menu-list, .tag-suggestions { animation: none !important; }
   .ob-wire-row[data-state="waiting"] .ob-wire i { left: calc(50% - 5px); }
   .btn, .doc-row, .review-row, .seg button, .twist svg, .copy-button, .ob-wire, .agent-option, .agent-option .agent-logo, .tabs-pill, .tabs[data-pill] button { transition: none !important; }
 }
