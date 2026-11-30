@@ -90,7 +90,7 @@ export const findDocument = (idOrSlug: string) =>
  * move reads the document this way first, so two moves on one document run one after the other.
  */
 const findDocumentToMove = (idOrSlug: string) =>
-  query((db) => db.select().from(documents).where(matching(idOrSlug)).for("update")).pipe(
+  query((db) => db.select().from(documents).where(matching(idOrSlug)).for("no key update")).pipe(
     Effect.flatMap((rows) => (rows[0] ? Effect.succeed(rows[0]) : Effect.fail(new NotFound({ what: "document", id: idOrSlug })))),
   );
 

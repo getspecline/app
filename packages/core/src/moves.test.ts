@@ -117,7 +117,8 @@ describe("two moves at once", () => {
       await other.query("update documents set status = 'in_progress' where id = $1", [id]);
       const decided = outcome(decide(tomas, id, "approved"));
       // Until the decision waits for the row, committing proves nothing.
-      for (;;) {
+      for (let tries = 0; ; tries++) {
+        if (tries > 500) throw new Error("The decision never waited for the document row.");
         const { rows } = await other.query("select 1 from pg_locks where not granted and pg_backend_pid() = any(pg_blocking_pids(pid))");
         if (rows.length > 0) break;
         await new Promise((resolve) => setTimeout(resolve, 20));

@@ -251,7 +251,7 @@ export const makeMcpHandler = (db: Database) =>
       "list_comments",
       {
         description:
-          "Comment threads people left on a document, each anchored to a section and often to quoted text, with replies. General threads (part: null) are about the whole document: a reviewer's overall note when requesting changes. Open threads only unless you ask for all. 'outdated' means the quoted text or the section is no longer in the latest revision. Read these before revising a document, and address every open one.",
+          "Comment threads people left on a document, each anchored to a section and often to quoted text, with replies. General threads (part: null) are about the whole document: a reviewer's overall note when requesting changes, or the reason a spec was rejected. Open threads only unless you ask for all. 'outdated' means the quoted text or the section is no longer in the latest revision. Read these before revising a document, and address every open one.",
         inputSchema: input(
           Schema.Struct({
             document: Schema.String.annotate({ description: "Slug or id" }),
