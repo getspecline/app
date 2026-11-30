@@ -2,8 +2,9 @@ import type { Actor } from "@specline/contract";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import { beforeAll, describe, expect, it } from "vitest";
-import { createDocument, decide, getDocument, requestReview, submitRevision } from "./documents.ts";
+import { createDocument, decide, getDocument, requestReview, submitRevision, withdrawReview } from "./documents.ts";
 import { addMember } from "./members.ts";
+import { listNotifications } from "./notifications.ts";
 import { testDatabase } from "./test/db.ts";
 
 const db = await testDatabase();
@@ -88,5 +89,35 @@ describe("requestReview", () => {
     const id = await draft("Who may ask for review");
     expect((await outcome(requestReview(mira, id, [tomas.memberId]))).error?._tag).toBe("NotAllowed");
     expect((await db.run(requestReview(tomas, id, [mira.memberId]))).status).toBe("in_review");
+  });
+});
+
+describe("withdrawReview", () => {
+  it("takes a document out of review and clears what the reviewers were asked", async () => {
+    const id = await inReview("Withdrawn");
+    expect((await db.run(withdrawReview(ilse, id))).status).toBe("in_progress");
+
+    const view = await latest(tomas, id);
+    expect(view.document.status).toBe("in_progress");
+    expect(view.document.waitingForMe).toBe(false);
+    expect(view.revision.state).toBe("draft");
+    expect(view.reviews).toEqual([]);
+    const inbox = await db.run(listNotifications(tomas));
+    expect(inbox.notifications.filter((n) => n.document.id === id)).toEqual([]);
+  });
+
+  it("can be asked again afterwards", async () => {
+    const id = await inReview("Withdrawn and asked again");
+    await db.run(withdrawReview(ilse, id));
+    expect((await db.run(requestReview(ilse, id, [tomas.memberId]))).status).toBe("in_review");
+    expect((await latest(tomas, id)).document.waitingForMe).toBe(true);
+  });
+
+  it("refuses a document that is not in review, bystanders and agents", async () => {
+    const notInReview = await draft("Not in review");
+    expect((await outcome(withdrawReview(ilse, notInReview))).error?._tag).toBe("WrongStatus");
+    const id = await inReview("Guarded withdraw");
+    expect((await outcome(withdrawReview(mira, id))).error?._tag).toBe("NotAllowed");
+    expect((await outcome(withdrawReview(ilseAgent, id))).error?._tag).toBe("NotAllowed");
   });
 });

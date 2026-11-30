@@ -23,7 +23,7 @@ import * as Schema from "effect/Schema";
 import { type Database, Db, query, schema, transaction } from "./db/index.ts";
 import { notify } from "./notifications.ts";
 
-const { documents, revisions, sections, reviews, events, members, commentThreads, comments } = schema;
+const { documents, revisions, sections, reviews, events, members, commentThreads, comments, notifications } = schema;
 
 /** How many approvals a revision needs. One for now; a workspace setting later. */
 export const REQUIRED_APPROVALS = 1;
@@ -148,6 +148,40 @@ export const movesFor = (
       return document.latestRevisionId === document.approvedRevisionId ? [] : ["request_review"];
   }
 };
+
+/** For moves only a person may make, and only on a document they own or as an admin. */
+const managerOnly = (actor: Actor, document: DocumentRow, what: string) =>
+  actor.viaAgent
+    ? Effect.fail(new NotAllowed({ reason: `Agents cannot ${what}. A person has to do that.` }))
+    : mayManage(actor, document)
+      ? Effect.void
+      : Effect.fail(new NotAllowed({ reason: `Only the document's owner or an admin can ${what}.` }));
+
+/** Sets a document's status, failing when someone else changed it since it was read. */
+const moveStatus = (document: DocumentRow, status: DocumentRow["status"]) =>
+  Effect.gen(function* () {
+    const moved = yield* query((db) =>
+      db
+        .update(documents)
+        .set({ status, updatedAt: new Date() })
+        .where(and(eq(documents.id, document.id), eq(documents.status, document.status)))
+        .returning({ id: documents.id }),
+    );
+    if (moved.length === 0) {
+      return yield* new WrongStatus({ status: document.status, reason: "Someone changed this document just now. Reload it and try again." });
+    }
+  });
+
+/** Ends a review nobody finished: the pending reviews go, and so do the unread requests for them. */
+const endReview = (documentId: string, revisionId: string) =>
+  Effect.gen(function* () {
+    yield* query((db) => db.delete(reviews).where(and(eq(reviews.revisionId, revisionId), eq(reviews.decision, "pending"))));
+    yield* query((db) =>
+      db
+        .delete(notifications)
+        .where(and(eq(notifications.documentId, documentId), eq(notifications.kind, "review_requested"), isNull(notifications.readAt))),
+    );
+  });
 
 // ---------- Writing ----------
 
@@ -353,6 +387,27 @@ export const decide = (actor: Actor, idOrSlug: string, decision: Decision, reaso
       yield* record(actor, document.id, decision, note);
       yield* notify(actor, [document.ownerId], { kind: decision, documentId: document.id, threadId });
       return { id: document.id, status, threadId };
+    }),
+  );
+
+/** Takes a document out of review, back to In progress. The owner or an admin; people only. */
+export const withdrawReview = (actor: Actor, idOrSlug: string) =>
+  transaction(
+    Effect.gen(function* () {
+      const document = yield* findDocument(idOrSlug);
+      yield* managerOnly(actor, document, "withdraw a review");
+      if (document.status !== "in_review") {
+        return yield* new WrongStatus({ status: document.status, reason: "This document is not in review." });
+      }
+      const revisionId = document.latestRevisionId!;
+      yield* moveStatus(document, "in_progress");
+      yield* endReview(document.id, revisionId);
+      // As submitRevision leaves it: a proposal while an approved revision is live, else a draft.
+      yield* query((db) =>
+        db.update(revisions).set({ state: document.approvedRevisionId ? "proposed" : "draft" }).where(eq(revisions.id, revisionId)),
+      );
+      yield* record(actor, document.id, "review_withdrawn");
+      return { id: document.id, status: "in_progress" as const };
     }),
   );
 
