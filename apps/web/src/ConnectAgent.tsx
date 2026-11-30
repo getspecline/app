@@ -176,6 +176,7 @@ export function ConnectAgent({ title, onDone, onClose }: { title?: ReactNode; on
                 Ask {clientName} something like <q>list my specline specs</q>. It opens this site in your browser:
                 sign in and click <b>Allow</b>. It acts as you, marked “via agent”, and can never approve or delete.
               </p>
+              <p>An agent works in one workspace; to use it in another, connect it again there.</p>
               <p className="ob-waiting" role="status"><i aria-hidden="true" />Waiting for {clientName} to connect…</p>
               <div className="actions">
                 <Button onClick={() => setStep(1)}>Back</Button>
