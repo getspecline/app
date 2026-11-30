@@ -20,6 +20,8 @@ describe("notificationText", () => {
     expect(notificationText(base)).toBe("Ada requested changes on Permissioning");
     expect(notificationText({ ...base, kind: "review_requested" })).toBe("Ada asked you to review Permissioning");
     expect(notificationText({ ...base, kind: "resolved" })).toBe("Ada resolved your comment on Permissioning");
+    expect(notificationText({ ...base, kind: "rejected" })).toBe("Ada rejected Permissioning");
+    expect(notificationText({ ...base, kind: "reopened" })).toBe("Ada reopened Permissioning");
   });
 
   it("names the agent and the person it acted for", () => {

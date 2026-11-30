@@ -8,6 +8,8 @@ const VERB: Record<Notification["kind"], string> = {
   review_requested: "asked you to review",
   approved: "approved",
   changes_requested: "requested changes on",
+  rejected: "rejected",
+  reopened: "reopened",
   thread_started: "commented on",
   replied: "replied on",
   resolved: "resolved your comment on",

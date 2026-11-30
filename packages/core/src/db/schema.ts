@@ -202,7 +202,7 @@ export const notifications = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     recipientId: uuid("recipient_id").notNull().references(() => members.id),
-    kind: text("kind", { enum: ["review_requested", "approved", "changes_requested", "thread_started", "replied", "resolved"] }).notNull(),
+    kind: text("kind", { enum: ["review_requested", "approved", "changes_requested", "rejected", "reopened", "thread_started", "replied", "resolved"] }).notNull(),
     documentId: uuid("document_id").notNull().references(() => documents.id, { onDelete: "cascade" }),
     threadId: uuid("thread_id").references(() => commentThreads.id, { onDelete: "set null" }),
     commentId: uuid("comment_id").references(() => comments.id, { onDelete: "set null" }),

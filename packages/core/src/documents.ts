@@ -3,6 +3,7 @@ import {
   type Decision,
   type DocumentSummary,
   type DocumentView,
+  type Move,
   type Part,
   type RevisionInfo,
   type SearchHit,
@@ -125,6 +126,28 @@ const insertRevision = (
 
 const record = (actor: Actor, documentId: string, kind: string, detail: string | null = null) =>
   query((db) => db.insert(events).values({ documentId, actorId: actor.memberId, viaAgent: actor.viaAgent, kind, detail }));
+
+/** The owner or an admin may move a document between states. An agent counts as the person it works for. */
+const mayManage = (actor: Actor, document: Pick<DocumentRow, "ownerId">) => document.ownerId === actor.memberId || actor.role === "admin";
+
+/** The state changes a person may make from the spec page now. Agents and bystanders get none. */
+export const movesFor = (
+  actor: Actor | null,
+  document: Pick<DocumentRow, "ownerId" | "status" | "latestRevisionId" | "approvedRevisionId">,
+): Move[] => {
+  if (!actor || actor.viaAgent || !mayManage(actor, document)) return [];
+  switch (document.status) {
+    case "draft":
+    case "in_progress":
+      return ["request_review", "reject"];
+    case "in_review":
+      return ["withdraw", "reject"];
+    case "rejected":
+      return ["reopen"];
+    case "approved":
+      return document.latestRevisionId === document.approvedRevisionId ? [] : ["request_review"];
+  }
+};
 
 // ---------- Writing ----------
 
@@ -483,6 +506,7 @@ export const getDocument = (idOrSlug: string, options: GetDocumentOptions = {}) 
         decidedAt: r.review.decidedAt?.toISOString() ?? null,
       })),
       revisions: history.map(info),
+      moves: movesFor(options.actor ?? null, document),
       source: chosen.revision.source,
     };
     return view;

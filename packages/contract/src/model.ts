@@ -15,6 +15,10 @@ export type Part = typeof Part.Type;
 export const Decision = Schema.Literals(["approved", "changes_requested"]);
 export type Decision = typeof Decision.Type;
 
+/** What a person can do to a document's state from the spec page. */
+export const Move = Schema.Literals(["request_review", "withdraw", "reject", "reopen"]);
+export type Move = typeof Move.Type;
+
 export const Role = Schema.Literals(["admin", "member"]);
 export type Role = typeof Role.Type;
 
@@ -99,6 +103,8 @@ export const DocumentView = Schema.Struct({
   sections: Schema.Array(Section),
   reviews: Schema.Array(Review),
   revisions: Schema.Array(RevisionInfo),
+  /** The state changes the current member may make now, in the order to offer them. Empty for agents and for anyone but the owner and admins. */
+  moves: Schema.Array(Move),
   source: Schema.String,
 });
 export type DocumentView = typeof DocumentView.Type;
@@ -228,11 +234,11 @@ export type TeamMember = typeof TeamMember.Type;
 // ---------- Notifications ----------
 
 /**
- * Why a member is told: a spec waits for their review; their spec was approved or had changes
- * requested; someone started a thread on their spec; someone replied in a thread they took part in;
- * someone else resolved a thread they started.
+ * Why a member is told: a spec waits for their review; their spec was approved, had changes
+ * requested, was rejected or was reopened; someone started a thread on their spec; someone replied
+ * in a thread they took part in; someone else resolved a thread they started.
  */
-export const NotificationKind = Schema.Literals(["review_requested", "approved", "changes_requested", "thread_started", "replied", "resolved"]);
+export const NotificationKind = Schema.Literals(["review_requested", "approved", "changes_requested", "rejected", "reopened", "thread_started", "replied", "resolved"]);
 export type NotificationKind = typeof NotificationKind.Type;
 
 export const Notification = Schema.Struct({
