@@ -14,7 +14,7 @@ describe("Api errors", () => {
     });
     expect(Object.entries(statuses).filter(([, codes]) => codes.includes(500))).toEqual([]);
     expect(statuses.disconnectAgent).toEqual([401, 404]);
-    expect(statuses.bindAgent).toEqual([401, 404]);
+    expect(statuses.bindAgent).toEqual([400, 401, 404]);
     expect(statuses.decide).toEqual([400, 401, 403, 404, 409]);
     expect(statuses.requestReview).toEqual([401, 403, 404, 409]);
     expect(statuses.move).toEqual([400, 401, 403, 404, 409]);

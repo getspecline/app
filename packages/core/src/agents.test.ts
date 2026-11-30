@@ -227,9 +227,27 @@ describe("binding a connection to a workspace", () => {
     expect(await db.run(connectedAgents(ilseThere))).toEqual([]);
   });
 
-  it("binding again in another workspace moves the connection there", async () => {
+  it("binding again to the same member changes nothing", async () => {
+    expect(await db.run(bindAgent(ilse, "u1", "c5"))).toEqual({ clientId: "c5" });
+    expect((await db.run(agentMember("u1", "c5")))?.memberId).toBe(ilse.memberId);
+    expect(await db.run(binding("c5"))).toHaveLength(1);
+  });
+
+  it("refuses to move a connected agent to another workspace", async () => {
     await db.run(renameAgent(ilse, "c5", "Old name"));
+    const exit = await db.exit(bindAgent(ilseThere, "u1", "c5"));
+    expect(errorTag(exit)).toBe("InvalidInput");
+    expect(JSON.stringify(exit)).toContain("already connected in agents");
+    // Its tokens keep working where they were allowed, under the name given there.
+    expect(await db.run(agentMember("u1", "c5"))).toEqual({ workspaceId: ws.id, memberId: ilse.memberId, name: "Ilse", role: "admin" });
+    expect((await db.run(connectedAgents(ilse))).map((a) => [a.clientId, a.name])).toContainEqual(["c5", "Old name"]);
+    expect(await db.run(connectedAgents(ilseThere))).toEqual([]);
+  });
+
+  it("moves a connection whose member was removed", async () => {
+    await db.run(query((d) => d.update(schema.members).set({ removedAt: new Date() }).where(eq(schema.members.id, ilse.memberId))));
     await db.run(bindAgent(ilseThere, "u1", "c5"));
+    await db.run(query((d) => d.update(schema.members).set({ removedAt: null }).where(eq(schema.members.id, ilse.memberId))));
     expect(await db.run(agentMember("u1", "c5"))).toEqual({ workspaceId: ws2.id, memberId: ilseThere.memberId, name: "Ilse elsewhere", role: "member" });
     expect((await db.run(connectedAgents(ilse))).map((a) => a.clientId)).not.toContain("c5");
     expect((await db.run(connectedAgents(ilseThere))).map((a) => [a.clientId, a.name])).toEqual([["c5", "Agent c5"]]);
@@ -304,16 +322,26 @@ describe("binding a connection to a workspace", () => {
       expect(await db.run(everConnectedAgent(newcomer))).toBe(false);
     });
 
-    it("allowing the same client again in another workspace moves it there", async () => {
+    it("picking another workspace for an agent already allowed fails, and its tokens stay where they were", async () => {
       const clientId = await allowedAgent("c12");
       await db.run(bindAgent(ilse, "u1", clientId));
       await db.run(consent(clientId));
       expect((await db.run(agentMember("u1", clientId)))?.workspaceId).toBe(ws.id);
-      // Connecting it again: the page binds in the other workspace, then the consent is updated.
+      // A later consent page for the same client binds in the other workspace first: refused, so the page posts no consent.
+      expect(errorTag(await db.exit(bindAgent(ilseThere, "u1", clientId)))).toBe("InvalidInput");
+      expect((await db.run(agentMember("u1", clientId)))?.workspaceId).toBe(ws.id);
+      expect((await db.run(connectedAgents(ilse))).map((a) => a.clientId)).toContain(clientId);
+      expect((await db.run(connectedAgents(ilseThere))).map((a) => a.clientId)).not.toContain(clientId);
+      expect(await db.run(binding(clientId))).toHaveLength(1);
+    });
+
+    it("an attempt that was denied or abandoned can be bound elsewhere", async () => {
+      const clientId = await allowedAgent("c13");
+      await db.run(bindAgent(ilse, "u1", clientId));
+      // No consent was posted. Trying again in the other workspace moves the binding.
       await db.run(bindAgent(ilseThere, "u1", clientId));
+      await db.run(consent(clientId));
       expect((await db.run(agentMember("u1", clientId)))?.workspaceId).toBe(ws2.id);
-      expect((await db.run(connectedAgents(ilse))).map((a) => a.clientId)).not.toContain(clientId);
-      expect((await db.run(connectedAgents(ilseThere))).map((a) => a.clientId)).toContain(clientId);
       expect(await db.run(binding(clientId))).toHaveLength(1);
     });
   });

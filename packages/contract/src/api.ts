@@ -219,12 +219,13 @@ export const RenameAgent = HttpApiEndpoint.post("renameAgent", "/api/agents/:cli
 /**
  * Makes an agent the signed-in person is allowing work in the workspace the header names, as their
  * member there. The consent page calls it before posting the consent. Binding alone grants nothing:
- * the agent works only once the person has also allowed it.
+ * the agent works only once the person has also allowed it. An agent already working in another
+ * workspace is not moved (InvalidInput).
  */
 export const BindAgent = HttpApiEndpoint.post("bindAgent", "/api/agents/:clientId/workspace", {
   params: Schema.Struct({ clientId: Schema.String }),
   success: Schema.Struct({ clientId: Schema.String }),
-  error: [HttpApiError.Unauthorized, NotFound],
+  error: [HttpApiError.Unauthorized, NotFound, InvalidInput],
 });
 
 /** Revokes a team member's agent. Admins for anyone; members only for themselves. */

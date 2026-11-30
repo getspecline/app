@@ -87,7 +87,9 @@ export const everConnectedAgent = (actor: Actor) =>
  * Records that this client, when this account allows it, works as the actor's member. The consent
  * page binds before the person's consent is written, so binding needs only a registered client and
  * the account's own active member; it grants nothing by itself (`agentMember` needs the consent too).
- * Binding again in another workspace moves the connection there: one connection, one workspace.
+ * One connection, one workspace: binding again in another workspace moves it there only while it is
+ * not live, so a consent page left open cannot move an agent's working tokens elsewhere. A live one
+ * (allowed, and bound to the account's active member) is refused; binding to the same member is a no-op.
  */
 export const bindAgent = (actor: Actor, userId: string, clientId: string) =>
   transaction(
@@ -108,8 +110,25 @@ export const bindAgent = (actor: Actor, userId: string, clientId: string) =>
           .where(and(eq(agentWorkspaces.userId, userId), eq(agentWorkspaces.clientId, clientId)))
           .for("update"),
       );
-      // Moving: the name and last use given where it worked before stay behind with that member, so drop them.
-      if (previous && previous.memberId !== member.id) yield* forgetAgent(previous.memberId, clientId);
+      if (previous?.memberId === member.id) return { clientId };
+      if (previous) {
+        const [live] = yield* query((db) =>
+          db
+            .select({ workspace: schema.workspaces.name })
+            .from(agentWorkspaces)
+            .innerJoin(oauthConsent, and(eq(oauthConsent.userId, agentWorkspaces.userId), eq(oauthConsent.clientId, agentWorkspaces.clientId)))
+            .innerJoin(members, boundToItsAccount)
+            .innerJoin(schema.workspaces, eq(schema.workspaces.id, members.workspaceId))
+            .where(and(eq(agentWorkspaces.userId, userId), eq(agentWorkspaces.clientId, clientId))),
+        );
+        if (live) {
+          return yield* new InvalidInput({
+            reason: `This agent is already connected in ${live.workspace}. Disconnect it there first, or add it again under another name to use it here too.`,
+          });
+        }
+        // Moving: the name and last use given where it worked before stay behind with that member, so drop them.
+        yield* forgetAgent(previous.memberId, clientId);
+      }
       yield* query((db) =>
         db
           .insert(agentWorkspaces)
