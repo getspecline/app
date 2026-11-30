@@ -35,13 +35,17 @@ pnpm --filter @specline/web build
 pnpm dev
 ```
 
-Open http://localhost:1337 and click **Continue as demo user**. The workspace starts empty; the dashboard walks you through connecting your agent. The demo button shows only while `DEMO_SIGN_IN=true` is in `.env`; never turn that on for a real workspace.
+Open http://localhost:1337 and click **Continue as demo user**. It lands in the demo user's workspace, at `/demo` on a new database. The workspace starts empty; the dashboard walks you through connecting your agent. The demo button shows only while `DEMO_SIGN_IN=true` is in `.env`; never turn that on for a real workspace.
 
-To let a real person in, invite their email; they then create an account on the sign-in page. Locally that is email and password; Google replaces it when specline is deployed.
+Anyone can create an account on the sign-in page and then create a workspace of their own; one account can be in several workspaces and switches between them from the account menu. Each workspace has its own address (`/acme/...`), people, specs, files and agents, and nothing is shared between workspaces. Locally an account is email and password; Google replaces it when specline is deployed.
+
+To add someone to an existing workspace, an admin invites their email in **Settings → Team**, or from the command line with the workspace's address first:
 
 ```bash
-pnpm --filter @specline/core member:add someone@example.com "Their Name" member
+pnpm --filter @specline/core member:add demo someone@example.com "Their Name" member
 ```
+
+They are in the workspace as soon as they create an account with that email. An invite is only linked to an account whose email is proven. Email and password proves nothing, so locally `TRUST_UNVERIFIED_EMAILS=true` in `.env` links them anyway; never turn that on for a real deployment.
 
 After changing the web app, rebuild it and restart `pnpm dev`: the Worker reads the built files when it starts. To work on it with hot reload instead, keep `pnpm dev` running and start `pnpm --filter @specline/web dev:vite`, then open http://localhost:5173; it sends API, auth, MCP and file requests to the Worker.
 
@@ -53,7 +57,7 @@ The dashboard walks you through it until your first agent connects; afterwards i
 claude mcp add --transport http specline http://localhost:1337/mcp
 ```
 
-The first time it uses specline it opens the sign-in page, then asks you to allow it. It acts as you, marked "via agent", and cannot approve, request changes or delete. It can ask for a review of your own specs (of any spec, if you are an admin). Withdrawing a review, rejecting and reopening are done by people, from the status pill on the spec page. Then ask it, for example: "Use specline to write a spec for <your idea>. Follow its guide, and ask me to review it."
+The first time it uses specline it opens the sign-in page, then asks you to allow it and, if you are in several workspaces, which one it works in. An agent works in one workspace; to use it in another, connect it again there. It acts as you, marked "via agent", and cannot approve, request changes or delete. It can ask for a review of your own specs (of any spec, if you are an admin). Withdrawing a review, rejecting and reopening are done by people, from the status pill on the spec page. Then ask it, for example: "Use specline to write a spec for <your idea>. Follow its guide, and ask me to review it."
 
 What agents are told lives in `packages/contract/src/guide.ts`: a short version is sent as the MCP server's instructions, and the full guide (workflow, file format, how to write each part, an example) comes from the `get_guide` tool. Claude Code also gets a `/mcp__specline__write_spec` command.
 
