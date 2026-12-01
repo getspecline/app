@@ -1,13 +1,13 @@
 import type { DocumentSummary } from "@specline/contract";
 import { Avatar, DueBadge, type Priority, PriorityBadge, Select, type SelectOption } from "@specline/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { call } from "./api";
 import { usePeople } from "./comments";
 import { useDocuments } from "./documents";
 import { useMembership } from "./pages/Layout";
 
-type Fields = { tags?: ReadonlyArray<string>; dueDate?: string | null; priority?: Priority | null };
+type Fields = { tags?: ReadonlyArray<string>; dueDate?: string | null; priority?: Priority | null; assigneeId?: string | null };
 
 const PRIORITIES: ReadonlyArray<SelectOption<Priority | "none">> = [
   { value: "none", label: "No priority" },
@@ -137,15 +137,16 @@ function ReviewersField({ doc, editable }: { doc: DocumentSummary; editable: boo
 
   const faces = doc.reviewers.length ? (
     <span className="reviewer-faces">
+      <span className="field-label">{doc.reviewers.length === 1 ? "Reviewer" : "Reviewers"}</span>
       {doc.reviewers.map((r) => (
         <span key={r.id} className="reviewer-face" data-decision={r.decision ?? undefined} title={`${r.name}${r.decision ? `: ${DECISION_LABEL[r.decision]}` : ""}`}>
           <Avatar seed={r.id} size={22} />
         </span>
       ))}
-      <span className="reviewer-names">{doc.reviewers.length === 1 ? doc.reviewers[0]!.name : `${doc.reviewers.length} reviewers`}</span>
+      {doc.reviewers.length === 1 ? <span className="reviewer-names">{doc.reviewers[0]!.name}</span> : null}
     </span>
   ) : (
-    <><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="5.5" r="2.5" /><path d="M3.5 13c.6-2.3 2.4-3.5 4.5-3.5s3.9 1.2 4.5 3.5" /></svg>Reviewers</>
+    <><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" /><path d="M5.5 8.2l1.8 1.8 3.3-3.6" /></svg>Reviewers</>
   );
 
   if (!editable) return doc.reviewers.length ? <span className="field-chip field-static">{faces}</span> : null;
@@ -181,12 +182,47 @@ function ReviewersField({ doc, editable }: { doc: DocumentSummary; editable: boo
   );
 }
 
+const PersonIcon = () => (
+  <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="5.5" r="2.5" /><path d="M3.5 13c.6-2.3 2.4-3.5 4.5-3.5s3.9 1.2 4.5 3.5" /></svg>
+);
+
+/** Who works on the document: one person from the workspace, or no one. */
+function AssigneeField({ doc, busy, onChange }: { doc: DocumentSummary; busy: boolean; onChange: (id: string | null) => void }) {
+  const people = usePeople();
+  const options: ReadonlyArray<SelectOption<string>> = [
+    { value: "none", label: "No one" },
+    ...(people.data ?? []).map((p) => ({ value: p.id, text: p.name, label: <span className="person-option"><Avatar seed={p.id} size={22} />{p.name}</span> })),
+  ];
+  return (
+    <Select
+      small
+      className="field-assignee"
+      label="Assignee"
+      value={doc.assignee?.id ?? "none"}
+      options={options}
+      disabled={busy}
+      shown={
+        doc.assignee ? (
+          <span className="person-option" data-set>
+            <span className="field-label">Assignee</span>
+            <Avatar seed={doc.assignee.id} size={22} />
+            {doc.assignee.name}
+          </span>
+        ) : (
+          <span className="person-option"><PersonIcon />Assignee</span>
+        )
+      }
+      onChange={(id) => onChange(id === "none" ? null : id)}
+    />
+  );
+}
+
 /**
- * A document's reviewers, priority, due date and tags, under its title. Anyone in the workspace changes
- * the priority, due date and tags in place; the owner or an admin, the reviewers. An unset field shows
- * only as a quiet way to set it.
+ * A document's status, assignee, reviewers, priority, due date and tags, under its title. Anyone in the
+ * workspace changes the assignee, priority, due date and tags in place; the owner or an admin, the
+ * reviewers. An unset field shows only as a quiet way to set it.
  */
-export function DocFields({ doc }: { doc: DocumentSummary }) {
+export function DocFields({ doc, status }: { doc: DocumentSummary; status: ReactNode }) {
   const membership = useMembership();
   const manages = membership?.role === "admin" || membership?.memberId === doc.owner.id;
   const queryClient = useQueryClient();
@@ -209,6 +245,8 @@ export function DocFields({ doc }: { doc: DocumentSummary }) {
 
   return (
     <div className="doc-fields">
+      {status}
+      <AssigneeField doc={doc} busy={busy} onChange={(assigneeId) => update.mutate({ assigneeId })} />
       <ReviewersField doc={doc} editable={manages} />
       <Select
         small

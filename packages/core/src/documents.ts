@@ -610,6 +610,7 @@ export const listDocuments = (actor: Actor) =>
           tags: doc.tags,
           dueDate: doc.dueDate,
           priority: doc.priority,
+          assignee: doc.assigneeId ? { id: doc.assigneeId, name: names.get(doc.assigneeId) ?? "Unknown" } : null,
           reviewers: [...(reviewersOf.get(doc.id) ?? new Map())]
             .map(([id, decision]) => ({ id, name: names.get(id) ?? "Unknown", decision }))
             .sort((a, b) => a.name.localeCompare(b.name)),
@@ -639,14 +640,18 @@ export const cleanTags = (tags: ReadonlyArray<string>): string[] => {
 };
 
 /**
- * Sets a document's tags, due date and priority; only those given change, and null clears a due date
- * or a priority. Anyone in the workspace may, but not agents: these are people's triage.
+ * Sets a document's tags, due date, priority and assignee; only those given change, and null clears a
+ * due date, a priority or the assignee. Anyone in the workspace may, but not agents: these are people's triage.
  */
-export const updateFields = (actor: Actor, idOrSlug: string, input: { tags?: ReadonlyArray<string>; dueDate?: string | null; priority?: Priority | null }) =>
+export const updateFields = (
+  actor: Actor,
+  idOrSlug: string,
+  input: { tags?: ReadonlyArray<string>; dueDate?: string | null; priority?: Priority | null; assigneeId?: string | null },
+) =>
   Effect.gen(function* () {
     if (actor.viaAgent) return yield* new NotAllowed({ reason: "Tags, due dates and priorities are set by people." });
     const document = yield* findDocument(actor, idOrSlug);
-    const change: Partial<Pick<DocumentRow, "tags" | "dueDate" | "priority">> = {};
+    const change: Partial<Pick<DocumentRow, "tags" | "dueDate" | "priority" | "assigneeId">> = {};
     if (input.tags !== undefined) {
       const tags = cleanTags(input.tags);
       if (tags.length > MAX_TAGS) return yield* new InvalidInput({ reason: `A document can have at most ${MAX_TAGS} tags.` });
@@ -659,6 +664,21 @@ export const updateFields = (actor: Actor, idOrSlug: string, input: { tags?: Rea
       change.dueDate = input.dueDate;
     }
     if (input.priority !== undefined) change.priority = input.priority;
+    if (input.assigneeId !== undefined) {
+      const id = input.assigneeId;
+      if (id !== null) {
+        const found = UUID.test(id)
+          ? yield* query((db) =>
+              db
+                .select({ id: members.id })
+                .from(members)
+                .where(and(eq(members.id, id), eq(members.workspaceId, actor.workspaceId), isNull(members.removedAt))),
+            )
+          : [];
+        if (!found.length) return yield* new NotFound({ what: "member", id });
+      }
+      change.assigneeId = id;
+    }
     if (Object.keys(change).length) yield* query((db) => db.update(documents).set(change).where(eq(documents.id, document.id)));
     return yield* summaryOf(actor, document.id);
   });

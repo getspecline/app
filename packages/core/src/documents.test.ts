@@ -271,4 +271,12 @@ describe("updateFields", () => {
     expect((await outcome(updateFields(ilse, id, { dueDate: "24/12/2026" }))).error?._tag).toBe("InvalidInput");
     expect((await outcome(updateFields(ilse, id, { tags: Array.from({ length: 11 }, (_, i) => `t${i}`) }))).error?._tag).toBe("InvalidInput");
   });
+
+  it("assigns someone in the workspace, and clears it", async () => {
+    const { id } = await db.run(createDocument(ilse, spec("Assigned")));
+    expect((await db.run(updateFields(ilse, id, { assigneeId: tomas.memberId }))).assignee).toMatchObject({ id: tomas.memberId });
+    expect((await outcome(updateFields(ilse, id, { assigneeId: "not-a-member" }))).error?._tag).toBe("NotFound");
+    expect((await outcome(updateFields(ilse, id, { assigneeId: "00000000-0000-4000-8000-000000000000" }))).error?._tag).toBe("NotFound");
+    expect((await db.run(updateFields(ilse, id, { assigneeId: null }))).assignee).toBeNull();
+  });
 });

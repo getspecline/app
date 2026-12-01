@@ -58,6 +58,8 @@ export const documents = pgTable(
     /** When a decision is needed by. */
     dueDate: date("due_date", { mode: "string" }),
     priority: text("priority", { enum: ["low", "medium", "high", "urgent"] }),
+    /** Who works on it. */
+    assigneeId: uuid("assignee_id").references(() => members.id),
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

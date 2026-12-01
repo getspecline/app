@@ -34,7 +34,7 @@
 .menu-list .menu-who { padding: 8px 12px 10px; font-size: 13px; font-weight: 600; color: var(--grey); border-bottom: 1px solid var(--line); margin-bottom: 4px; }
 .status-menu .menu-button { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; cursor: pointer; border-radius: 999px; }
 .status-menu .menu-button:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
-.status-caret { width: 12px; height: 12px; fill: none; stroke: var(--grey); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.status-caret { width: 12px; height: 12px; margin: 0 -3px 0 4px; vertical-align: -1px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .choices { border: 0; margin: 0; padding: 0; display: grid; gap: 8px; min-width: 0; max-height: 40vh; overflow-y: auto; }
 .choices legend { padding: 0; margin-bottom: 8px; font-weight: 700; font-size: 14px; }
 .choices label { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 16px; cursor: pointer; }
@@ -159,15 +159,21 @@
 .review-row-title { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
 
 /* the fields under a document's title, changed in place */
-.doc-fields { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 18px; }
-.field-chip, .doc-fields .select-button { display: inline-flex; align-items: center; gap: 6px; width: auto; padding: 6px 12px; border: 0; border-radius: 999px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); color: var(--grey); font: 700 13.5px/1.2 var(--font); cursor: pointer; }
+.doc-fields { --field-h: 32px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 18px; }
+/* every pill in the row the same height */
+.doc-fields .status, .doc-fields .tag-chip, .doc-fields .tag-input, .doc-fields .due { display: inline-flex; align-items: center; height: var(--field-h); box-sizing: border-box; padding-top: 0; padding-bottom: 0; font-size: 13.5px; }
+.doc-fields .status { padding: 0 12px; }
+.doc-fields .status-menu .menu-list { left: 0; right: auto; transform-origin: top left; }
+.field-label { color: var(--grey); font-weight: 600; }
+.doc-fields > .error-text { flex-basis: 100%; margin: 2px 0 0; }
+.field-chip, .doc-fields .select-button { display: inline-flex; align-items: center; gap: 6px; width: auto; height: var(--field-h); padding: 0 12px; border: 0; border-radius: 999px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); color: var(--grey); font: 700 13.5px/1.2 var(--font); cursor: pointer; }
 .field-chip:hover:not(:disabled), .doc-fields .select-button:hover:not(:disabled) { color: var(--ink); box-shadow: inset 0 0 0 1px var(--soft); }
 .field-chip > svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
-.field-chip:has(.due) { padding: 2px; box-shadow: none; background: none; }
-.field-chip .due { font-size: 13.5px; padding: 4px 11px; }
+.field-chip:has(.due) { padding: 0; box-shadow: none; background: none; }
+.field-chip .due { padding: 0 12px; }
 .field-static { cursor: default; }
-.field-reviewers { position: relative; }
-.field-chip:has(.reviewer-faces) { padding: 3px 12px 3px 4px; color: var(--ink); }
+.field-reviewers, .field-assignee { position: relative; }
+.field-chip:has(.reviewer-faces) { padding: 0 12px 0 5px; color: var(--ink); }
 .reviewer-faces { display: inline-flex; align-items: center; }
 .reviewer-face { position: relative; display: inline-flex; border-radius: 50%; box-shadow: 0 0 0 2px var(--card); }
 .reviewer-face + .reviewer-face { margin-left: -6px; }
@@ -176,6 +182,12 @@
 .reviewer-face[data-decision="changes_requested"]::after { background: var(--peach-ink); }
 .reviewer-face[data-decision="pending"]::after { background: #e2b400; }
 .reviewer-names { margin-left: 8px; }
+.reviewer-faces > .field-label { margin: 0 8px 0 7px; }
+.person-option { display: inline-flex; align-items: center; gap: 8px; }
+.person-option > svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+.doc-fields .select-button:has([data-set]) { color: var(--ink); }
+.doc-fields .select.small .select-button { padding: 0 10px 0 12px; font-size: 13.5px; }
+.doc-fields .select-caret { width: 12px; height: 12px; stroke: currentColor; }
 .reviewer-pick { position: absolute; left: 0; top: calc(100% + 6px); z-index: 30; min-width: 300px; padding: 6px; background: var(--card); border-radius: 14px; box-shadow: 0 0 0 1px var(--line), 0 12px 32px rgb(0 0 0 / .1); animation: pop-in .14s cubic-bezier(.2, .75, .2, 1); }
 .reviewer-pick > p { margin: 4px 8px 6px; font-size: 13px; font-weight: 600; color: var(--grey); }
 .reviewer-pick label { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 9px; cursor: pointer; font-weight: 600; font-size: 14.5px; }
@@ -192,7 +204,7 @@
 .field-clear:hover, .tag-chip button:hover { background: var(--fog); color: var(--ink); }
 .field-clear svg, .tag-chip button svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 .tag-editor { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.tag-editor .tag-chip { font-size: 13.5px; padding: 4px 4px 4px 11px; }
+.tag-editor .tag-chip { padding: 0 6px 0 12px; }
 .tag-add-box { position: relative; }
 .tag-input { font: 600 13.5px/1.2 var(--font); width: 130px; padding: 6px 12px; border: 0; border-radius: 999px; box-shadow: inset 0 0 0 1.5px var(--ink); background: var(--card); color: var(--ink); outline: none; }
 .tag-suggestions { position: absolute; left: 0; top: calc(100% + 6px); z-index: 30; min-width: 180px; margin: 0; padding: 5px; list-style: none; background: var(--card); border-radius: 12px; box-shadow: 0 0 0 1px var(--line), 0 12px 32px rgb(0 0 0 / .1); animation: pop-in .14s cubic-bezier(.2, .75, .2, 1); }
@@ -270,18 +282,18 @@ button.twist:hover { background: var(--fog); color: var(--ink); }
 .select-button { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; font: 500 16px/1.4 var(--font); text-align: left; padding: 11px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink); cursor: pointer; }
 .select-button:hover:not(:disabled) { border-color: var(--soft); }
 .select-button:disabled { cursor: default; opacity: .6; }
-.select-button svg { width: 14px; height: 14px; flex-shrink: 0; fill: none; stroke: var(--grey); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s; }
-.select-button[aria-expanded="true"] svg { transform: rotate(180deg); }
+.select-caret { width: 14px; height: 14px; flex-shrink: 0; fill: none; stroke: var(--grey); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s; }
+.select-button[aria-expanded="true"] .select-caret { transform: rotate(180deg); }
 .select.small { display: inline-block; }
 .select.small .select-button { width: auto; font-size: 14px; font-weight: 700; padding: 7px 12px 7px 14px; border-radius: 999px; }
 .select-list { position: fixed; z-index: 60; width: max-content; max-width: min(320px, calc(100vw - 32px)); max-height: 280px; overflow-y: auto; margin: 0; padding: 6px; list-style: none; background: var(--card); border-radius: 14px; box-shadow: 0 0 0 1px var(--line), 0 12px 32px rgb(0 0 0 / .1); outline: none; transform-origin: top; animation: pop-in .14s cubic-bezier(.2, .75, .2, 1); }
 .select-list[data-up] { transform-origin: bottom; }
-.select-list li { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 9px 10px 9px 12px; border-radius: 9px; cursor: pointer; }
+.select-list li { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 36px; padding: 7px 10px; border-radius: 9px; cursor: pointer; }
 .select-list li[data-active] { background: var(--fog); }
-.select-list li span { display: grid; gap: 2px; }
-.select-list li b { font-weight: 700; font-size: 15px; }
-.select-list li small { font-size: 13px; color: var(--grey); font-weight: 500; line-height: 1.35; max-width: 34ch; }
-.select-list li svg { width: 16px; height: 16px; flex-shrink: 0; fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.select-option { display: grid; gap: 2px; }
+.select-option > b { font-weight: 600; font-size: 14.5px; }
+.select-option > small { font-size: 13px; color: var(--grey); font-weight: 500; line-height: 1.35; max-width: 34ch; }
+.select-check { width: 16px; height: 16px; flex-shrink: 0; fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 @keyframes pop-in { from { opacity: 0; transform: scale(.96) translateY(-4px); } }
 .select-list[data-up] { animation-name: pop-in-up; }
 @keyframes pop-in-up { from { opacity: 0; transform: scale(.96) translateY(4px); } }

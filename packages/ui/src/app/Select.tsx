@@ -5,6 +5,8 @@ export interface SelectOption<V extends string> {
   label: ReactNode;
   /** One line under the label in the list, such as what a role can do. */
   hint?: ReactNode;
+  /** What typing matches, when the label is not plain text. */
+  text?: string;
 }
 
 /**
@@ -13,7 +15,7 @@ export interface SelectOption<V extends string> {
  * Escape or a click outside closes it. With `name` it also sends its value with a form.
  * The list opens upward when there is no room below.
  */
-export function Select<V extends string>({ value, options, onChange, label, name, disabled, small, className }: { value: V; options: ReadonlyArray<SelectOption<V>>; onChange: (value: V) => void; label: string; name?: string; disabled?: boolean; small?: boolean; className?: string }) {
+export function Select<V extends string>({ value, options, onChange, label, name, disabled, small, className, shown }: { value: V; options: ReadonlyArray<SelectOption<V>>; onChange: (value: V) => void; label: string; name?: string; disabled?: boolean; small?: boolean; className?: string; /** The button's content, in place of the chosen option's label. */ shown?: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const [place, setPlace] = useState<{ left: number; top?: number; bottom?: number; minWidth: number } | null>(null);
@@ -100,7 +102,7 @@ export function Select<V extends string>({ value, options, onChange, label, name
       // Typing a few letters jumps to the first option that starts with them.
       const now = Date.now();
       typed.current = { text: (now - typed.current.at < 700 ? typed.current.text : "") + e.key.toLowerCase(), at: now };
-      const match = options.findIndex((o) => String(typeof o.label === "string" ? o.label : o.value).toLowerCase().startsWith(typed.current.text));
+      const match = options.findIndex((o) => (o.text ?? (typeof o.label === "string" ? o.label : o.value)).toLowerCase().startsWith(typed.current.text));
       if (match >= 0) setActive(match);
     }
   };
@@ -125,8 +127,8 @@ export function Select<V extends string>({ value, options, onChange, label, name
           }
         }}
       >
-        <span>{options[selected]?.label}</span>
-        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" /></svg>
+        <span className="select-value">{shown ?? options[selected]?.label}</span>
+        <svg className="select-caret" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" /></svg>
       </button>
       {open ? (
         <ul
@@ -153,11 +155,11 @@ export function Select<V extends string>({ value, options, onChange, label, name
               onPointerMove={() => setActive(i)}
               onClick={() => choose(i)}
             >
-              <span>
+              <span className="select-option">
                 <b>{o.label}</b>
                 {o.hint ? <small>{o.hint}</small> : null}
               </span>
-              {o.value === value ? <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" /></svg> : null}
+              {o.value === value ? <svg className="select-check" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" /></svg> : null}
             </li>
           ))}
         </ul>

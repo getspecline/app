@@ -92,8 +92,8 @@ export const ListAgents = HttpApiEndpoint.get("agents", "/api/agents", {
 });
 
 /**
- * People only: a document's tags, due date and priority. Only the fields given change; null clears a
- * due date or a priority. Answers the document's summary as it now is.
+ * People only: a document's tags, due date, priority and assignee. Only the fields given change; null
+ * clears a due date, a priority or the assignee. Answers the document's summary as it now is.
  */
 export const UpdateFields = HttpApiEndpoint.post("updateFields", "/api/documents/:id/fields", {
   params: IdParams,
@@ -101,6 +101,7 @@ export const UpdateFields = HttpApiEndpoint.post("updateFields", "/api/documents
     tags: Schema.optional(Schema.Array(Schema.String)),
     dueDate: Schema.optional(Schema.NullOr(Schema.String)),
     priority: Schema.optional(Schema.NullOr(Priority)),
+    assigneeId: Schema.optional(Schema.NullOr(Schema.String)),
   }),
   success: DocumentSummary,
   error: [HttpApiError.Unauthorized, NotFound, NotAllowed, InvalidInput],

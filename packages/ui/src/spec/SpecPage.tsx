@@ -35,10 +35,10 @@ export function StatusMenu({ status, title, moves, onMove }: { status: DocStatus
       className="status-menu"
       label={`Status: ${STATUS_LABEL[status]}. Change`}
       button={
-        <>
-          <StatusPill status={status} title={title} />
+        <span className="status" data-s={status} title={title}>
+          {STATUS_LABEL[status]}
           <svg className="status-caret" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" /></svg>
-        </>
+        </span>
       }
     >
       {moves.map((move) => (
@@ -50,8 +50,8 @@ export function StatusMenu({ status, title, moves, onMove }: { status: DocStatus
   );
 }
 
-/** The three parts as big words, and the spec's status at the end of the row: a menu when `moves` are given. */
-export function PartsRow<P extends string>({ parts, selected, onSelect, status, statusTitle, moves, onMove }: { parts: ReadonlyArray<{ key: P; label: string }>; selected: P; onSelect: (part: P) => void; status: DocStatus; statusTitle?: string; moves?: ReadonlyArray<SpecMove>; onMove?: (move: SpecMove) => void }) {
+/** The three parts as big words. */
+export function PartsRow<P extends string>({ parts, selected, onSelect }: { parts: ReadonlyArray<{ key: P; label: string }>; selected: P; onSelect: (part: P) => void }) {
   return (
     <div className="parts-row">
       <div className="parts" role="group" aria-label="Part of the spec">
@@ -61,7 +61,6 @@ export function PartsRow<P extends string>({ parts, selected, onSelect, status, 
           </button>
         ))}
       </div>
-      <StatusMenu status={status} title={statusTitle} moves={moves ?? []} onMove={onMove ?? (() => {})} />
     </div>
   );
 }

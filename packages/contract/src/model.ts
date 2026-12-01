@@ -84,6 +84,8 @@ export const DocumentSummary = Schema.Struct({
   /** When a decision is needed by, as YYYY-MM-DD. */
   dueDate: Schema.NullOr(Schema.String),
   priority: Schema.NullOr(Priority),
+  /** Who works on it. */
+  assignee: Schema.NullOr(Person),
   /**
    * Who reviews it, by name: its assigned reviewers and anyone asked on the latest revision, each with
    * their decision on that revision (null when they have not been asked on it).

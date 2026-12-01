@@ -1,5 +1,5 @@
 import { type CommentThread, type DocumentView, mentionsAsText, type Part } from "@specline/contract";
-import { ago, CommentTools, Commentable, InstructionsView, Loading, MentionPeople, openQuestions, PartsRow, Problem, RejectDialog, RequestReviewDialog, ReviewBanner, SectionTabs, SectionView, SpecFooter, SpecHero, type SpecMove, STATUS_LABEL } from "@specline/ui";
+import { ago, CommentTools, Commentable, InstructionsView, Loading, MentionPeople, openQuestions, PartsRow, Problem, RejectDialog, RequestReviewDialog, ReviewBanner, SectionTabs, SectionView, SpecFooter, SpecHero, type SpecMove, StatusMenu, STATUS_LABEL } from "@specline/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -56,8 +56,8 @@ function Review({ view, parts, threads, threadLink }: { view: DocumentView; part
   );
 }
 
-/** The parts row, with the status pill as a menu for whoever may change the spec's state. */
-function Parts({ view, parts, part, onSelect }: { view: DocumentView; parts: ReadonlyArray<Part>; part: Part; onSelect: (part: Part) => void }) {
+/** The status pill, a menu for whoever may change the spec's state, with the dialogs its moves open. */
+function Status({ view }: { view: DocumentView }) {
   const queryClient = useQueryClient();
   const [asking, setAsking] = useState<"request_review" | "reject" | null>(null);
   const team = useTeam(asking === "request_review");
@@ -86,12 +86,9 @@ function Parts({ view, parts, part, onSelect }: { view: DocumentView; parts: Rea
   };
   return (
     <>
-      <PartsRow
-        parts={parts.map((p) => ({ key: p, label: PART_LABEL[p] }))}
-        selected={part}
-        onSelect={onSelect}
+      <StatusMenu
         status={view.document.status}
-        statusTitle={`Revision ${view.revision.number}: ${STATUS_LABEL[view.document.status].toLowerCase()}`}
+        title={`Revision ${view.revision.number}: ${STATUS_LABEL[view.document.status].toLowerCase()}`}
         moves={view.moves}
         onMove={onMove}
       />
@@ -254,8 +251,8 @@ export function Spec() {
           title={doc.title}
           summary={doc.summary}
         />
-        <DocFields doc={doc} />
-        <Parts key={doc.id} view={v} parts={parts} part={part} onSelect={(p) => go({ part: p, section: undefined }, "fade")} />
+        <DocFields doc={doc} status={<Status key={doc.id} view={v} />} />
+        <PartsRow parts={parts.map((p) => ({ key: p, label: PART_LABEL[p] }))} selected={part} onSelect={(p) => go({ part: p, section: undefined }, "fade")} />
       </section>
       {part !== "instructions" ? (
         <SectionTabs key={part} sections={sections.map((s) => ({ key: s.key, title: s.title, open: openIn(s.key), comments: commentsIn(s.key) }))} selected={current?.key ?? ""} onSelect={(key) => go({ section: key }, sections.findIndex((s) => s.key === key) < sections.findIndex((s) => s.key === current?.key) ? "backward" : "forward")} />
