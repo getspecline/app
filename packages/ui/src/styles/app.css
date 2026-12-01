@@ -156,7 +156,12 @@
 .due[data-when="overdue"] { background: var(--peach); color: var(--peach-ink); }
 .tag-chip { display: inline-flex; align-items: center; gap: 2px; padding: 3px 9px; border-radius: 999px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); color: var(--text); font-weight: 600; font-size: 12.5px; white-space: nowrap; }
 .tag-chip::before { content: "#"; color: var(--soft); margin-right: 1px; }
-.review-row-title { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
+
+/* what waits for this person's review, said under the greeting */
+.page-head p:has(> .review-sentence) { max-width: none; }
+.page-head .review-sentence { display: block; max-width: 60ch; font-size: clamp(22px, 2vw, 30px); line-height: 1.25; letter-spacing: -0.025em; }
+.review-link { color: var(--ink); font-weight: 800; text-decoration: none; background: linear-gradient(var(--sky), var(--sky)) 0 88% / 100% .38em no-repeat; transition: background-size .2s, color .15s; }
+.review-link:hover { color: var(--sky-ink); background-size: 100% .9em; }
 
 /* the fields under a document's title, changed in place */
 .doc-fields { --field-h: 32px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 18px; }
@@ -216,8 +221,6 @@
 .doc-kind[data-kind="research"] { background: var(--butter); color: var(--butter-ink); }
 .doc-kind svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .doc-kind:has(> span:not(.visually-hidden)) { width: auto; height: auto; padding: 5px 12px 5px 9px; border-radius: 999px; font-weight: 700; font-size: 13.5px; }
-.review-row > .doc-kind { width: 34px; height: 34px; border-radius: 10px; }
-.review-row > .doc-kind svg { width: 19px; height: 19px; }
 .doc-title { font-weight: 700; font-size: 17px; letter-spacing: -0.012em; text-decoration: none; }
 .doc-title::after { content: ""; position: absolute; inset: 0; }
 .doc-row:hover .doc-title { text-decoration: underline; text-underline-offset: 3px; }
@@ -255,17 +258,6 @@ button.twist:hover { background: var(--fog); color: var(--ink); }
 
 /* the dashboard */
 /* the review queue: what waits for this person's decision, a highlighted band of rows */
-.review-queue { list-style: none; margin: 0; padding: 6px; display: grid; gap: 6px; background: var(--sky); border-radius: 22px; }
-.review-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 12px 24px; align-items: center; padding: 16px 16px 16px 20px; border-radius: 16px; background: var(--card); color: var(--ink); text-decoration: none; transition: box-shadow .15s; }
-.review-row:hover { box-shadow: 0 0 0 1.5px var(--sky-ink); }
-.review-row-main { display: grid; gap: 3px; min-width: 0; }
-.review-row-main b { font-weight: 800; font-size: 18px; letter-spacing: -0.02em; line-height: 1.2; }
-.review-row-main small { color: var(--grey); font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.review-row-meta { display: flex; gap: 14px; align-items: center; font-size: 14px; }
-.review-row-when { color: var(--grey); font-weight: 600; white-space: nowrap; }
-.review-row-go { font-weight: 700; font-size: 14px; padding: 9px 16px; border-radius: 999px; background: var(--ink); color: var(--paper); }
-.review-row:hover .review-row-go { background: var(--sky-ink); }
-.group-count { align-self: center; font-size: 14px; font-weight: 800; letter-spacing: 0; min-width: 26px; height: 26px; padding: 0 8px; border-radius: 999px; display: inline-grid; place-items: center; background: var(--sky); color: var(--sky-ink); }
 .dash > .onboard + .dash-section .group-title { margin-top: 44px; }
 
 /* ---------- segmented choice ---------- */
@@ -439,9 +431,6 @@ label { display: grid; gap: 6px; font-weight: 700; font-size: 14px; }
 .ob-wire-row[data-state="connected"] .ob-wire { background: var(--mint-ink); }
 
 @media (max-width: 900px) {
-  .review-row { grid-template-columns: auto minmax(0, 1fr) auto; }
-  .review-row-meta { grid-column: 2; grid-row: 2; flex-wrap: wrap; }
-  .review-row-go { grid-column: 3; grid-row: 1 / 3; }
   .top { grid-template-columns: 1fr auto; gap: 16px; }
   .top .nav { grid-column: 1 / -1; grid-row: 2; }
   .menu-button .menu-name { display: none; }
@@ -496,7 +485,7 @@ label { display: grid; gap: 6px; font-weight: 700; font-size: 14px; }
 @media (prefers-reduced-motion: reduce) {
   .live i, .skeleton i, .dialog[open], .dialog[open]::backdrop, .ob-panel[data-moved], .ob-wire i, .auth-spark, .auth-panel, .page, .content[data-enter], .select-list, .menu-list, .tag-suggestions, .reviewer-pick { animation: none !important; }
   .ob-wire-row[data-state="waiting"] .ob-wire i { left: calc(50% - 5px); }
-  .btn, .doc-row, .review-row, .seg button, .twist svg, .copy-button, .ob-wire, .agent-option, .agent-option .agent-logo, .tabs-pill, .tabs[data-pill] button { transition: none !important; }
+  .btn, .doc-row, .review-link, .seg button, .twist svg, .copy-button, .ob-wire, .agent-option, .agent-option .agent-logo, .tabs-pill, .tabs[data-pill] button { transition: none !important; }
 }
 
 .menu-button .menu-name { text-transform: lowercase; }

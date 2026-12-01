@@ -1,39 +1,46 @@
 import type { DocumentSummary } from "@specline/contract";
-import { CommentCount, DocKindBadge, Loading, PageHead, Problem } from "@specline/ui";
+import { Loading, PageHead, Problem } from "@specline/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { ConnectAgent } from "../ConnectAgent";
-import { Changed, DocMarks, DocRows, Owner, useAgents, useDocuments } from "../documents";
+import { DocRows, useAgents, useDocuments } from "../documents";
 import { useWorkspaceSlug } from "../workspace";
 import { useMembership } from "./Layout";
 
-/** A spec waiting for this person's decision: one row of the review queue, opening it. */
-function ReviewRow({ doc }: { doc: DocumentSummary }) {
+/**
+ * What waits for this person's decision, said in a sentence under the greeting: each title links to
+ * its document, marked in sky so it stands out from the rest of the page.
+ */
+const SENTENCE_TITLES = 3;
+
+function ReviewSentence({ docs }: { docs: ReadonlyArray<DocumentSummary> }) {
   const workspace = useWorkspaceSlug();
+  if (!docs.length) return <>Nothing is waiting for your review.</>;
+  // Three titles at most; the rest are counted, linking to every spec.
+  const named = docs.length > SENTENCE_TITLES ? docs.slice(0, SENTENCE_TITLES) : docs;
+  const more = docs.length - named.length;
+  const parts = [
+    ...named.map((d) => <Link key={d.id} className="review-link" to="/$workspace/specs/$slug" params={{ workspace, slug: d.slug }}>{d.title}</Link>),
+    ...(more ? [<Link key="more" className="review-link" to="/$workspace/specs" params={{ workspace }}>{more} more</Link>] : []),
+  ];
   return (
-    <li>
-      <Link className="review-row" to="/$workspace/specs/$slug" params={{ workspace, slug: doc.slug }}>
-        <DocKindBadge kind={doc.type} />
-        <span className="review-row-main">
-          <span className="review-row-title"><b>{doc.title}</b><DocMarks doc={doc} /></span>
-          <small>{[doc.path.join(" / "), doc.summary].filter(Boolean).join(" · ")}</small>
-        </span>
-        <span className="review-row-meta">
-          <Owner person={doc.owner} size={22} />
-          <span className="review-row-when"><Changed doc={doc} /></span>
-          <CommentCount count={doc.openThreads} />
-        </span>
-        <span className="review-row-go" aria-hidden="true">Review</span>
-      </Link>
-    </li>
+    <>
+      {parts.map((part, i) => (
+        <Fragment key={part.key}>
+          {i === 0 ? null : i === parts.length - 1 ? " and " : ", "}
+          {part}
+        </Fragment>
+      ))}
+      {docs.length === 1 ? " is" : " are"} waiting for your review.
+    </>
   );
 }
 
-function Section({ title, count, extra, children }: { title: string; count?: number; extra?: React.ReactNode; children: React.ReactNode }) {
+function Section({ title, extra, children }: { title: string; extra?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section className="dash-section" aria-label={title}>
-      <h2 className="group-title">{title}{count ? <span className="group-count">{count}</span> : null}{extra}</h2>
+      <h2 className="group-title">{title}{extra}</h2>
       {children}
     </section>
   );
@@ -55,7 +62,8 @@ export function Dashboard() {
   if (onboarding === "unknown" && agents.data) setOnboarding(agents.data.everConnected ? "hidden" : "show");
 
   const first = membership?.name.split(" ")[0];
-  const head = <PageHead title={`${greeting()}${first ? `, ${first}` : ""}`} />;
+  const title = `${greeting()}${first ? `, ${first}` : ""}`;
+  const head = <PageHead title={title} />;
   if (documents.isLoading || agents.isLoading) return <>{head}<Loading /></>;
   if (documents.error) return <>{head}<Problem error={documents.error} /></>;
   const all = documents.data ?? [];
@@ -67,7 +75,7 @@ export function Dashboard() {
 
   return (
     <>
-      {head}
+      <PageHead title={title} note={all.length ? <span className="review-sentence"><ReviewSentence docs={mine} /></span> : undefined} />
       <div className="wrap dash">
         {onboarding === "show" ? (
           <ConnectAgent
@@ -87,9 +95,6 @@ export function Dashboard() {
 
         {all.length > 0 ? (
           <>
-            <Section title="Waiting for your review" count={mine.length}>
-              {mine.length ? <ul className="review-queue">{mine.map((d) => <ReviewRow key={d.id} doc={d} />)}</ul> : <p className="empty">Nothing is waiting for you.</p>}
-            </Section>
             <Section title="In progress">
               {progress.length ? <DocRows docs={progress} /> : <p className="empty">No spec is being written or reviewed right now.</p>}
             </Section>
