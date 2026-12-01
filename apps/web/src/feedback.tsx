@@ -89,7 +89,7 @@ export function FeedbackList() {
               <div className="feedback-head">
                 <Avatar seed={f.author.id} size={24} />
                 <b>{f.author.name}</b>
-                <span className="feedback-kind" data-kind={f.kind}>{KIND_LABEL[f.kind]}</span>
+                <span className="pill" data-tone={f.kind === "problem" ? "peach" : f.kind === "idea" ? "sky" : undefined}>{KIND_LABEL[f.kind]}</span>
                 <small>{ago(f.createdAt)}{f.page ? ` · from ${f.page}` : ""}</small>
               </div>
               <p>{f.body}</p>

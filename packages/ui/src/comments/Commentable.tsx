@@ -31,7 +31,7 @@ export function CommentTools() {
       </button>
       {tools.commentOnSpec ? (
         <button type="button" onClick={tools.commentOnSpec} title="Comment on the whole spec, shown on every tab">
-          On the whole spec
+          <svg viewBox="0 0 16 16" aria-hidden="true" className="c-bubble"><path d="M4.5 1.5h5L13 5v8.5a1 1 0 0 1-1 1H4.5a1 1 0 0 1-1-1v-11a1 1 0 0 1 1-1Z" fill="currentColor" /></svg> On the whole spec
         </button>
       ) : null}
     </div>

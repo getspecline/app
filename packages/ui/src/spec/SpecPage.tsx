@@ -1,4 +1,5 @@
 import { type ReactNode, useState } from "react";
+import { Avatar } from "../app/Avatar";
 import { Dialog } from "../app/Dialog";
 import { Menu } from "../app/Menu";
 import { Button, type DocKind, DocKindBadge, type DocStatus, Field, STATUS_LABEL, StatusPill } from "../app/primitives";
@@ -221,7 +222,9 @@ export function RequestReviewDialog({ people, initial = [], busy, error, onClose
           <legend>Who should review it? Everyone you pick has to approve.</legend>
           {people.map((p) => (
             <label key={p.id}>
-              <input type="checkbox" checked={picked.includes(p.id)} onChange={() => toggle(p.id)} /> {p.name}
+              <input type="checkbox" checked={picked.includes(p.id)} onChange={() => toggle(p.id)} />
+              <Avatar seed={p.id} size={22} />
+              <span>{p.name}</span>
             </label>
           ))}
         </fieldset>

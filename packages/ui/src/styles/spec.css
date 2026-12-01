@@ -13,6 +13,12 @@
 .parts button[aria-pressed="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--ink); }
 .tabs-bar { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--paper) 90%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
 .tabs-bar .tabs { padding-top: 12px; padding-bottom: 12px; }
+/* On a phone the sections scroll sideways in one row, so the sticky bar stays one line tall. */
+@media (max-width: 600px) {
+  .tabs-bar .tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .tabs-bar .tabs::-webkit-scrollbar { display: none; }
+  .tabs-bar .tabs button { flex-shrink: 0; white-space: nowrap; }
+}
 
 /* review */
 .review { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 22px; align-items: center; margin-top: 28px; padding: 20px 24px; border-radius: 18px; background: var(--sky); }
@@ -144,7 +150,7 @@ td:first-child { font-weight: 700; }
 /* stepper: a walkthrough, one step at a time */
 .stepper { background: var(--card); border-radius: 22px; padding: 18px 22px 22px; margin: 18px 0 28px; }
 .stepper:focus-visible { outline: 2px solid var(--ink); }
-.stepper-track { list-style: none; margin: 0 0 18px; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; }
+.stepper .stepper-track { list-style: none; margin: 0 0 18px; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; }
 .stepper-track button { display: flex; gap: 8px; align-items: center; font: 600 14px/1 var(--font); border: 0; background: var(--fog); color: var(--grey); padding: 7px 14px 7px 7px; border-radius: 999px; cursor: pointer; }
 .stepper-track button:hover { color: var(--ink); }
 .stepper-track .stepper-num { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--card); font-size: 12px; font-weight: 800; }
@@ -179,10 +185,10 @@ footer nav a:hover, footer nav button:hover { color: var(--ink); }
 .showcase-index a { color: var(--grey); text-decoration: none; font-weight: 600; font-size: 15px; padding: 4px 0; }
 .showcase-index a:hover { color: var(--ink); }
 .showcase-item { padding: 8px 0 40px; border-bottom: 1px solid var(--line); margin-bottom: 32px; scroll-margin-top: 20px; }
-.showcase-item header { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 20px; align-items: start; }
-.showcase-item h2 { margin: 0; font-weight: 800; font-size: 32px; letter-spacing: -0.035em; }
-.showcase-item header p { grid-column: 1; margin: 0; color: var(--grey); font-weight: 600; max-width: 80ch; }
-.showcase-item header .seg { grid-column: 2; grid-row: 1 / span 2; }
+.showcase-item > header { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 20px; align-items: start; }
+.showcase-item > header > h2 { margin: 0; font-weight: 800; font-size: 32px; letter-spacing: -0.035em; }
+.showcase-item > header > p { grid-column: 1; margin: 0; color: var(--grey); font-weight: 600; max-width: 80ch; }
+.showcase-item > header > .seg { grid-column: 2; grid-row: 1 / span 2; }
 .showcase-item .md > :first-child { margin-top: 20px; }
 .showcase-source { margin: 20px 0 0; padding: 20px 24px; background: var(--card); border-radius: 18px; font: 400 13.5px/1.6 var(--mono); white-space: pre-wrap; overflow-x: auto; }
 

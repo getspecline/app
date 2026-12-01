@@ -21,7 +21,7 @@
 .step[data-st="separate"] { background: transparent; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--lilac-ink) 35%, transparent); }
 .step .top-row { display: flex; justify-content: space-between; align-items: start; }
 .step .num { font-weight: 800; font-size: 46px; line-height: .9; letter-spacing: -0.06em; opacity: .45; }
-.step h4 { margin: auto 0 4px; font-weight: 800; font-size: 21px; letter-spacing: -0.03em; color: var(--ink); }
+.step h4 { margin: 22px 0 4px; font-weight: 800; font-size: 21px; letter-spacing: -0.03em; color: var(--ink); }
 .step p { margin: 0; font-size: 14.5px; line-height: 1.35; font-weight: 600; }
 .step + .step::before { content: ""; position: absolute; left: -12px; top: 50%; width: 10px; height: 2px; background: var(--soft); }
 

@@ -63,8 +63,11 @@ export function DocRow({ doc, detail = "path", lead, depth = 0, children }: { do
           <div className="doc-text">
             <span className="doc-name">
               <DocKindBadge kind={doc.type} />
-              <DocLink doc={doc} />
-              <DocMarks doc={doc} />
+              {/* The marks flow after the title's last word, so they never sit alone under it. */}
+              <span className="doc-name-text">
+                <DocLink doc={doc} />
+                <DocMarks doc={doc} />
+              </span>
             </span>
             {sub ? <small>{sub}</small> : null}
           </div>

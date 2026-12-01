@@ -70,7 +70,7 @@ function HowItWorks() {
       </dl>
 
       <h2 className="group-title">Statuses</h2>
-      <dl className="facts help-statuses">
+      <dl className="facts">
         {STATUSES.map((s) => (
           <div key={s.status}>
             <dt><StatusPill status={s.status} /></dt>
