@@ -1,0 +1,15 @@
+**/node_modules
+**/dist
+**/.turbo
+.git
+**/.env
+**/.env.*
+.claude
+.github
+.playwright-mcp
+design
+docs
+wireframes
+# The lockfile lists spikes/*, so their manifests are needed to install; nothing else from them is.
+spikes/**
+!spikes/*/package.json
