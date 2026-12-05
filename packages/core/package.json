@@ -7,7 +7,9 @@
     ".": "./src/index.ts",
     "./db": "./src/db/index.ts",
     "./schema": "./src/db/schema.ts",
-    "./auth-schema": "./src/db/auth-schema.ts"
+    "./auth-schema": "./src/db/auth-schema.ts",
+    "./migrate": "./src/db/migrate.ts",
+    "./test": "./src/test/db.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
