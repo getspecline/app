@@ -1,13 +1,16 @@
 import { fileURLToPath } from "node:url";
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
-import { MIGRATIONS } from "@specline/core/migrate";
 import * as Layer from "effect/Layer";
 import * as Runtime from "effect/Runtime";
 import { ConfigProblems, readConfig } from "./config.ts";
 import { serverLayer } from "./server.ts";
 
-// Defaults fit a checkout; the image sets WEB_DIR and MIGRATIONS_DIR.
-const defaults = { webDir: fileURLToPath(new URL("../../web/dist", import.meta.url)), migrationsDir: MIGRATIONS };
+// Defaults fit a checkout, from src/main.ts and dist/main.mjs alike; the image sets WEB_DIR and
+// MIGRATIONS_DIR. Not core's MIGRATIONS: bundled, its import.meta.url is this file's.
+const defaults = {
+  webDir: fileURLToPath(new URL("../../web/dist", import.meta.url)),
+  migrationsDir: fileURLToPath(new URL("../../../packages/core/migrations", import.meta.url)),
+};
 
 try {
   const config = readConfig(process.env, defaults);

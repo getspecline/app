@@ -15,7 +15,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "tsx src/db/migrate.ts",
+    "db:migrate": "tsx src/db/migrate-cli.ts",
     "member:add": "tsx src/db/add-member.ts",
     "demo:seed": "tsx src/db/demo-seed.ts",
     "sections:rebuild": "tsx src/db/rebuild-sections.ts"

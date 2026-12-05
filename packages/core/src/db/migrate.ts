@@ -51,9 +51,3 @@ async function refuseNewerSchema(client: Client, folder: string) {
     );
   }
 }
-
-if (import.meta.url === `file://${process.argv[1]}`) {
-  const url = process.env.DATABASE_URL ?? "postgres://specline:specline@localhost:5434/specline";
-  await migrateDatabase(url, process.env.MIGRATIONS_DIR ?? MIGRATIONS);
-  console.log("Migrations applied.");
-}
