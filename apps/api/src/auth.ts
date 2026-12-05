@@ -16,8 +16,8 @@ export interface AuthSettings {
 }
 
 /**
- * Better Auth for people (sessions) and agents (OAuth for MCP clients). Built per request, because
- * on Workers the database connection cannot outlive the request.
+ * Better Auth for people (sessions) and agents (OAuth for MCP clients). Built once per server, over
+ * the server's shared database.
  *
  * Locally people sign in with email and password; Google replaces that when specline is deployed.
  * Anyone can create an account. A new account becomes the person behind the invites for its email

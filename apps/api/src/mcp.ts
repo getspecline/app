@@ -79,8 +79,8 @@ const describeThreads = (slug: string, threads: ReadonlyArray<CommentThread>, op
 };
 
 /**
- * The MCP endpoint. Built per request: tools run against that request's database connection and act
- * for the member the OAuth token belongs to, always marked as "via agent".
+ * The MCP endpoint. Built once over the server's shared database; tools act for the member the
+ * OAuth token belongs to, always marked as "via agent".
  */
 export const makeMcpHandler = (db: Database) =>
   createMcpHandler(
@@ -319,7 +319,7 @@ export const makeMcpHandler = (db: Database) =>
 
     return server;
   },
-  // Answer with plain JSON once the tool has finished, not a stream: the request's database
-  // connection closes as soon as the response is returned.
+  // Answer with plain JSON once the tool has finished: every tool replies in one message, so a stream
+  // would add nothing. Streaming is possible if a tool ever reports progress.
   { responseMode: "json" },
 );
