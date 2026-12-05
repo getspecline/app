@@ -13,6 +13,7 @@ describe("readConfig", () => {
       webDir: "/web",
       migrationsDir: "/migrations",
       demoSignIn: false,
+      mail: null,
       auth: { baseURL: "https://specs.example.com", secret, trustUnverifiedEmails: false },
     });
   });
@@ -53,5 +54,24 @@ describe("readConfig", () => {
   it("trusts unverified emails only on localhost", () => {
     expect(readConfig({ ...valid, TRUST_UNVERIFIED_EMAILS: "true" }, defaults).auth.trustUnverifiedEmails).toBe(false);
     expect(readConfig({ ...valid, BASE_URL: "http://localhost:1337", TRUST_UNVERIFIED_EMAILS: "true" }, defaults).auth.trustUnverifiedEmails).toBe(true);
+  });
+
+  it("reads SMTP settings", () => {
+    const config = readConfig({ ...valid, SMTP_URL: "smtps://user:pass@smtp.example.com", MAIL_FROM: "specline <specs@example.com>" }, defaults);
+    expect(config.mail).toEqual({ url: "smtps://user:pass@smtp.example.com", from: "specline <specs@example.com>" });
+  });
+
+  it("refuses an SMTP_URL that is not an smtp(s) URL", () => {
+    for (const SMTP_URL of ["smtp.example.com", "https://smtp.example.com"]) {
+      expect(() => readConfig({ ...valid, SMTP_URL, MAIL_FROM: "specs@example.com" }, defaults)).toThrow(
+        expect.objectContaining({ problems: ["SMTP_URL must be an smtp:// or smtps:// URL, e.g. smtps://user:password@smtp.example.com."] }),
+      );
+    }
+  });
+
+  it("needs MAIL_FROM with SMTP", () => {
+    expect(() => readConfig({ ...valid, SMTP_URL: "smtp://smtp.example.com" }, defaults)).toThrow(
+      expect.objectContaining({ problems: ["MAIL_FROM is required with SMTP_URL, e.g. specline <specs@example.com>."] }),
+    );
   });
 });

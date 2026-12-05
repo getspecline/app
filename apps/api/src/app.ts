@@ -54,6 +54,7 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import { requireMcpAuth } from "@better-auth/mcp";
 import { type AuthSettings, makeAuth } from "./auth.ts";
+import type { Mailer } from "./mailer.ts";
 import { makeMcpHandler } from "./mcp.ts";
 import { demoOriginAllowed } from "./origins.ts";
 
@@ -102,6 +103,7 @@ export interface AppDeps {
   db: Database;
   settings: AuthSettings;
   demoSignIn: boolean;
+  mailer: Mailer;
 }
 
 /** Every route specline serves except static files: the typed API, auth, MCP, files, health. */

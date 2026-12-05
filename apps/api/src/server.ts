@@ -10,6 +10,7 @@ import * as HttpStaticServer from "effect/http/HttpStaticServer";
 import { Pool } from "pg";
 import { appRoutes } from "./app.ts";
 import type { ServerConfig } from "./config.ts";
+import type { Mailer } from "./mailer.ts";
 
 /**
  * The built web client, with index.html for client-side routes. An unknown /api path is a 404, not the
@@ -23,7 +24,7 @@ const webApp = (root: string) =>
  * specline as a server: migrate, then serve the app and the built web client on one port. On
  * shutdown, requests in flight get up to ten seconds, then the pool closes.
  */
-export const serverLayer = (config: ServerConfig) =>
+export const serverLayer = (config: ServerConfig, mailer: Mailer) =>
   Layer.unwrap(
     Effect.gen(function* () {
       yield* Effect.tryPromise(() => migrateDatabase(config.databaseUrl, config.migrationsDir));
@@ -33,7 +34,7 @@ export const serverLayer = (config: ServerConfig) =>
       );
       // An idle connection Postgres drops (restart, pg_terminate_backend) emits 'error'; unhandled, it kills Node.
       pool.on("error", (error) => console.error("database connection lost:", error.message));
-      const routes = appRoutes({ db: fromPool(pool), settings: config.auth, demoSignIn: config.demoSignIn });
+      const routes = appRoutes({ db: fromPool(pool), settings: config.auth, demoSignIn: config.demoSignIn, mailer });
       return HttpRouter.serve(Layer.mergeAll(routes, webApp(config.webDir))).pipe(
         Layer.provide(NodeHttpServer.layer(createServer, { port: config.port, gracefulShutdownTimeout: "10 seconds" })),
       );

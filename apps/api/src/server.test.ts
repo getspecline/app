@@ -8,6 +8,7 @@ import * as Layer from "effect/Layer";
 import { MIGRATIONS } from "@specline/core/migrate";
 import { emptyDatabase } from "@specline/core/test";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { Mail } from "./mailer.ts";
 import { serverLayer } from "./server.ts";
 
 const freePort = () =>
@@ -25,6 +26,9 @@ const html = { accept: "text/html" };
 const databaseUrl = await emptyDatabase();
 let base = "";
 let fiber: Fiber.Fiber<unknown, unknown>;
+// Emails the server sends, newest last; nothing goes over the network.
+const sent: Mail[] = [];
+const mailer = { send: async (mail: Mail) => void sent.push(mail) };
 
 beforeAll(async () => {
   const webDir = await mkdtemp(join(tmpdir(), "specline-web-"));
@@ -37,9 +41,10 @@ beforeAll(async () => {
     webDir,
     migrationsDir: MIGRATIONS,
     demoSignIn: false,
+    mail: null,
     auth: { baseURL: base, secret: "s".repeat(32), trustUnverifiedEmails: false },
   };
-  fiber = Effect.runFork(Layer.launch(serverLayer(config)));
+  fiber = Effect.runFork(Layer.launch(serverLayer(config, mailer)));
   for (let i = 0; i < 100; i++) {
     const ok = await fetch(`${base}/healthz`).then((r) => r.ok, () => false);
     if (ok) return;

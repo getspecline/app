@@ -9,6 +9,8 @@ export interface ServerConfig {
   migrationsDir: string;
   /** One-click sign-in as a demo member. Local and demo installs only. */
   demoSignIn: boolean;
+  /** SMTP for verification and password-reset emails. Without it, emails go to the log. */
+  mail: { url: string; from: string } | null;
   auth: AuthSettings;
 }
 
@@ -23,6 +25,15 @@ const isHttpUrl = (value: string) => {
   try {
     const { protocol } = new URL(value);
     return protocol === "http:" || protocol === "https:";
+  } catch {
+    return false;
+  }
+};
+
+const isSmtpUrl = (value: string) => {
+  try {
+    const { protocol } = new URL(value);
+    return protocol === "smtp:" || protocol === "smtps:";
   } catch {
     return false;
   }
@@ -44,6 +55,11 @@ export const readConfig = (env: Record<string, string | undefined>, defaults: { 
   // Strict digits: Number() would also accept "", " 80", "1e3" and "0x50".
   const port = env.PORT === undefined ? 3000 : /^\d+$/.test(env.PORT) ? Number(env.PORT) : NaN;
   if (!(port >= 1 && port <= 65535)) problems.push("PORT must be a port number.");
+  const smtpUrl = env.SMTP_URL ?? "";
+  const mailFrom = env.MAIL_FROM ?? "";
+  if (smtpUrl && !isSmtpUrl(smtpUrl)) problems.push("SMTP_URL must be an smtp:// or smtps:// URL, e.g. smtps://user:password@smtp.example.com.");
+  // No default sender: most providers refuse an address they have not verified.
+  if (smtpUrl && !mailFrom) problems.push("MAIL_FROM is required with SMTP_URL, e.g. specline <specs@example.com>.");
   if (problems.length) throw new ConfigProblems(problems);
   return {
     port,
@@ -51,6 +67,7 @@ export const readConfig = (env: Record<string, string | undefined>, defaults: { 
     webDir: env.WEB_DIR || defaults.webDir,
     migrationsDir: env.MIGRATIONS_DIR || defaults.migrationsDir,
     demoSignIn: flag(env.DEMO_SIGN_IN),
+    mail: smtpUrl ? { url: smtpUrl, from: mailFrom } : null,
     auth: { baseURL, secret, trustUnverifiedEmails: trustUnverifiedEmails(flag(env.TRUST_UNVERIFIED_EMAILS), baseURL) },
   };
 };
