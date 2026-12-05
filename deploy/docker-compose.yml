@@ -2,7 +2,7 @@
 #   docker compose up -d
 services:
   specline:
-    image: ${SPECLINE_IMAGE:-ghcr.io/marekhoryna/specline:1}
+    image: ${SPECLINE_IMAGE:-ghcr.io/getspecline/app:1}
     restart: unless-stopped
     env_file: .env
     environment:

@@ -1,6 +1,6 @@
 # Self-hosting specline
 
-specline is one Docker image, `ghcr.io/marekhoryna/specline`, plus Postgres. On start it migrates its database, then serves the web app, the API and the MCP endpoint on one port.
+specline is one Docker image, `ghcr.io/getspecline/app`, plus Postgres. On start it migrates its database, then serves the web app, the API and the MCP endpoint on one port.
 
 ## Requirements
 
@@ -10,8 +10,8 @@ A machine with Docker and Docker Compose. 1 GB of RAM is enough.
 
 ```bash
 mkdir specline && cd specline
-curl -fsSLO https://raw.githubusercontent.com/marekhoryna/specline/main/deploy/docker-compose.yml
-curl -fsSL https://raw.githubusercontent.com/marekhoryna/specline/main/deploy/.env.example -o .env
+curl -fsSLO https://raw.githubusercontent.com/getspecline/app/main/deploy/docker-compose.yml
+curl -fsSL https://raw.githubusercontent.com/getspecline/app/main/deploy/.env.example -o .env
 ```
 
 Fill in `.env`: `BASE_URL`, `BETTER_AUTH_SECRET` (`openssl rand -base64 32`) and `POSTGRES_PASSWORD` (`openssl rand -hex 24`). Then:
@@ -73,7 +73,7 @@ Back up first (below), then:
 docker compose pull && docker compose up -d
 ```
 
-Migrations run on start. Images are tagged `:X.Y.Z`, `:X.Y`, `:X` and `:latest`; the compose file pins `:1`, which takes every update short of a major. Skipping versions is fine. Read the [release notes](https://github.com/marekhoryna/specline/releases) before moving to a new major.
+Migrations run on start. Images are tagged `:X.Y.Z`, `:X.Y`, `:X` and `:latest`; the compose file pins `:1`, which takes every update short of a major. Skipping versions is fine. Read the [release notes](https://github.com/getspecline/app/releases) before moving to a new major.
 
 ## Backup and restore
 
@@ -92,7 +92,7 @@ docker compose up -d
 
 ## Rolling back
 
-Restore the backup taken before the update, set the previous version in `.env` (for example `SPECLINE_IMAGE=ghcr.io/marekhoryna/specline:1.2.3`) and `docker compose up -d`. An older version refuses to start on a database a newer version has migrated, and says so.
+Restore the backup taken before the update, set the previous version in `.env` (for example `SPECLINE_IMAGE=ghcr.io/getspecline/app:1.2.3`) and `docker compose up -d`. An older version refuses to start on a database a newer version has migrated, and says so.
 
 ## Configuration
 
@@ -106,7 +106,7 @@ Restore the backup taken before the update, set the previous version in `.env` (
 | `MAIL_FROM` | Sender of those emails, e.g. `specline <specs@example.com>`. Required with `SMTP_URL`. |
 | `DEMO_SIGN_IN` | `true` adds one-click sign-in as a demo member. Demo installs only. |
 | `SPECLINE_PORT` | Compose only: the host port specline is published on. Default `3000`. |
-| `SPECLINE_IMAGE` | Compose only: the image to run. Default `ghcr.io/marekhoryna/specline:1`. |
+| `SPECLINE_IMAGE` | Compose only: the image to run. Default `ghcr.io/getspecline/app:1`. |
 
 ### External Postgres
 
