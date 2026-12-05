@@ -38,6 +38,33 @@ Then open `BASE_URL` and sign up. Anyone who can reach the address can sign up; 
 
 To expose the port without a proxy anyway (a trusted network, plain http), change the port line in `docker-compose.yml` to `"0.0.0.0:${SPECLINE_PORT:-3000}:3000"` and set `BASE_URL` to the http address people use. Without a proxy no client IP header reaches specline, so sign-in rate limiting cannot tell people apart and treats them as one.
 
+## Email
+
+specline sends two emails: a link to confirm the address after sign-up, and a link to reset a forgotten password. Set an SMTP server in `.env`:
+
+```
+SMTP_URL=smtps://user:password@smtp.example.com
+MAIL_FROM=specline <specs@example.com>
+```
+
+`MAIL_FROM` must be an address your provider lets you send from. Some providers:
+
+- Postmark: `smtp://<server token>:<server token>@smtp.postmarkapp.com:587`
+- Amazon SES: `smtps://<SMTP user>:<SMTP password>@email-smtp.<region>.amazonaws.com:465`, with SMTP credentials made in the SES console
+- Gmail: `smtps://you%40gmail.com:<app password>@smtp.gmail.com:465`, with an [app password](https://myaccount.google.com/apppasswords) written without its spaces. Gmail limits how much you can send a day.
+
+Characters such as `@`, `/` or `:` in the user or password must be percent-encoded (`@` is `%40`).
+
+Without `SMTP_URL`, specline says so when it starts and writes each email to its log instead. To let someone in, find their link and pass it on:
+
+```bash
+docker compose logs specline | grep -A6 "email not sent"
+```
+
+### Inviting people
+
+An admin invites an email in **Settings → Team**. The invited person signs up with that address and follows the link in the confirmation email; they are then in the workspace. Until they confirm, they can sign in and create workspaces of their own, but not join ones they were invited to: anyone can sign up with any address, and the link is the proof it is theirs.
+
 ## Updating
 
 Back up first (below), then:
@@ -75,6 +102,8 @@ Restore the backup taken before the update, set the previous version in `.env` (
 | `BETTER_AUTH_SECRET` | Signs sessions; at least 32 characters. Required. Changing it signs everyone out. |
 | `DATABASE_URL` | Postgres connection string. The compose file points it at its own `postgres` service unless `.env` sets it. |
 | `PORT` | Port the server listens on inside the container. Default `3000`. With compose, change `SPECLINE_PORT` instead. |
+| `SMTP_URL` | SMTP server for email, `smtp://` or `smtps://`, e.g. `smtps://user:password@smtp.example.com`. Without it, emails go to the log. See [Email](#email). |
+| `MAIL_FROM` | Sender of those emails, e.g. `specline <specs@example.com>`. Required with `SMTP_URL`. |
 | `DEMO_SIGN_IN` | `true` adds one-click sign-in as a demo member. Demo installs only. |
 | `SPECLINE_PORT` | Compose only: the host port specline is published on. Default `3000`. |
 | `SPECLINE_IMAGE` | Compose only: the image to run. Default `ghcr.io/marekhoryna/specline:1`. |

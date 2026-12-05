@@ -46,7 +46,7 @@ Specline runs anywhere as a single Docker image: self-hosted now, and later our 
 - **First release** must be v1.0.0 or later, since 0.x gets no `:X` tag; pre-releases get only their own tag. The GHCR package is made public once, after the first publish.
 - **Release notes** are GitHub Releases, generated from the changelog when a `v*` tag is pushed.
 
-**Rule for us: migrations are expand-then-contract.** A release may only add schema the previous release can ignore (new tables, nullable or defaulted columns). Dropping or renaming happens a release later, once no running version reads it. This lets an old and a new container overlap during a rolling update (ours, or a self-hoster on Kubernetes) with no downtime, and keeps a failed rollout recoverable by redeploying the previous image.
+**Rule for us: migrations are expand-then-contract.** A release may only add schema the previous release can ignore (new tables, nullable or defaulted columns). Dropping or renaming happens a release later, once no running version reads it. This lets an old and a new container overlap during a rolling update (ours, or a self-hoster on Kubernetes) with no downtime. It does not make redeploying the previous image a rollback: once the new one has migrated, the downgrade guard (kept strict) stops the previous image from starting. Rollback is restoring the backup taken before the update.
 
 **Our hosted version** deploys the same image on merge to `main`, rolling, behind the health check.
 

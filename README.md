@@ -45,7 +45,7 @@ To add someone to an existing workspace, an admin invites their email in **Setti
 pnpm --filter @specline/core member:add demo someone@example.com "Their Name" member
 ```
 
-They are in the workspace as soon as they create an account with that email. An invite is only linked to an account whose email is proven. Email and password proves nothing, so locally `TRUST_UNVERIFIED_EMAILS=true` in `.env` links them anyway; never turn that on for a real deployment.
+They are in the workspace once they create an account with that email and follow the link in the confirmation email. Locally there is no SMTP, so the server writes each email, with its link, to its log. `TRUST_UNVERIFIED_EMAILS=true` in `.env` links invites without confirming; it works only on localhost.
 
 To work on the web app with hot reload, keep `pnpm dev` running and start `pnpm --filter @specline/web dev:vite`, then open http://localhost:5173; it sends API, auth, MCP and file requests to the server.
 
@@ -75,6 +75,16 @@ What agents are told lives in `packages/contract/src/guide.ts`: a short version 
 A spec is Markdown in three parts. Design has the tabs Summary, Behaviour, Decisions, Requirements and Use Cases; Implementation has Architecture, Data, Behaviour, Edge Cases and Security; Instructions is one document for the agent that builds it. On top of GitHub-flavoured Markdown, specline draws diagrams (steps, concept, system, sequence and data templates, marked with `:::new`, `:::changed`, `:::separate` and `:::unchanged`), cards, before-and-after rows, question and decision cards, grouped tables as tabs, screen viewers, callouts and status labels.
 
 Every element, with the Markdown that makes it, is listed once in `packages/contract/src/elements.ts`. The agent guide (`packages/contract/src/guide.ts`, read through `get_guide` and in Settings → Agents) is built from it, and the unlinked page `/_components` draws each one.
+
+## Changing the database
+
+Edit `packages/core/src/db/schema.ts`, then generate the migration:
+
+```bash
+pnpm --filter @specline/core db:generate
+```
+
+Migrations are expand-then-contract. A release may only add what the previous release can ignore: new tables, nullable or defaulted columns. Dropping or renaming waits a release, until no running version reads it. Old and new containers then overlap safely during an update.
 
 ## Layout
 
