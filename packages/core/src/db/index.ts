@@ -5,7 +5,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
-import { Client } from "pg";
+import { Client, Pool } from "pg";
 import * as schema from "./schema.ts";
 
 export { schema };
@@ -15,10 +15,7 @@ export type Database = PgDatabase<NodePgQueryResultHKT, typeof schema>;
 
 export class Db extends Context.Service<Db, Database>()("specline/Db") {}
 
-/**
- * One connection for the lifetime of the scope. On Workers a pooled client must not outlive a
- * request, so the Worker builds this layer per request; tests build it once per file.
- */
+/** One connection for the lifetime of the scope, for tests and scripts. */
 export const layer = (connectionString: string): Layer.Layer<Db> =>
   Layer.effect(
     Db,
@@ -31,6 +28,12 @@ export const layer = (connectionString: string): Layer.Layer<Db> =>
       (client) => Effect.promise(() => client.end()),
     ).pipe(Effect.map((client) => drizzle(client, { schema }) as Database)),
   );
+
+/**
+ * A database over a pool, for a long-running server: each query borrows a connection and a
+ * transaction holds one until it ends. Build it once and share it.
+ */
+export const fromPool = (pool: Pool): Database => drizzle(pool, { schema }) as Database;
 
 /** Runs one query. Database failures are treated as defects: they are bugs or outages, not outcomes. */
 export const query = <A>(run: (db: Database) => Promise<A>): Effect.Effect<A, never, Db> =>
