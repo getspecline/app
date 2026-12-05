@@ -19,7 +19,7 @@ export interface AuthSettings {
  * Better Auth for people (sessions) and agents (OAuth for MCP clients). Built once per server, over
  * the server's shared database.
  *
- * Locally people sign in with email and password; Google replaces that when specline is deployed.
+ * People sign in with email and password; other sign-in methods come later.
  * Anyone can create an account. A new account becomes the person behind the invites for its email
  * only when that email is proven (see `trustUnverifiedEmails`).
  */

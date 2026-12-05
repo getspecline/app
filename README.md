@@ -1,11 +1,11 @@
 # specline
 GitHub/Linear for product specifications and research
 
-Proof of concept. Agents write specs over MCP, people read and approve them in the web app. Everything runs locally; no cloud account is needed yet.
+Proof of concept. Agents write specs over MCP, people read and approve them in the web app. It runs as one Node server with Postgres; to run your own, see `docs/self-hosting.md`.
 
 ## Run it locally
 
-Needs Docker, pnpm 10 and Bun 1.3 (Alchemy's CLI runs under Bun; it refuses Node 22.21).
+Needs Docker, pnpm 10 and Node 22.18 or newer (the image uses Node 24).
 
 ```bash
 pnpm install
@@ -15,37 +15,29 @@ pnpm install
 cp .env.example .env
 ```
 
-Put a random value in `BETTER_AUTH_SECRET` (`openssl rand -base64 32`). Then start Postgres and create the tables:
+Put a random value in `BETTER_AUTH_SECRET` (`openssl rand -base64 32`). Then start Postgres:
 
 ```bash
 pnpm db:up
 ```
 
 ```bash
-pnpm --filter @specline/core db:migrate
-```
-
-Build the web app, then start the Worker:
-
-```bash
-pnpm --filter @specline/web build
-```
-
-```bash
 pnpm dev
 ```
 
+It builds the web app, starts the server and keeps both up to date as you edit: the web app is rebuilt and the server restarted on every change. The server creates and updates the tables when it starts. On the first run the page may answer 404 for a moment, until the first web build finishes.
+
 Open http://localhost:1337 and click **Continue as demo user**. It lands in the demo user's workspace, at `/demo` on a new database. The workspace starts empty; the dashboard walks you through connecting your agent. The demo button shows only while `DEMO_SIGN_IN=true` is in `.env`; never turn that on for a real workspace.
 
-To use a named address instead of a port, start the Worker with `pnpm dev:named` in place of `pnpm dev`:
+To use a named address instead of a port, start it with `pnpm dev:named` in place of `pnpm dev`:
 
 ```bash
 pnpm dev:named
 ```
 
-It runs the same Worker behind [portless](https://github.com/vercel-labs/portless) (installed with `pnpm install`) at https://specline.localhost, and that address replaces `BASE_URL` for the run. The first time, portless asks for your password once to trust its local certificate and listen on port 443; nothing else to set up, since any `*.localhost` name points at this machine. Agents then connect to `https://specline.localhost/mcp`, and `bun scripts/mcp-smoke.ts https://specline.localhost` runs the smoke test against it.
+It runs the same server behind [portless](https://github.com/vercel-labs/portless) (installed with `pnpm install`) at https://specline.localhost, and that address replaces `BASE_URL` for the run. The first time, portless asks for your password once to trust its local certificate and listen on port 443; nothing else to set up, since any `*.localhost` name points at this machine. Agents then connect to `https://specline.localhost/mcp`, and `node scripts/mcp-smoke.ts https://specline.localhost` runs the smoke test against it.
 
-Anyone can create an account on the sign-in page and then create a workspace of their own; one account can be in several workspaces and switches between them from the account menu. Each workspace has its own address (`/acme/...`), people, specs, files and agents, and nothing is shared between workspaces. Locally an account is email and password; Google replaces it when specline is deployed.
+Anyone can create an account on the sign-in page and then create a workspace of their own; one account can be in several workspaces and switches between them from the account menu. Each workspace has its own address (`/acme/...`), people, specs, files and agents, and nothing is shared between workspaces. An account signs in with email and password; other sign-in methods come later.
 
 To add someone to an existing workspace, an admin invites their email in **Settings → Team**, or from the command line with the workspace's address first:
 
@@ -55,7 +47,7 @@ pnpm --filter @specline/core member:add demo someone@example.com "Their Name" me
 
 They are in the workspace as soon as they create an account with that email. An invite is only linked to an account whose email is proven. Email and password proves nothing, so locally `TRUST_UNVERIFIED_EMAILS=true` in `.env` links them anyway; never turn that on for a real deployment.
 
-After changing the web app, rebuild it and restart `pnpm dev`: the Worker reads the built files when it starts. To work on it with hot reload instead, keep `pnpm dev` running and start `pnpm --filter @specline/web dev:vite`, then open http://localhost:5173; it sends API, auth, MCP and file requests to the Worker.
+To work on the web app with hot reload, keep `pnpm dev` running and start `pnpm --filter @specline/web dev:vite`, then open http://localhost:5173; it sends API, auth, MCP and file requests to the server.
 
 ## Connect an agent
 
@@ -76,7 +68,7 @@ The commands and their sources live in `apps/web/src/agents.ts`. The first time 
 
 What agents are told lives in `packages/contract/src/guide.ts`: a short version is sent as the MCP server's instructions, and the full guide (workflow, file format, how to write each part, an example) comes from the `get_guide` tool. Claude Code also gets a `/mcp__specline__write_spec` command.
 
-`bun scripts/mcp-smoke.ts` runs the whole flow from a script as the demo user and calls every tool. It leaves an "Account nicknames" spec behind.
+`node scripts/mcp-smoke.ts` runs the whole flow from a script as the demo user and calls every tool. It leaves an "Account nicknames" spec behind.
 
 ## What a spec can contain
 
@@ -88,8 +80,7 @@ Every element, with the Markdown that makes it, is listed once in `packages/cont
 
 | Path | What |
 | --- | --- |
-| `alchemy.run.ts` | Infrastructure: the Worker and a Hyperdrive connection (local Postgres for now) |
-| `apps/api` | The Worker: typed JSON API (Effect), Better Auth, MCP endpoint |
+| `apps/api` | The server: typed JSON API (Effect), Better Auth, MCP endpoint, the built web app |
 | `apps/web` | React app: routes, pages and data fetching for the dashboard (with connecting an agent), specs, spec page with review, settings (team and agents), sign-in, consent |
 | `packages/contract` | Effect schemas, errors and the HTTP API definition shared by API and web |
 | `packages/core` | Product rules and database (Drizzle, Postgres), with tests against real Postgres |

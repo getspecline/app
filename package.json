@@ -3,12 +3,13 @@
   "private": true,
   "packageManager": "pnpm@10.28.1",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.18"
   },
   "scripts": {
     "build": "turbo run build",
-    "dev": "bun node_modules/alchemy/bin/cli.js dev",
-    "dev:named": "bun node_modules/portless/dist/cli.js specline bun node_modules/alchemy/bin/cli.js dev",
+    "dev": "turbo run dev --filter=@specline/web --filter=@specline/api",
+    "dev:named": "portless specline pnpm dev",
+    "start": "pnpm --filter @specline/api start",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "lint": "oxlint",
@@ -18,11 +19,6 @@
     "oxlint": "1.95.0",
     "turbo": "2.11.13",
     "typescript": "7.0.2",
-    "alchemy": "2.0.0-beta.87",
-    "@alchemy.run/cloudflare": "2.0.0-beta.87",
-    "effect": "4.1.6",
-    "@effect/platform-bun": "4.1.6",
-    "@effect/platform-node": "4.1.6",
     "portless": "0.18.1"
   }
 }

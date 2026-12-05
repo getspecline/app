@@ -7,7 +7,7 @@ import { coverWithSplash } from "../splash";
 import { AuthLayout, Field } from "@specline/ui";
 
 /**
- * Sign in. Locally this is email and password; Google replaces it when specline is deployed.
+ * Sign in with email and password; other sign-in methods come later.
  * Agents connecting over MCP are sent here too, and continue to the consent page afterwards.
  */
 export function Login() {

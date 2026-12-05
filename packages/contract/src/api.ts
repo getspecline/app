@@ -322,7 +322,7 @@ export const RenameWorkspace = HttpApiEndpoint.post("renameWorkspace", "/api/wor
 
 export class WorkspacesGroup extends HttpApiGroup.make("workspaces").add(CreateWorkspace).add(RenameWorkspace) {}
 
-/** The JSON API the web app calls. The Worker implements it; the web app derives a typed client from it. */
+/** The JSON API the web app calls. The server implements it; the web app derives a typed client from it. */
 // ---------- Feedback ----------
 
 /** Anyone in the workspace, not agents: an idea, a problem or anything else, with the page it was sent from. */

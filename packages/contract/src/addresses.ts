@@ -1,5 +1,5 @@
 /**
- * First path segments the web app and the Worker use themselves: its pages, its API and old
+ * First path segments the web app and the server use themselves: its pages, its API and old
  * addresses. None of them is a workspace's address. Core reserves them; the web reads them to tell
  * a workspace page from its own.
  */

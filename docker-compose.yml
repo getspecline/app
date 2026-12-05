@@ -1,4 +1,4 @@
-# Local Postgres for development and tests. Neon replaces it when specline is deployed.
+# Local Postgres for development and tests. Self-hosted installs use deploy/docker-compose.yml.
 services:
   postgres:
     image: postgres:18

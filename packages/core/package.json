@@ -15,10 +15,10 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "bun src/db/migrate.ts",
-    "member:add": "bun src/db/add-member.ts",
-    "demo:seed": "bun src/db/demo-seed.ts",
-    "sections:rebuild": "bun src/db/rebuild-sections.ts"
+    "db:migrate": "tsx src/db/migrate.ts",
+    "member:add": "tsx src/db/add-member.ts",
+    "demo:seed": "tsx src/db/demo-seed.ts",
+    "sections:rebuild": "tsx src/db/rebuild-sections.ts"
   },
   "dependencies": {
     "@specline/contract": "workspace:*",
@@ -31,6 +31,7 @@
     "@types/node": "22.20.7",
     "@types/pg": "8.23.1",
     "drizzle-kit": "0.31.11",
+    "tsx": "4.23.15",
     "typescript": "7.0.2",
     "vitest": "5.1.2"
   }
