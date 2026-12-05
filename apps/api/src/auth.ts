@@ -2,10 +2,12 @@ import { mcp } from "@better-auth/mcp";
 import { linkProvenInvites } from "@specline/core";
 import { type Database, Db } from "@specline/core/db";
 import { betterAuth } from "better-auth";
+import { APIError } from "better-auth/api";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { jwt } from "better-auth/plugins";
 import * as Effect from "effect/Effect";
 import * as authSchema from "@specline/core/auth-schema";
+import type { Mail, Mailer } from "./mailer.ts";
 
 export interface AuthSettings {
   /** The public origin, e.g. http://localhost:1337. Issuer, cookies and the MCP resource derive from it. */
@@ -20,15 +22,55 @@ export interface AuthSettings {
  * the server's shared database.
  *
  * People sign in with email and password; other sign-in methods come later.
- * Anyone can create an account. A new account becomes the person behind the invites for its email
- * only when that email is proven (see `trustUnverifiedEmails`).
+ * Anyone can create an account and sign in straight away. A new account becomes the person behind
+ * the invites for its email only when that email is proven: once they follow the link mailed at
+ * sign-up while signed in to that account (or at once, see `trustUnverifiedEmails`).
  */
-export const makeAuth = (db: Database, settings: AuthSettings) =>
-  betterAuth({
+export const makeAuth = (db: Database, settings: AuthSettings, mailer: Mailer) => {
+  const linkInvites = (user: { id: string; email: string; emailVerified: boolean }) =>
+    Effect.runPromise(Effect.provideService(linkProvenInvites(user, settings), Db, db));
+  /**
+   * Sent without waiting: a slow SMTP server does not hold up the request, and the answer comes as
+   * fast whether or not the account exists.
+   */
+  const sendLater = (mail: Mail) => void mailer.send(mail).catch((error: Error) => console.error("email failed:", error.message));
+  // Set once Better Auth is built below; the hooks that use it run only on requests, after that.
+  let sessionUserId = async (_headers: Headers): Promise<string | undefined> => undefined;
+
+  const auth = betterAuth({
     baseURL: settings.baseURL,
     secret: settings.secret,
     database: drizzleAdapter(db, { provider: "pg", schema: authSchema }),
     emailAndPassword: { enabled: true, autoSignIn: true },
+    emailVerification: {
+      sendOnSignUp: true,
+      autoSignInAfterVerification: true,
+      sendVerificationEmail: async ({ user, url }, request) => {
+        const mail = {
+          to: user.email,
+          subject: "Confirm your email for specline",
+          text: `Confirm your email address for specline:\n\n${url}\n\nConfirming lets you join the workspaces you are invited to. If you did not create a specline account, ignore this email.`,
+        };
+        // Asked for again by the person: wait, so they hear if it failed.
+        if (request && new URL(request.url).pathname.endsWith("/send-verification-email")) return mailer.send(mail);
+        sendLater(mail);
+      },
+      /**
+       * Anyone can sign up with someone else's address, and the link verifies whichever account holds
+       * it. So it counts only for the account's own session: otherwise a squatter's account would be
+       * verified by the owner's click. Anyone else is sent to sign in, then back to the link.
+       */
+      beforeEmailVerification: async (user, request) => {
+        if (request && (await sessionUserId(request.headers)) === user.id) return;
+        const { pathname, search } = new URL(request?.url ?? "/", settings.baseURL);
+        throw new APIError(
+          "FOUND",
+          { message: "Sign in to confirm your email." },
+          { location: `/login?${new URLSearchParams({ verify: "1", next: pathname + search })}` },
+        );
+      },
+      afterEmailVerification: (user) => linkInvites(user).then(() => undefined),
+    },
     // The MCP plugin issues tokens itself; the JWT plugin's own token endpoint must stay off.
     disabledPaths: ["/token"],
     plugins: [
@@ -46,11 +88,14 @@ export const makeAuth = (db: Database, settings: AuthSettings) =>
       user: {
         create: {
           after: async (user) => {
-            await Effect.runPromise(Effect.provideService(linkProvenInvites(user, settings), Db, db));
+            await linkInvites(user);
           },
         },
       },
     },
   });
+  sessionUserId = async (headers) => (await auth.api.getSession({ headers }))?.user.id;
+  return auth;
+};
 
 export type Auth = ReturnType<typeof makeAuth>;

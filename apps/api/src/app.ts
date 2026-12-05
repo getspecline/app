@@ -42,7 +42,7 @@ import {
   withdrawReview,
 } from "@specline/core";
 import { type Database, Db } from "@specline/core/db";
-import { oauthClient } from "@specline/core/auth-schema";
+import { oauthClient, user as authUser } from "@specline/core/auth-schema";
 import { eq, sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -107,19 +107,20 @@ export interface AppDeps {
 }
 
 /** Every route specline serves except static files: the typed API, auth, MCP, files, health. */
-export const appRoutes = ({ db, settings, demoSignIn }: AppDeps) => {
-  const auth = makeAuth(db, settings);
+export const appRoutes = ({ db, settings, demoSignIn, mailer }: AppDeps) => {
+  // The demo address has no inbox.
+  const auth = makeAuth(db, settings, { send: (mail) => (mail.to === DEMO_MEMBER.email ? Promise.resolve() : mailer.send(mail)) });
   const mcp = makeMcpHandler(db);
   const run = runWith(db);
 
   /** Runs a core effect for the signed-in account behind the current request, in no workspace. */
-  const asUser = <A, E>(use: (user: { id: string; name: string; email: string }, request: HttpServerRequest.HttpServerRequest) => Effect.Effect<A, E, Db>) =>
+  const asUser = <A, E>(use: (user: { id: string; name: string; email: string; emailVerified: boolean }, request: HttpServerRequest.HttpServerRequest) => Effect.Effect<A, E, Db>) =>
     Effect.gen(function* () {
       const request = yield* HttpServerRequest.HttpServerRequest;
       const session = yield* Effect.promise(() => auth.api.getSession({ headers: new Headers(request.headers as Record<string, string>) }));
       if (!session) return yield* new HttpApiError.Unauthorized({});
-      const { id, name, email } = session.user;
-      return yield* use({ id, name, email }, request);
+      const { id, name, email, emailVerified } = session.user;
+      return yield* use({ id, name, email, emailVerified }, request);
     }).pipe(Effect.provideService(Db, db));
 
   /**
@@ -140,7 +141,7 @@ export const appRoutes = ({ db, settings, demoSignIn }: AppDeps) => {
   const documents = HttpApiBuilder.group(Api, "documents", (handlers) =>
     handlers
       .handle("me", () =>
-        asUser((user) => Effect.map(membershipsOf(user.id), (workspaces) => ({ name: user.name, email: user.email, workspaces }) satisfies Me)),
+        asUser((user) => Effect.map(membershipsOf(user.id), (workspaces) => ({ name: user.name, email: user.email, emailVerified: user.emailVerified, workspaces }) satisfies Me)),
       )
       .handle("list", () => asMember((actor) => listDocuments(actor)))
       .handle("updateFields", ({ params, payload }) => asMember((actor) => updateFields(actor, params.id, payload)))
@@ -245,10 +246,11 @@ export const appRoutes = ({ db, settings, demoSignIn }: AppDeps) => {
     const body = { email: DEMO_MEMBER.email, password: await demoPassword(settings.secret) };
     const signedIn = await auth.api.signInEmail({ body, headers: request.headers, asResponse: true });
     const response = signedIn.ok ? signedIn : await auth.api.signUpEmail({ body: { ...body, name: DEMO_MEMBER.name }, headers: request.headers, asResponse: true });
-    // The demo email is never verified, so sign-up links its invite only when unverified emails are
-    // trusted. The demo invite and the account's password are the server's own: link it here.
+    // The demo address, its invite and the account's password are the server's own, so it vouches for
+    // the address: mark it verified and link the invite here, as following a mailed link would.
     if (response.ok) {
       const { user } = (await response.clone().json()) as { user: { id: string } };
+      await db.update(authUser).set({ emailVerified: true }).where(eq(authUser.id, user.id));
       await run(linkInvites(user.id, DEMO_MEMBER.email));
     }
     return response;

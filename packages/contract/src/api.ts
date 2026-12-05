@@ -36,7 +36,8 @@ import {
 export const WORKSPACE_HEADER = "x-specline-workspace";
 
 /** The signed-in account and the workspaces it is in. Needs no workspace header. */
-export const Me = Schema.Struct({ name: Schema.String, email: Schema.String, workspaces: Schema.Array(Membership) });
+/** `emailVerified`: the account followed the link mailed to it; only then does it join the workspaces it is invited to. */
+export const Me = Schema.Struct({ name: Schema.String, email: Schema.String, emailVerified: Schema.Boolean, workspaces: Schema.Array(Membership) });
 export type Me = typeof Me.Type;
 
 const IdParams = Schema.Struct({ id: Schema.String });

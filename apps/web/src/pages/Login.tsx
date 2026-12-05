@@ -11,7 +11,8 @@ import { AuthLayout, Field } from "@specline/ui";
  * Agents connecting over MCP are sent here too, and continue to the consent page afterwards.
  */
 export function Login() {
-  const search = useSearch({ strict: false }) as { next?: string };
+  // `verify`: sent here from an email confirmation link, which `next` goes back to once signed in.
+  const search = useSearch({ strict: false }) as { next?: string; verify?: string };
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -72,6 +73,7 @@ export function Login() {
   return (
     <AuthLayout headline={<>Specs your agents write.<br />Decisions <em>people</em> make.</>}>
       <h1>{creating ? "Create your account" : "Sign in"}</h1>
+      {search.verify && !creating ? <p className="auth-note">Sign in to confirm your email.</p> : null}
       {creating ? <p className="auth-note">Create an account, then create a workspace or join one you were invited to.</p> : null}
       {demo.data?.enabled ? (
         <div className="auth-demo">
