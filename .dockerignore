@@ -7,8 +7,10 @@
 .claude
 .github
 .playwright-mcp
+deploy
 design
 docs
+infra
 wireframes
 # The lockfile lists spikes/*, so their manifests are needed to install; nothing else from them is.
 spikes/**

@@ -8,3 +8,15 @@ dist/
 !.env.example
 *.log
 .playwright-mcp/
+
+# OpenTofu / Terraform
+infra/.terraform/
+infra/.terraform.lock.hcl
+infra/*.tfstate
+infra/*.tfstate.*
+infra/*.tfvars
+!infra/*.tfvars.example
+infra/backend.r2.hcl
+
+# Kamal secrets
+deploy/kamal/.kamal/secrets

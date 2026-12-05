@@ -1,0 +1,73 @@
+# Kamal 2 deployment configuration for Specline.
+# Run from deploy/kamal/:
+#   kamal setup    # first-time setup (proxy, postgres accessory, app)
+#   kamal deploy   # zero-downtime deploy
+#
+# Required shell/CI env vars:
+#   SPECLINE_HOST    - VPS IPv4 from `tofu output -raw server_ipv4`
+#   SPECLINE_DOMAIN  - Public hostname from `tofu output -raw app_domain` (e.g. app.example.com)
+# Optional:
+#   SPECLINE_ARCH    - amd64 (default, for Hetzner CPX/CX) or arm64 (for Hetzner CAX)
+#   GHCR_USERNAME    - GitHub username for GHCR (default: marekhoryna)
+#   MAIL_FROM        - Email sender, e.g. "specline <specs@example.com>" (required if SMTP_URL is set)
+
+service: specline
+
+image: <%= ENV.fetch("KAMAL_IMAGE", "ghcr.io/getspecline/app") %>
+
+servers:
+  web:
+    - <%= ENV.fetch("SPECLINE_HOST") %>
+
+ssh:
+  user: deploy
+
+proxy:
+  ssl: true
+  host: <%= ENV.fetch("SPECLINE_DOMAIN") %>
+  app_port: 3000
+  # Forward client IP headers so sign-in rate limiting can distinguish users.
+  forward_headers: true
+  healthcheck:
+    path: /healthz
+    interval: 3
+    timeout: 5
+
+# Specline drains in-flight requests for up to 10s, then closes its database pool.
+drain_timeout: 15
+
+registry:
+  server: ghcr.io
+  username: <%= ENV.fetch("GHCR_USERNAME", "marekhoryna") %>
+  password:
+    - KAMAL_REGISTRY_PASSWORD
+
+builder:
+  arch: <%= ENV.fetch("SPECLINE_ARCH", "amd64") %>
+  context: ../..
+  dockerfile: ../../Dockerfile
+
+env:
+  clear:
+    BASE_URL: https://<%= ENV.fetch("SPECLINE_DOMAIN") %>
+    PORT: 3000
+    MAIL_FROM: <%= ENV.fetch("MAIL_FROM", "") %>
+  secret:
+    - BETTER_AUTH_SECRET
+    - DATABASE_URL
+    - SMTP_URL
+
+accessories:
+  postgres:
+    image: postgres:18
+    host: <%= ENV.fetch("SPECLINE_HOST") %>
+    # No host port mapping: Postgres stays private on the internal `kamal` Docker network
+    # and is reachable directly as `specline-postgres:5432` (no transaction-mode pooler).
+    env:
+      clear:
+        POSTGRES_USER: specline
+        POSTGRES_DB: specline
+      secret:
+        - POSTGRES_PASSWORD
+    directories:
+      - data:/var/lib/postgresql

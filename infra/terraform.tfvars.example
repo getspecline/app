@@ -1,0 +1,20 @@
+# Copy to terraform.tfvars (gitignored) and fill in your values,
+# or pass sensitive values via TF_VAR_hcloud_token and TF_VAR_cloudflare_api_token.
+
+cloudflare_zone_id = "your-cloudflare-zone-id"
+domain             = "example.com"
+app_subdomain      = "app"
+
+# Later, when adding marketing web (apex) and admin on the same VPS:
+# extra_subdomains = ["@", "admin"]
+
+ssh_public_key = "ssh-ed25519 AAAA... you@example.com"
+
+# Server sizing (Hetzner)
+server_name     = "specline-prod"
+server_type     = "cpx21" # 3 vCPU, 4 GB RAM (x86_64); or "cax11" for arm64
+server_location = "fsn1"  # fsn1, nbg1, hel1, ash, hil
+enable_backups  = true
+
+# Optional: set > 0 (e.g. 20) to attach a dedicated Hetzner Volume for Postgres
+postgres_volume_size_gb = 0

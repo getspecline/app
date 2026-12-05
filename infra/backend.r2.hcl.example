@@ -1,0 +1,14 @@
+# Copy to backend.r2.hcl (gitignored) to store OpenTofu state in Cloudflare R2.
+# Uncomment the `backend "s3"` block in versions.tf, then run:
+#   tofu init -backend-config=backend.r2.hcl
+
+bucket = "specline-tofu-state"
+key    = "prod/terraform.tfstate"
+
+endpoints = {
+  s3 = "https://<CLOUDFLARE_ACCOUNT_ID>.r2.cloudflarestorage.com"
+}
+
+# Or export AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY in your shell/CI instead:
+access_key = "<R2_ACCESS_KEY_ID>"
+secret_key = "<R2_SECRET_ACCESS_KEY>"
