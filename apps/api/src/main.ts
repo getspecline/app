@@ -1,0 +1,23 @@
+import { fileURLToPath } from "node:url";
+import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
+import { MIGRATIONS } from "@specline/core/migrate";
+import * as Layer from "effect/Layer";
+import * as Runtime from "effect/Runtime";
+import { ConfigProblems, readConfig } from "./config.ts";
+import { serverLayer } from "./server.ts";
+
+// Defaults fit a checkout; the image sets WEB_DIR and MIGRATIONS_DIR.
+const defaults = { webDir: fileURLToPath(new URL("../../web/dist", import.meta.url)), migrationsDir: MIGRATIONS };
+
+try {
+  const config = readConfig(process.env, defaults);
+  console.log(`specline ${process.env.SPECLINE_VERSION ?? "dev"} starting on :${config.port}, serving ${config.auth.baseURL}`);
+  // Interrupted on SIGTERM/SIGINT: the server drains, then the pool closes. That is a clean stop, so
+  // exit 0 rather than the default 130 for an interruption.
+  const teardown: Runtime.Teardown = (exit, onExit) => Runtime.defaultTeardown(exit, (code) => onExit(code === 130 ? 0 : code));
+  NodeRuntime.runMain(Layer.launch(serverLayer(config)), { teardown });
+} catch (error) {
+  if (!(error instanceof ConfigProblems)) throw error;
+  console.error(error.message);
+  process.exit(1);
+}
