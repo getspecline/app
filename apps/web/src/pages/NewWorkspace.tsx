@@ -4,7 +4,7 @@ import { useState } from "react";
 import { call } from "../api";
 import { safeNext } from "../next";
 import { rememberWorkspace } from "../workspace";
-import { useMe, useSignInRedirect } from "./Layout";
+import { useMe, useSignInRedirect, VerifyEmailNote } from "./Layout";
 
 /**
  * `next` is kept only as a path on this site; anything a browser could read as another site is
@@ -42,6 +42,7 @@ export function NewWorkspace() {
   return (
     <AuthLayout headline={<>Specs your agents write.<br />Decisions <em>people</em> make.</>}>
       <h1>Create your workspace</h1>
+      <VerifyEmailNote />
       <form
         className="form"
         onSubmit={(e) => {

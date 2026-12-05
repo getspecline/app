@@ -456,6 +456,8 @@ label { display: grid; gap: 6px; font-weight: 700; font-size: 14px; }
 .auth-panel h1 { margin: 0; font-weight: 800; font-size: clamp(36px, 3.4vw, 54px); line-height: .98; letter-spacing: -0.045em; overflow-wrap: anywhere; }
 .auth-note { margin: 0; color: var(--grey); font-weight: 600; }
 .auth-note.small { font-size: 13.5px; }
+.verify-note .link-button { font-size: inherit; }
+.wrap > .verify-note { padding-top: 14px; }
 .auth-demo { display: grid; gap: 8px; padding: 6px 0 20px; border-bottom: 1px solid var(--line); }
 .auth-demo small { color: var(--grey); font-weight: 600; font-size: 13.5px; }
 .auth-demo .btn, .auth-panel .form .btn, .auth-panel > .actions .btn { width: 100%; }

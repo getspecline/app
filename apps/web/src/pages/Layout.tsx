@@ -84,6 +84,30 @@ function WorkspaceSwitch({ current, others }: { current: WorkspaceRef; others: W
   );
 }
 
+/**
+ * Until the account confirms its email: one quiet line, with a way to send the link again. The
+ * demo account is verified by the server, so it never sees this.
+ */
+export function VerifyEmailNote() {
+  const me = useMe();
+  const [state, setState] = useState<"idle" | "sending" | "sent" | "failed">("idle");
+  if (!me.data || me.data.emailVerified) return null;
+  const { email } = me.data;
+  const resend = async () => {
+    setState("sending");
+    const result = await authClient.sendVerificationEmail({ email, callbackURL: "/" });
+    setState(result.error ? "failed" : "sent");
+  };
+  return (
+    <p className="auth-note small verify-note">
+      Confirm your email: we sent a link to {email}. It lets you join workspaces you're invited to.{" "}
+      {state === "sent" ? "Sent." : state === "failed" ? "Could not send it, try again later." : (
+        <button type="button" className="link-button" disabled={state === "sending"} onClick={() => void resend()}>Resend</button>
+      )}
+    </p>
+  );
+}
+
 /** The top bar around every page of a workspace. Signed-out visitors go to the sign-in page. */
 export function Layout() {
   const me = useMe();
@@ -134,6 +158,7 @@ export function Layout() {
         }
       />
       <FeedbackDialog open={feedback} onClose={() => setFeedback(false)} />
+      <div className="wrap"><VerifyEmailNote /></div>
       {/* A new address fades its page in under the top bar, which stays as it is. */}
       <div className="page" key={pathname}>
         <Outlet />
