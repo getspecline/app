@@ -1,0 +1,36 @@
+# specline and its database. Copy .env.example to .env next to this file, fill it in, then:
+#   docker compose up -d
+services:
+  specline:
+    image: ${SPECLINE_IMAGE:-ghcr.io/marekhoryna/specline:1}
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # The bundled postgres service unless .env sets DATABASE_URL.
+      DATABASE_URL: ${DATABASE_URL:-postgres://specline:${POSTGRES_PASSWORD}@postgres:5432/specline}
+    # Loopback only: a reverse proxy in front supplies HTTPS and the client IP sign-in rate limits need.
+    ports:
+      - "127.0.0.1:${SPECLINE_PORT:-3000}:3000"
+    # The server drains requests for up to 10s, then closes its database pool.
+    stop_grace_period: 15s
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: specline
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: specline
+    volumes:
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U specline"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  postgres:
