@@ -68,6 +68,9 @@ const signUp = async (email: string, name: string, password = "correct horse bat
   return response.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
 };
 
+const post = (path: string, body: object) =>
+  fetch(`${base}/api/auth/${path}`, { method: "POST", headers: { ...json, origin: base }, body: JSON.stringify(body) });
+
 const me = (cookie: string) => fetch(`${base}/api/me`, { headers: { cookie } }).then((r) => r.json());
 
 /** The link in the nth email to this address, waiting for it: the server sends some in the background. */
@@ -162,6 +165,37 @@ describe("server", () => {
     expect(await me(bob)).toMatchObject({ emailVerified: false, workspaces: [] });
     await fetch(await linkTo("bob@example.com"), { headers: { cookie: bob }, redirect: "manual" });
     expect(await me(bob)).toMatchObject({ emailVerified: true, workspaces: [{ workspace: { slug } }] });
+  });
+
+  /** Requests a reset for the address and sets a new password through the mailed link. */
+  const resetPassword = async (email: string, newPassword: string, nth: number) => {
+    expect((await post("request-password-reset", { email, redirectTo: "/reset-password" })).status).toBe(200);
+    // The link lands on the web page that asks for the new password, with the token.
+    const followed = await fetch(await linkTo(email, nth), { redirect: "manual" });
+    const landing = new URL(followed.headers.get("location") ?? "", base);
+    expect(landing.pathname).toBe("/reset-password");
+    expect((await post("reset-password", { token: landing.searchParams.get("token"), newPassword })).status).toBe(200);
+  };
+
+  it("resets a forgotten password through the link it mails", async () => {
+    await signUp("hedy@example.com", "Hedy", "old password 1");
+    // The first email confirms the address; the second resets the password.
+    await resetPassword("hedy@example.com", "new password 2", 2);
+    expect((await post("sign-in/email", { email: "hedy@example.com", password: "new password 2" })).status).toBe(200);
+    expect((await post("sign-in/email", { email: "hedy@example.com", password: "old password 1" })).status).toBe(401);
+  });
+
+  it("gives an address squatted before the invite back to its owner through a reset", async () => {
+    const squatter = await signUp("carol@example.com", "Mallory", "squatter password");
+    const { invite, slug } = await workspaceAdmin("ines@example.com", "Ines");
+    await invite("carol@example.com", "Carol");
+    // The real Carol cannot sign in, so she resets the password: that proves the inbox is hers.
+    await resetPassword("carol@example.com", "carol's own password", 2);
+    const signedIn = await post("sign-in/email", { email: "carol@example.com", password: "carol's own password" });
+    const carol = signedIn.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+    expect(await me(carol)).toMatchObject({ emailVerified: true, workspaces: [{ workspace: { slug } }] });
+    expect((await fetch(`${base}/api/me`, { headers: { cookie: squatter } })).status).toBe(401);
+    expect((await post("sign-in/email", { email: "carol@example.com", password: "squatter password" })).status).toBe(401);
   });
 
   it("reports demo sign-in as off", async () => {

@@ -307,6 +307,8 @@ export const appRoutes = ({ db, settings, demoSignIn, mailer }: AppDeps) => {
     webRoute("GET", "/api/demo", async () => Response.json({ enabled: demoSignIn })),
     webRoute("POST", "/api/demo/sign-in", demoHandler),
     webRoute("POST", "/api/auth/oauth2/register", registerHandler),
+    // The reset link carries its token in the path; keep it out of the request log.
+    HttpRouter.add("GET", "/api/auth/reset-password/:token", HttpEffect.fromWebHandler(authHandler), { redactedParams: ["token"] }),
     webRoute("*", "/api/auth/*", authHandler),
     // MCP clients look for discovery documents at the root. The plugin serves protected-resource
     // metadata there itself; authorization-server metadata lives under /api/auth.

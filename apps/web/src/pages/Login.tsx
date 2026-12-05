@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useSearch } from "@tanstack/react-router";
+import { Link, useSearch } from "@tanstack/react-router";
 import { useState } from "react";
 import { authClient } from "../auth";
 import { safeNext } from "../next";
@@ -96,6 +96,7 @@ export function Login() {
         {error ? <p className="error-text" role="alert">{error}</p> : null}
         <button className={demo.data?.enabled ? "btn" : "btn fill"} type="submit" disabled={busy}>{busy ? "One moment…" : creating ? "Create account" : "Sign in"}</button>
       </form>
+      {creating ? null : <Link className="link-button" to="/forgot-password">Forgot your password?</Link>}
       <button
         type="button"
         className="link-button"

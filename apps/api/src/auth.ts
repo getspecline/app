@@ -5,6 +5,7 @@ import { betterAuth } from "better-auth";
 import { APIError } from "better-auth/api";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { jwt } from "better-auth/plugins";
+import { eq } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import * as authSchema from "@specline/core/auth-schema";
 import type { Mail, Mailer } from "./mailer.ts";
@@ -24,7 +25,7 @@ export interface AuthSettings {
  * People sign in with email and password; other sign-in methods come later.
  * Anyone can create an account and sign in straight away. A new account becomes the person behind
  * the invites for its email only when that email is proven: once they follow the link mailed at
- * sign-up while signed in to that account (or at once, see `trustUnverifiedEmails`).
+ * sign-up while signed in to that account, or reset its password (or at once, see `trustUnverifiedEmails`).
  */
 export const makeAuth = (db: Database, settings: AuthSettings, mailer: Mailer) => {
   const linkInvites = (user: { id: string; email: string; emailVerified: boolean }) =>
@@ -41,7 +42,27 @@ export const makeAuth = (db: Database, settings: AuthSettings, mailer: Mailer) =
     baseURL: settings.baseURL,
     secret: settings.secret,
     database: drizzleAdapter(db, { provider: "pg", schema: authSchema }),
-    emailAndPassword: { enabled: true, autoSignIn: true },
+    emailAndPassword: {
+      enabled: true,
+      autoSignIn: true,
+      // The link opens /reset-password in the web app, which asks for the new password.
+      sendResetPassword: async ({ user, url }) =>
+        sendLater({
+          to: user.email,
+          subject: "Reset your specline password",
+          text: `Someone asked to reset the password for your specline account. Choose a new one here:\n\n${url}\n\nThe link works for an hour. If it was not you, ignore this email; your password stays the same.`,
+        }),
+      // Whoever knew the old password is signed out everywhere.
+      revokeSessionsOnPasswordReset: true,
+      /**
+       * Only the inbox's owner can follow the reset link, so it proves the address: verify it and link
+       * its invites. This gives an address someone signed up with first back to its owner.
+       */
+      onPasswordReset: async ({ user }) => {
+        await db.update(authSchema.user).set({ emailVerified: true }).where(eq(authSchema.user.id, user.id));
+        await linkInvites({ ...user, emailVerified: true });
+      },
+    },
     emailVerification: {
       sendOnSignUp: true,
       autoSignInAfterVerification: true,

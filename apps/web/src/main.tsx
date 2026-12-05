@@ -7,6 +7,7 @@ import { Dashboard } from "./pages/Dashboard";
 import { Help, helpSearch } from "./pages/Help";
 import { Layout, OpenWorkspace } from "./pages/Layout";
 import { Login } from "./pages/Login";
+import { ForgotPassword, ResetPassword } from "./pages/PasswordReset";
 import { NewWorkspace, newWorkspaceSearch } from "./pages/NewWorkspace";
 import { Spec } from "./pages/Spec";
 import { Agents } from "./pages/Agents";
@@ -22,6 +23,8 @@ function Root() {
 
 const root = createRootRoute({ component: Root });
 const login = createRoute({ getParentRoute: () => root, path: "/login", component: Login });
+const forgotPassword = createRoute({ getParentRoute: () => root, path: "/forgot-password", component: ForgotPassword });
+const resetPassword = createRoute({ getParentRoute: () => root, path: "/reset-password", component: ResetPassword });
 const consent = createRoute({ getParentRoute: () => root, path: "/consent", component: Consent });
 const newWorkspace = createRoute({ getParentRoute: () => root, path: "/new", validateSearch: newWorkspaceSearch, component: NewWorkspace });
 // Opens the last workspace this browser was in, or the account's first one.
@@ -43,6 +46,8 @@ const components = createRoute({ getParentRoute: () => app, path: "/_components"
 const router = createRouter({
   routeTree: root.addChildren([
     login,
+    forgotPassword,
+    resetPassword,
     consent,
     newWorkspace,
     home,
