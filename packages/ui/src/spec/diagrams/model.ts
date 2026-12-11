@@ -34,7 +34,7 @@ export interface FlowModel {
 }
 
 const STATUSES = ["new", "changed", "separate", "unchanged"] as const;
-const clean = (text: string) =>
+export const clean = (text: string) =>
   text
     .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<[^>]+>/g, "")

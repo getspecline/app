@@ -90,7 +90,7 @@ ${ELEMENTS_GUIDE}`;
 /** The diagram templates and their naming rules, written out from the shared template config. */
 export const DIAGRAM_GUIDE = `## Diagram templates
 
-Every diagram is drawn with a template that fixes its layout and box sizes, so names decide whether it is readable. A flowchart is drawn as a system unless it starts with \`%% template: steps\`; add \`%% labels: always\` to a concept diagram so every arrow keeps its label. Sequence diagrams and data models choose their template themselves. specline checks the names when you save and tells you which to shorten.
+Every diagram is drawn with a template that fixes its layout and box sizes, so names decide whether it is readable. A flowchart is drawn as a system unless it starts with \`%% template: steps\`; add \`%% labels: always\` to a concept diagram so every arrow keeps its label. Sequence diagrams, state diagrams (\`stateDiagram-v2\`) and data models choose their template themselves. specline checks the names when you save and tells you which to shorten.
 
 ${Object.entries(DIAGRAM_TEMPLATES)
   .map(

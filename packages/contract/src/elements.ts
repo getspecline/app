@@ -277,16 +277,29 @@ erDiagram
 ${F}`,
   },
   {
-    id: "other-diagrams",
-    name: "Other diagrams",
-    when: "Statuses and transitions, or any other Mermaid diagram, drawn by Mermaid itself.",
+    id: "state-diagram",
+    name: "State diagram",
+    when: "Statuses and the transitions between them. Give a state a readable name with `state \"In review\" as Review`, and a detail after a middle dot. Label every transition with the action or event that causes it. `[*]` is the start and the end; a `state Name { … }` block groups states; `state check <<choice>>` is a decision and `<<fork>>` / `<<join>>` split and merge, each declared before its first arrow. Mark states with `:::new`, `:::changed`, `:::separate` or `:::unchanged`; inside a `state Name { … }` block, mark them with a `class Id new` line instead. Marks go on states, not on the groups. Readers hover a state to follow its transitions.",
     markdown: `${F}mermaid
 stateDiagram-v2
+  state "Renaming · nickname in edit" as Renaming
   [*] --> Active
-  Active --> Renaming: Rename
+  Active --> Renaming:::new: Rename
   Renaming --> Active: Save
-  Active --> Closed: Close account
+  Active --> Closed:::unchanged: Close account
   Closed --> [*]
+${F}`,
+  },
+  {
+    id: "other-diagrams",
+    name: "Other diagrams",
+    when: "Any other Mermaid diagram, such as a rollout timeline, drawn by Mermaid itself. Prefer a template above when one fits.",
+    markdown: `${F}mermaid
+gantt
+  dateFormat YYYY-MM-DD
+  section Rollout
+  Internal accounts :a1, 2026-03-02, 7d
+  All businesses    :after a1, 14d
 ${F}`,
   },
   {

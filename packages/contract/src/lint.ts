@@ -8,6 +8,7 @@ export function templateFor(source: string): DiagramTemplate | null {
   const kind = /^\s*(?:---[\s\S]*?---\s*)?(?:%%.*\n\s*)*(\w[\w-]*)/.exec(source)?.[1];
   if (kind === "sequenceDiagram") return "sequence";
   if (kind === "erDiagram") return "data";
+  if (kind === "stateDiagram-v2" || kind === "stateDiagram") return "state";
   // A flowchart is a steps diagram only when it says so; anything else is drawn as a system.
   if (kind === "flowchart" || kind === "graph") return "system";
   return null;
@@ -18,6 +19,42 @@ const NODE_BARE = /\b([A-Za-z_][\w-]*)\s*\[([^\]"[(]+)\]/g;
 const ARROW_LABEL = /\|\s*"?([^|"]+?)"?\s*\|/g;
 const PARTICIPANT = /^\s*(?:participant|actor)\s+\S+(?:\s+as\s+(.+))?$/gm;
 const MESSAGE = /^\s*\S+?\s*-{1,2}[>x)]{1,2}\+?-?\s*\S+?\s*:\s*(.+)$/gm;
+const STATE_AS = /^\s*state\s+"([^"]+)"\s+as\s+([\w-]+)/;
+const STATE_KIND = /^\s*state\s+([\w-]+)\s*(\{|<<\w+>>)/;
+const STATE_LABEL = /^\s*([\w-]+)\s*:(?!::)\s*(.+)$/;
+const TRANSITION = /^\s*(\S+)\s*-->\s*(\S+)\s*(?::\s*(.+))?$/;
+
+/** The states of a state diagram, by id, with the label each is shown with, and its transition labels. */
+function readStates(source: string) {
+  const labels = new Map<string, string>();
+  const skip = new Set(["[*]"]);
+  const arrows: string[] = [];
+  let note = false;
+  for (const raw of source.split("\n")) {
+    const line = raw.replace(/:::[\w-]+/g, "");
+    if (note) {
+      note = !/^\s*end note\s*$/.test(line);
+      continue;
+    }
+    if (/^\s*note\b/.test(line)) {
+      note = !line.includes(":");
+      continue;
+    }
+    const as = STATE_AS.exec(line);
+    const kind = STATE_KIND.exec(line);
+    const move = TRANSITION.exec(line);
+    const label = STATE_LABEL.exec(line);
+    // Composite states are headings, and choices, forks and joins have no name on the page.
+    if (kind) skip.add(kind[1]!);
+    if (as) labels.set(as[2]!, as[1]!);
+    else if (move) {
+      for (const id of [move[1]!, move[2]!]) if (!labels.has(id)) labels.set(id, id);
+      if (move[3]) arrows.push(move[3].trim());
+    } else if (label) labels.set(label[1]!, label[2]!);
+  }
+  for (const id of skip) labels.delete(id);
+  return { labels: [...labels.values()], arrows };
+}
 
 /** Problems with the names in one diagram, written so an agent can fix them. */
 export function lintDiagram(source: string, where: string): string[] {
@@ -58,6 +95,18 @@ export function lintDiagram(source: string, where: string): string[] {
     for (const m of source.matchAll(MESSAGE)) {
       const label = m[1]!.trim();
       if (label.length > rules.arrow.chars) notes.push(`${where}: the message "${label}" is ${label.length} characters; keep it to ${rules.arrow.chars}.`);
+    }
+  }
+  if (template === "state") {
+    const { labels, arrows } = readStates(source);
+    for (const label of labels) {
+      const { title, detail } = splitBoxLabel(label);
+      titleNote(title);
+      if (detail && detail.length > rules.detail.chars) notes.push(`${where}: the detail "${detail}" is ${detail.length} characters; keep it to ${rules.detail.chars}.`);
+    }
+    if (labels.length > rules.maxBoxes) notes.push(`${where}: ${labels.length} states is too many for a state diagram (at most ${rules.maxBoxes}); split it or group states.`);
+    for (const label of arrows) {
+      if (label.length > rules.arrow.chars) notes.push(`${where}: the transition label "${label}" is ${label.length} characters; keep it to ${rules.arrow.chars}.`);
     }
   }
   return notes;

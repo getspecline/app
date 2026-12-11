@@ -9,13 +9,13 @@ export function Edges({ edges, width, height, state, labelsAlways = false }: { e
         {edges.map((e, i) => (
           <g key={e.id}>
             <path className={["edge", e.dashed ? "dashed" : "", state(i)].join(" ")} d={roundPath(e.points)} />
-            <path className={["head", state(i)].join(" ")} d={arrowHead(e.points)} />
+            {e.head === false ? null : <path className={["head", state(i)].join(" ")} d={arrowHead(e.points)} />}
           </g>
         ))}
       </svg>
       {edges.map((e, i) => {
         if (!e.label) return null;
-        const mid = midOf(e.points);
+        const mid = e.labelAt ?? midOf(e.points);
         return (
           <span key={e.id} className={["lbl", labelsAlways ? "show" : "", state(i)].join(" ")} style={{ left: mid.x, top: mid.y }}>
             {e.label}

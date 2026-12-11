@@ -52,6 +52,14 @@ export const DIAGRAM_TEMPLATES = {
     maxBoxes: 20,
     naming: "Use the real table and column names.",
   },
+  state: {
+    purpose: "Statuses and the transitions between them.",
+    title: { chars: 22, words: 3 },
+    detail: { chars: 30 },
+    arrow: { chars: 28 },
+    maxBoxes: 12,
+    naming: 'Name a state as people say the status, in one to three words; give it a readable name with `state "In review" as Review` and an optional detail after a middle dot ("In review · waits for a reviewer"). Label each transition with the action or event that causes it ("submit", "reviewer approves").',
+  },
 } as const satisfies Record<string, TemplateRules>;
 
 export type DiagramTemplate = keyof typeof DIAGRAM_TEMPLATES;
@@ -62,6 +70,7 @@ export const DIAGRAM_SIZES = {
   system: { width: 210, height: 62 },
   data: { width: 270, head: 40, row: 25 },
   sequence: { minColumn: 140, maxColumn: 250 },
+  state: { width: 176, height: 54, point: 18, bar: 72 },
 } as const;
 
 /** The template a definition asks for with a `%% template: <name>` line, if any. */

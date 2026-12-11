@@ -8,6 +8,7 @@ describe("templateFor", () => {
     expect(templateFor("%% labels: always\nflowchart LR\n a --> b")).toBe("system");
     expect(templateFor("flowchart LR\n subgraph api\n a\n end")).toBe("system");
     expect(templateFor("---\nconfig:\n  layout: elk\n---\nsequenceDiagram\n A->>B: hi")).toBe("sequence");
+    expect(templateFor("stateDiagram-v2\n [*] --> A")).toBe("state");
   });
 });
 
@@ -25,6 +26,34 @@ describe("lintDiagram", () => {
   it("flags long arrow labels and sequence messages", () => {
     expect(lintDiagram('flowchart LR\n A -->|"require initiate bill payment on the funding account"| B', "x")[0]).toMatch(/arrow label/);
     expect(lintDiagram("sequenceDiagram\n participant A as Web app\n A->>A: " + "word ".repeat(20), "x")[0]).toMatch(/message/);
+  });
+});
+
+describe("lintDiagram for states", () => {
+  const writing = `stateDiagram-v2
+  [*] --> Outlining: start writing
+  Outlining --> Filling:::new: first tab sent
+  Filling --> Revising: a written tab is sent again
+  Revising --> Finished: finish
+  state check <<choice>>
+  Finished --> check
+  note right of Filling : waits for the next tab
+  Finished --> [*]`;
+
+  it("accepts short state names and transition labels, and ignores start, end, choices and notes", () => {
+    expect(lintDiagram(writing, "x")).toEqual([]);
+  });
+
+  it("names a state title, detail or transition label that is too long, and too many states", () => {
+    const notes = lintDiagram(`stateDiagram-v2
+  state "Waiting for the account owner to approve" as Waiting
+  Review : In review · waits for a reviewer to open the spec and read it
+  Waiting --> Review: the account owner approves the change request`, "Behaviour");
+    expect(notes[0]).toMatch(/"Waiting for the account owner to approve" is too long for a state title/);
+    expect(notes[1]).toMatch(/the detail "waits for a reviewer/);
+    expect(notes[2]).toMatch(/transition label/);
+    const many = Array.from({ length: 13 }, (_, i) => `  S${i} --> S${i + 1}`).join("\n");
+    expect(lintDiagram(`stateDiagram-v2\n${many}`, "x").at(-1)).toMatch(/14 states is too many/);
   });
 });
 
