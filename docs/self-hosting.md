@@ -65,6 +65,21 @@ docker compose logs specline | grep -A6 "email not sent"
 
 An admin invites an email in **Settings → Team**. The invited person signs up with that address and follows the link in the confirmation email; they are then in the workspace. Until they confirm, they can sign in and create workspaces of their own, but not join ones they were invited to: anyone can sign up with any address, and the link is the proof it is theirs.
 
+## Google sign-in
+
+Optional: adds **Continue with Google** to the sign-in page, beside email and password.
+
+1. In the [Google Cloud console](https://console.cloud.google.com/auth/clients), set up the Google Auth Platform (app name, support email, audience **External**), then create a client of type **Web application**.
+2. Authorized JavaScript origin: your `BASE_URL`, e.g. `https://specs.example.com`. Authorized redirect URI: `BASE_URL` followed by `/api/auth/callback/google`, e.g. `https://specs.example.com/api/auth/callback/google`. Google takes only public domains and plain `localhost`, so a `.local` or `.localhost` name does not work.
+3. Put the client's ID and secret in `.env`, then `docker compose up -d`:
+
+```
+GOOGLE_CLIENT_ID=1234-abc.apps.googleusercontent.com
+GOOGLE_CLIENT_SECRET=GOCSPX-...
+```
+
+Google proves the email, so someone who signs in with Google joins the workspaces they were invited to straight away. If an account with that email exists already, Google is added to it only once its email is confirmed; until then they sign in with its password, or reset it.
+
 ## Updating
 
 Back up first (below), then:
@@ -104,6 +119,8 @@ Restore the backup taken before the update, set the previous version in `.env` (
 | `PORT` | Port the server listens on inside the container. Default `3000`. With compose, change `SPECLINE_PORT` instead. |
 | `SMTP_URL` | SMTP server for email, `smtp://` or `smtps://`, e.g. `smtps://user:password@smtp.example.com`. Without it, emails go to the log. See [Email](#email). |
 | `MAIL_FROM` | Sender of those emails, e.g. `specline <specs@example.com>`. Required with `SMTP_URL`. |
+| `GOOGLE_CLIENT_ID` | Google OAuth client ID. With `GOOGLE_CLIENT_SECRET`, turns on Google sign-in. See [Google sign-in](#google-sign-in). |
+| `GOOGLE_CLIENT_SECRET` | Google OAuth client secret. Required with `GOOGLE_CLIENT_ID`. |
 | `DEMO_SIGN_IN` | `true` adds one-click sign-in as a demo member. Demo installs only. |
 | `SPECLINE_PORT` | Compose only: the host port specline is published on. Default `3000`. |
 | `SPECLINE_IMAGE` | Compose only: the image to run. Default `ghcr.io/getspecline/app:1`. |
