@@ -7,6 +7,9 @@ import { Tabs } from "../app/Tabs";
 import { Bubble } from "../comments/Thread";
 import { Markdown } from "./Markdown";
 import { slug } from "./rehype-specline";
+import type { TabMark } from "./Writing";
+
+const MARK_LABEL: Partial<Record<TabMark, string>> = { new: "New", changed: "Changed", moved: "Moved" };
 
 /** The spec's head: its title and its one-line summary. */
 export function SpecHero({ title, summary, kind }: { title: string; summary?: string; kind?: DocKind }) {
@@ -66,8 +69,11 @@ export function PartsRow<P extends string>({ parts, selected, onSelect }: { part
   );
 }
 
-/** The sticky row of tabs: one per `#` heading of the part, with its counts of open comments and open questions. */
-export function SectionTabs({ sections, selected, onSelect }: { sections: ReadonlyArray<{ key: string; title: string; open: number; comments?: number }>; selected: string; onSelect: (key: string) => void }) {
+/**
+ * The sticky row of tabs: one per `#` heading of the part, with its counts of open comments and open
+ * questions. While an agent writes the spec, each tab carries its mark and the agent's tab a pulsing dot.
+ */
+export function SectionTabs({ sections, selected, onSelect }: { sections: ReadonlyArray<{ key: string; title: string; open: number; comments?: number; mark?: TabMark; agent?: boolean }>; selected: string; onSelect: (key: string) => void }) {
   if (!sections.length) return null;
   return (
     <nav className="tabs-bar" aria-label="Sections">
@@ -78,17 +84,23 @@ export function SectionTabs({ sections, selected, onSelect }: { sections: Readon
         onSelect={onSelect}
         items={sections.map((s) => ({
           key: s.key,
-          label: s.comments ? (
-            <>
-              {s.title}
-              <span className="tab-comments" title={`${s.comments} open comment${s.comments === 1 ? "" : "s"}`}>
-                <Bubble />
-                {s.comments}
-              </span>
-            </>
-          ) : (
-            s.title
-          ),
+          mark: s.mark,
+          label:
+            s.comments || s.mark || s.agent ? (
+              <>
+                {s.title}
+                {s.comments ? (
+                  <span className="tab-comments" title={`${s.comments} open comment${s.comments === 1 ? "" : "s"}`}>
+                    <Bubble />
+                    {s.comments}
+                  </span>
+                ) : null}
+                {s.mark && MARK_LABEL[s.mark] ? <span className="tab-mark" data-m={s.mark}>{MARK_LABEL[s.mark]}</span> : null}
+                {s.agent ? <span className="tab-agent" title="The agent is on this tab" /> : null}
+              </>
+            ) : (
+              s.title
+            ),
           count: s.open,
           countTitle: `${s.open} open question${s.open === 1 ? "" : "s"}`,
         }))}

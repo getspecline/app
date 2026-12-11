@@ -24,9 +24,11 @@ import * as Schema from "effect/Schema";
 import { type Database, Db, query, schema, transaction } from "./db/index.ts";
 import { notify } from "./notifications.ts";
 
-const { documents, documentReviewers, revisions, sections, reviews, events, members, commentThreads, comments, notifications } = schema;
+const { documents, documentReviewers, revisions, sections, reviews, events, members, commentThreads, comments, notifications, writingSessions } = schema;
 /** How long an agent's progress note shows on the dashboard. */
 const ACTIVITY_MINUTES = 10;
+/** A writing session with no call from its agent for this long reads as stalled. */
+export const STALLED_MINUTES = 30;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // ---------- Reading a spec file ----------
@@ -36,7 +38,7 @@ interface ParsedSpec {
   frontmatter: Frontmatter;
 }
 
-const parse = (markdown: string): Effect.Effect<ParsedSpec, InvalidSpecFile> =>
+export const parse = (markdown: string): Effect.Effect<ParsedSpec, InvalidSpecFile> =>
   Effect.gen(function* () {
     const file = yield* Effect.try({
       try: () => parseSpecFile(markdown),
@@ -51,7 +53,7 @@ const parse = (markdown: string): Effect.Effect<ParsedSpec, InvalidSpecFile> =>
   });
 
 /** The parent named in the frontmatter, in the actor's workspace. An unknown one is a mistake in the file, so say how to fix it. */
-const findParent = (actor: Actor, slug: string) =>
+export const findParent = (actor: Actor, slug: string) =>
   findDocument(actor, slug).pipe(
     Effect.catchTag("NotFound", () =>
       Effect.fail(
@@ -72,7 +74,7 @@ export const slugify = (title: string) =>
 
 // ---------- Lookups ----------
 
-type DocumentRow = typeof documents.$inferSelect;
+export type DocumentRow = typeof documents.$inferSelect;
 
 /** The actor's workspace's documents. Every read of `documents` goes through this. */
 const inWorkspace = (actor: Actor) => eq(documents.workspaceId, actor.workspaceId);
@@ -91,13 +93,13 @@ export const findDocument = (actor: Actor, idOrSlug: string) =>
  * Finds a document to change its state, and locks its row until the transaction ends. Every state
  * move reads the document this way first, so two moves on one document run one after the other.
  */
-const findDocumentToMove = (actor: Actor, idOrSlug: string) =>
+export const findDocumentToMove = (actor: Actor, idOrSlug: string) =>
   query((db) => db.select().from(documents).where(matching(actor, idOrSlug)).for("no key update")).pipe(
     Effect.flatMap((rows) => (rows[0] ? Effect.succeed(rows[0]) : Effect.fail(new NotFound({ what: "document", id: idOrSlug })))),
   );
 
 /** A slug no document of the actor's workspace has. Another workspace may have the same one. */
-const uniqueSlug = (actor: Actor, title: string) =>
+export const uniqueSlug = (actor: Actor, title: string) =>
   Effect.gen(function* () {
     const base = slugify(title);
     const taken = yield* query((db) =>
@@ -113,7 +115,7 @@ const uniqueSlug = (actor: Actor, title: string) =>
     return `${base}-${n}`;
   });
 
-const insertRevision = (
+export const insertRevision = (
   db: Database,
   input: { documentId: string; number: number; actor: Actor; source: string; state: RevisionInfo["state"]; file: SpecFile },
 ) =>
@@ -134,11 +136,16 @@ const insertRevision = (
     return revision!;
   });
 
-const record = (actor: Actor, documentId: string, kind: string, detail: string | null = null) =>
-  query((db) => db.insert(events).values({ documentId, actorId: actor.memberId, viaAgent: actor.viaAgent, kind, detail }));
+export const record = (
+  actor: Actor,
+  documentId: string,
+  kind: string,
+  detail: string | null = null,
+  extra: { step?: string | null; sectionKey?: string | null } = {},
+) => query((db) => db.insert(events).values({ documentId, actorId: actor.memberId, viaAgent: actor.viaAgent, kind, detail, ...extra }));
 
 /** The owner or an admin may move a document between states. An agent counts as the person it works for. */
-const mayManage = (actor: Actor, document: Pick<DocumentRow, "ownerId">) => document.ownerId === actor.memberId || actor.role === "admin";
+export const mayManage = (actor: Actor, document: Pick<DocumentRow, "ownerId">) => document.ownerId === actor.memberId || actor.role === "admin";
 
 /**
  * The state changes a person may make from the spec page now. Agents and bystanders get none. An
@@ -151,6 +158,8 @@ export const movesFor = (
 ): Move[] => {
   if (!actor || actor.viaAgent || !mayManage(actor, document)) return [];
   switch (document.status) {
+    case "writing":
+      return [];
     case "draft":
     case "in_progress":
       return ["request_review", "reject"];
@@ -202,6 +211,14 @@ const endReview = (documentId: string, revisionId: string) =>
 
 // ---------- Writing ----------
 
+/** Revision 1 of a document, as a draft, and the document pointing at it. */
+export const insertFirstRevision = (db: Database, input: { documentId: string; actor: Actor; source: string; file: SpecFile }) =>
+  Effect.gen(function* () {
+    const revision = yield* insertRevision(db, { ...input, number: 1, state: "draft" });
+    yield* query((db) => db.update(documents).set({ latestRevisionId: revision.id }).where(eq(documents.id, input.documentId)));
+    return revision;
+  });
+
 /** Creates a document in Draft from a Markdown spec file. */
 export const createDocument = (actor: Actor, markdown: string) =>
   transaction(
@@ -226,8 +243,7 @@ export const createDocument = (actor: Actor, markdown: string) =>
           })
           .returning(),
       );
-      const revision = yield* insertRevision(db, { documentId: document!.id, number: 1, actor, source: markdown, state: "draft", file });
-      yield* query((db) => db.update(documents).set({ latestRevisionId: revision.id }).where(eq(documents.id, document!.id)));
+      yield* insertFirstRevision(db, { documentId: document!.id, actor, source: markdown, file });
       yield* record(actor, document!.id, "created");
       return { id: document!.id, slug, revision: 1 };
     }),
@@ -238,9 +254,14 @@ export const createDocument = (actor: Actor, markdown: string) =>
  * been approved, the new revision is a proposal and the approved one stays live until it passes review.
  */
 export const submitRevision = (actor: Actor, idOrSlug: string, markdown: string) =>
-  transaction(
+  transaction(Effect.flatMap(findDocumentToMove(actor, idOrSlug), (document) => addRevision(actor, document, markdown)));
+
+/** Saves a new revision of a document the caller has locked. See `submitRevision`. */
+export const addRevision = (actor: Actor, document: DocumentRow, markdown: string) =>
     Effect.gen(function* () {
-      const document = yield* findDocumentToMove(actor, idOrSlug);
+      if (document.status === "writing") {
+        return yield* new WrongStatus({ status: document.status, reason: "An agent is still writing this document. Finish with finish_writing." });
+      }
       const { file, frontmatter } = yield* parse(markdown);
       const parent = frontmatter.parent ? yield* findParent(actor, frontmatter.parent) : null;
       if (parent?.id === document.id) return yield* new InvalidSpecFile({ reason: "A document cannot be its own parent." });
@@ -268,8 +289,7 @@ export const submitRevision = (actor: Actor, idOrSlug: string, markdown: string)
       );
       yield* record(actor, document.id, "revised", `Revision ${last + 1}`);
       return { id: document.id, slug: document.slug, revision: last + 1, state };
-    }),
-  );
+    });
 
 /** Sets a document's reviewers to exactly these members. */
 const replaceReviewers = (documentId: string, memberIds: ReadonlyArray<string>) =>
@@ -298,6 +318,9 @@ export const requestReview = (actor: Actor, idOrSlug: string, named: ReadonlyArr
       }
       if (document.status === "rejected") {
         return yield* new WrongStatus({ status: document.status, reason: "This document was rejected. A person has to reopen it first." });
+      }
+      if (document.status === "writing") {
+        return yield* new WrongStatus({ status: document.status, reason: "This document is still being written. Call finish_writing first." });
       }
       if (document.status === "in_review") {
         return yield* new WrongStatus({ status: document.status, reason: "This document is already in review." });
@@ -475,6 +498,9 @@ export const rejectDocument = (actor: Actor, idOrSlug: string, reason?: string) 
       if (document.status === "approved") {
         return yield* new WrongStatus({ status: document.status, reason: "This document is approved. Ask for a review of a new revision to change it." });
       }
+      if (document.status === "writing") {
+        return yield* new WrongStatus({ status: document.status, reason: "This document is still being written. Discard the writing instead." });
+      }
       const revisionId = document.latestRevisionId!;
       const status = document.approvedRevisionId ? ("approved" as const) : ("rejected" as const);
       yield* moveStatus(document, status);
@@ -515,14 +541,6 @@ export const reopenDocument = (actor: Actor, idOrSlug: string) =>
     }),
   );
 
-/** An agent says what it is working on; shown on the dashboard for a few minutes. */
-export const reportProgress = (actor: Actor, idOrSlug: string, text: string) =>
-  Effect.gen(function* () {
-    const document = yield* findDocument(actor, idOrSlug);
-    yield* record(actor, document.id, "progress", text.slice(0, 120));
-    return { id: document.id };
-  });
-
 // ---------- Reading ----------
 
 /** Every document of the actor's workspace as a list row, with its path, last change and whether it waits for the actor's review. */
@@ -530,7 +548,7 @@ export const listDocuments = (actor: Actor) =>
   Effect.gen(function* () {
     const db = yield* Db;
     // One connection runs one query at a time, so these run in sequence.
-    const { docs, people, lastEvents, progress, pending, open, assigned, asked } = yield* Effect.promise(async () => {
+    const { docs, people, lastEvents, progress, pending, open, assigned, asked, writing } = yield* Effect.promise(async () => {
       const docs = await db.select().from(documents).where(inWorkspace(actor));
       const people = await db.select({ id: members.id, name: members.name }).from(members).where(eq(members.workspaceId, actor.workspaceId));
       const lastEvents = await db
@@ -566,13 +584,32 @@ export const listDocuments = (actor: Actor) =>
         .from(reviews)
         .innerJoin(documents, eq(documents.latestRevisionId, reviews.revisionId))
         .where(inWorkspace(actor));
-      return { docs, people, lastEvents, progress, pending, open, assigned, asked };
+      const writing = await db
+        .select({
+          documentId: writingSessions.documentId,
+          note: writingSessions.note,
+          idleMinutes: sql<number>`floor(extract(epoch from now() - ${writingSessions.activeAt}) / 60)::int`,
+        })
+        .from(writingSessions)
+        .innerJoin(documents, eq(documents.id, writingSessions.documentId))
+        .where(inWorkspace(actor));
+      return { docs, people, lastEvents, progress, pending, open, assigned, asked, writing };
     });
     const byId = new Map(docs.map((d) => [d.id, d]));
     const names = new Map(people.map((p) => [p.id, p.name]));
     const changed = new Map(lastEvents.map((e) => [e.documentId, e]));
     const activity = new Map(progress.map((e) => [e.documentId, e.detail]));
     const waiting = new Set(pending.map((p) => p.revisionId));
+    const sessions = new Map(writing.map((w) => [w.documentId, w]));
+    const writingOf = (doc: DocumentRow): DocumentSummary["writing"] => {
+      const session = sessions.get(doc.id);
+      if (!session) return null;
+      return {
+        note: session.note,
+        stalled: session.idleMinutes >= STALLED_MINUTES,
+        idleMinutes: session.idleMinutes,
+      };
+    };
     const openThreads = new Map(open.map((o) => [o.documentId, o.count]));
     // Each document's reviewers: assigned ones, and anyone asked on its latest revision, with their decision there.
     const reviewersOf = new Map<string, Map<string, DocumentSummary["reviewers"][number]["decision"]>>();
@@ -605,6 +642,7 @@ export const listDocuments = (actor: Actor) =>
           changedAt: (changed.get(doc.id)?.at ?? doc.updatedAt).toISOString(),
           changedViaAgent: changed.get(doc.id)?.viaAgent ?? false,
           activity: activity.get(doc.id) ?? null,
+          writing: writingOf(doc),
           waitingForMe: doc.status === "in_review" && !!doc.latestRevisionId && waiting.has(doc.latestRevisionId),
           openThreads: openThreads.get(doc.id) ?? 0,
           tags: doc.tags,

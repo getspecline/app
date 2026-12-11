@@ -58,7 +58,7 @@ function Tree({ docs }: { docs: ReadonlyArray<DocumentSummary> }) {
   return <ul className="doc-rows">{(children.get(null) ?? []).map((d) => branch(d, 0))}</ul>;
 }
 
-const STATUSES: Status[] = ["in_review", "in_progress", "draft", "approved", "rejected"];
+const STATUSES: Status[] = ["writing", "in_review", "in_progress", "draft", "approved", "rejected"];
 
 export function Specs() {
   const search = useSearch({ strict: false }) as { view?: string };

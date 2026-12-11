@@ -17,6 +17,9 @@ export const useTeam = (enabled = true) => useQuery({ queryKey: ["team"], queryF
 
 /** The last change, or what an agent is doing right now. */
 export function Changed({ doc }: { doc: DocumentSummary }) {
+  const w = doc.writing;
+  if (w?.stalled) return <span className="stalled-note">Stalled · {w.idleMinutes} min</span>;
+  if (w) return <LiveActivity>{w.note}</LiveActivity>;
   if (doc.activity) return <LiveActivity>Agent: {doc.activity}</LiveActivity>;
   return <>{ago(doc.changedAt)}{doc.changedViaAgent ? ", via agent" : ""}</>;
 }
@@ -72,7 +75,7 @@ export function DocRow({ doc, detail = "path", lead, depth = 0, children }: { do
             {sub ? <small>{sub}</small> : null}
           </div>
         </div>
-        <span className="doc-status"><StatusPill status={doc.status} /></span>
+        <span className="doc-status"><StatusPill status={doc.status} stalled={doc.writing?.stalled} /></span>
         <span className="doc-owner"><Owner person={doc.owner} /></span>
         <span className="doc-change"><Changed doc={doc} /></span>
         <span className="doc-comments"><CommentCount count={doc.openThreads} /></span>

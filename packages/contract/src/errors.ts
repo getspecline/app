@@ -65,3 +65,14 @@ export class InvalidInput extends Schema.TaggedError<InvalidInput>()(
     return this.reason;
   }
 }
+
+/** Another agent connection is already writing this document. */
+export class WritingConflict extends Schema.TaggedError<WritingConflict>()(
+  "WritingConflict",
+  { client: Schema.String, startedAt: Schema.String },
+  { httpApiStatus: 409 },
+) {
+  override get message() {
+    return `${this.client} has been writing this document since ${this.startedAt}. Wait for it to finish, or ask its owner to discard it.`;
+  }
+}

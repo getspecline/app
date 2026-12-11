@@ -1,13 +1,14 @@
 import { type CommentThread, type DocumentView, mentionsAsText, type Part } from "@specline/contract";
-import { ago, CommentTools, Commentable, InstructionsView, Loading, MentionPeople, openQuestions, PartsRow, Problem, RejectDialog, RequestReviewDialog, ReviewBanner, SectionTabs, SectionView, SpecFooter, SpecHero, type SpecMove, StatusMenu, STATUS_LABEL } from "@specline/ui";
+import { ago, CommentTools, Commentable, InstructionsView, Loading, MentionPeople, openQuestions, PartsRow, Problem, RejectDialog, RequestReviewDialog, ReviewBanner, RewriteBar, SectionTabs, SectionView, SpecFooter, SpecHero, type SpecMove, StatusMenu, STATUS_LABEL } from "@specline/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { call } from "../api";
 import { useCommentActions, usePeople, useThreads } from "../comments";
 import { DocFields } from "../DocFields";
 import { useDocuments, useTeam } from "../documents";
 import { useWorkspaceSlug } from "../workspace";
+import { useWriting, WritingView } from "../Writing";
 import { useMembership } from "./Layout";
 
 interface SpecSearch {
@@ -16,6 +17,8 @@ interface SpecSearch {
   revision?: string;
   /** The focused comment thread, so a link can point at one. */
   thread?: string;
+  /** "changes": show the rewrite an agent is writing instead of the live revision. */
+  writing?: string;
 }
 
 const PART_LABEL: Record<Part, string> = { design: "Design", implementation: "Implementation", instructions: "Instructions" };
@@ -166,12 +169,15 @@ export function Spec() {
   const [enter, setEnter] = useState<Enter | null>(null);
   const documents = useDocuments();
   const summary = documents.data?.find((d) => d.slug === slug);
+  const writing = useWriting(slug);
+  // A spec an agent is writing for the first time has no revision to read yet: only its session.
+  const newSpec = summary?.status === "writing" || (writing.data ? !writing.data.rewrite : false);
   // A document in review shows the revision under review; otherwise the approved one.
   const revision = search.revision ?? (summary?.status === "in_review" ? "latest" : undefined);
   const view = useQuery({
     queryKey: ["document", slug, revision ?? "default"],
     queryFn: () => call((api) => api.documents.get({ params: { id: slug }, query: { revision } })),
-    enabled: !documents.isLoading,
+    enabled: !documents.isLoading && !newSpec,
     // A state change can switch which revision is asked for; keep showing this spec meanwhile.
     placeholderData: (previous) => (previous?.document.slug === slug ? previous : undefined),
   });
@@ -203,6 +209,38 @@ export function Spec() {
     if (window.scrollY > top) window.scrollTo({ top, behavior: "instant" });
   }, [search.part, search.section]);
 
+  const pick = useCallback(
+    (p: Part, section: string | undefined, replace?: boolean) =>
+      void navigate({ to: "/$workspace/specs/$slug", params: { workspace, slug }, search: { ...search, thread: undefined, part: p, section }, replace, resetScroll: false }),
+    [navigate, workspace, slug, search],
+  );
+
+  const showSession = newSpec || (search.writing === "changes" && !!writing.data);
+  if (showSession) {
+    if (!writing.data) return writing.error && !newSpec ? <Problem error={writing.error} /> : <Loading />;
+    const session = writing.data;
+    return (
+      <WritingView
+        session={session}
+        doc={summary}
+        part={search.part}
+        section={search.section}
+        onPick={pick}
+        onDiscarded={() => void navigate({ to: "/$workspace", params: { workspace } })}
+        banner={
+          session.rewrite ? (
+            <RewriteBar
+              showing
+              agent={session.clientName ?? "an agent"}
+              note={session.note}
+              revision={session.liveRevisionNumber}
+              onToggle={() => void navigate({ to: "/$workspace/specs/$slug", params: { workspace, slug }, search: { ...search, writing: undefined }, resetScroll: false })}
+            />
+          ) : null
+        }
+      />
+    );
+  }
   if (documents.isLoading || view.isLoading) return <Loading />;
   if (view.error) return <Problem error={view.error} />;
   const v = view.data!;
@@ -252,6 +290,15 @@ export function Spec() {
           summary={doc.summary}
         />
         <DocFields doc={doc} status={<Status key={doc.id} view={v} />} />
+        {writing.data?.rewrite ? (
+          <RewriteBar
+            showing={false}
+            agent={writing.data.clientName ?? "an agent"}
+            note={writing.data.note}
+            revision={writing.data.liveRevisionNumber}
+            onToggle={() => void navigate({ to: "/$workspace/specs/$slug", params: { workspace, slug }, search: { ...search, writing: "changes" }, resetScroll: false })}
+          />
+        ) : null}
         <PartsRow parts={parts.map((p) => ({ key: p, label: PART_LABEL[p] }))} selected={part} onSelect={(p) => go({ part: p, section: undefined }, "fade")} />
       </section>
       {part !== "instructions" ? (

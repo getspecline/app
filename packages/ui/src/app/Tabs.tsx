@@ -6,6 +6,8 @@ export interface TabItem {
   /** A small count after the label, such as open questions. */
   count?: number;
   countTitle?: string;
+  /** Set as `data-mark` on the tab, for marks such as planned or removed. */
+  mark?: string;
 }
 
 interface Box {
@@ -55,7 +57,7 @@ export function Tabs({ items, selected, onSelect, label, variant = "pill", class
       {/* A new set of tabs (another part of a spec) gets a new pill, which starts in place instead of sliding over. */}
       {pill ? <span key={keys} className="tabs-pill" aria-hidden="true" style={{ transform: `translate(${pill.x}px, ${pill.y}px)`, width: pill.w, height: pill.h }} /> : null}
       {items.map((item) => (
-        <button key={item.key} type="button" role="tab" data-key={item.key} aria-selected={item.key === selected} tabIndex={item.key === selected ? 0 : -1} onClick={() => onSelect(item.key)}>
+        <button key={item.key} type="button" role="tab" data-key={item.key} data-mark={item.mark} aria-selected={item.key === selected} tabIndex={item.key === selected ? 0 : -1} onClick={() => onSelect(item.key)}>
           {item.label}
           {item.count ? <span className="n" title={item.countTitle}>{item.count}</span> : null}
         </button>

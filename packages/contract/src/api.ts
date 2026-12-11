@@ -26,6 +26,7 @@ import {
   Status,
   TeamMember,
   Workspace,
+  WritingSession,
 } from "./model.ts";
 
 /**
@@ -120,7 +121,32 @@ export const SetReviewers = HttpApiEndpoint.post("setReviewers", "/api/documents
   error: [HttpApiError.Unauthorized, NotFound, NotAllowed, InvalidInput],
 });
 
-export class DocumentsGroup extends HttpApiGroup.make("documents").add(GetMe).add(ListDocuments).add(GetDocument).add(Decide).add(RequestReview).add(MoveDocument).add(ListAgents).add(UpdateFields).add(SetReviewers) {}
+/** The agent writing this document tab by tab, or null when none is. */
+export const GetWriting = HttpApiEndpoint.get("getWriting", "/api/documents/:id/writing", {
+  params: IdParams,
+  success: Schema.NullOr(WritingSession),
+  error: [HttpApiError.Unauthorized, NotFound],
+});
+
+/** The owner or an admin, people only: stop an agent's writing session. A spec with no revision is deleted with it. */
+export const DiscardWriting = HttpApiEndpoint.delete("discardWriting", "/api/documents/:id/writing", {
+  params: IdParams,
+  success: Schema.Struct({ deleted: Schema.Boolean }),
+  error: [HttpApiError.Unauthorized, NotFound, NotAllowed],
+});
+
+export class DocumentsGroup extends HttpApiGroup.make("documents")
+  .add(GetMe)
+  .add(ListDocuments)
+  .add(GetDocument)
+  .add(Decide)
+  .add(RequestReview)
+  .add(MoveDocument)
+  .add(ListAgents)
+  .add(UpdateFields)
+  .add(SetReviewers)
+  .add(GetWriting)
+  .add(DiscardWriting) {}
 
 // ---------- Comments ----------
 
