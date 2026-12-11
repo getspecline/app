@@ -60,6 +60,9 @@ export const readConfig = (env: Record<string, string | undefined>, defaults: { 
   if (smtpUrl && !isSmtpUrl(smtpUrl)) problems.push("SMTP_URL must be an smtp:// or smtps:// URL, e.g. smtps://user:password@smtp.example.com.");
   // No default sender: most providers refuse an address they have not verified.
   if (smtpUrl && !mailFrom) problems.push("MAIL_FROM is required with SMTP_URL, e.g. specline <specs@example.com>.");
+  const googleClientId = env.GOOGLE_CLIENT_ID ?? "";
+  const googleClientSecret = env.GOOGLE_CLIENT_SECRET ?? "";
+  if (!googleClientId !== !googleClientSecret) problems.push("GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET go together: set both for Google sign-in, or neither.");
   if (problems.length) throw new ConfigProblems(problems);
   return {
     port,
@@ -68,6 +71,11 @@ export const readConfig = (env: Record<string, string | undefined>, defaults: { 
     migrationsDir: env.MIGRATIONS_DIR || defaults.migrationsDir,
     demoSignIn: flag(env.DEMO_SIGN_IN),
     mail: smtpUrl ? { url: smtpUrl, from: mailFrom } : null,
-    auth: { baseURL, secret, trustUnverifiedEmails: trustUnverifiedEmails(flag(env.TRUST_UNVERIFIED_EMAILS), baseURL) },
+    auth: {
+      baseURL,
+      secret,
+      trustUnverifiedEmails: trustUnverifiedEmails(flag(env.TRUST_UNVERIFIED_EMAILS), baseURL),
+      google: googleClientId ? { clientId: googleClientId, clientSecret: googleClientSecret } : null,
+    },
   };
 };

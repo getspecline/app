@@ -304,7 +304,8 @@ export const appRoutes = ({ db, settings, demoSignIn, mailer }: AppDeps) => {
 
   const web = Layer.mergeAll(
     webRoute("GET", "/files/*", fileHandler),
-    webRoute("GET", "/api/demo", async () => Response.json({ enabled: demoSignIn })),
+    // What the sign-in page offers besides email and password.
+    webRoute("GET", "/api/sign-in-methods", async () => Response.json({ demo: demoSignIn, google: settings.google !== null })),
     webRoute("POST", "/api/demo/sign-in", demoHandler),
     webRoute("POST", "/api/auth/oauth2/register", registerHandler),
     // The reset link carries its token in the path; keep it out of the request log.

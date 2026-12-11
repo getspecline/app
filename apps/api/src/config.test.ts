@@ -14,7 +14,7 @@ describe("readConfig", () => {
       migrationsDir: "/migrations",
       demoSignIn: false,
       mail: null,
-      auth: { baseURL: "https://specs.example.com", secret, trustUnverifiedEmails: false },
+      auth: { baseURL: "https://specs.example.com", secret, trustUnverifiedEmails: false, google: null },
     });
   });
 
@@ -65,6 +65,19 @@ describe("readConfig", () => {
     for (const SMTP_URL of ["smtp.example.com", "https://smtp.example.com"]) {
       expect(() => readConfig({ ...valid, SMTP_URL, MAIL_FROM: "specs@example.com" }, defaults)).toThrow(
         expect.objectContaining({ problems: ["SMTP_URL must be an smtp:// or smtps:// URL, e.g. smtps://user:password@smtp.example.com."] }),
+      );
+    }
+  });
+
+  it("reads the Google client", () => {
+    const config = readConfig({ ...valid, GOOGLE_CLIENT_ID: "id.apps.googleusercontent.com", GOOGLE_CLIENT_SECRET: "shh" }, defaults);
+    expect(config.auth.google).toEqual({ clientId: "id.apps.googleusercontent.com", clientSecret: "shh" });
+  });
+
+  it("needs both Google values or neither", () => {
+    for (const half of [{ GOOGLE_CLIENT_ID: "id" }, { GOOGLE_CLIENT_SECRET: "shh" }]) {
+      expect(() => readConfig({ ...valid, ...half }, defaults)).toThrow(
+        expect.objectContaining({ problems: ["GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET go together: set both for Google sign-in, or neither."] }),
       );
     }
   });

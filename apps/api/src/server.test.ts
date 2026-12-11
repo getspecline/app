@@ -42,7 +42,7 @@ beforeAll(async () => {
     migrationsDir: MIGRATIONS,
     demoSignIn: false,
     mail: null,
-    auth: { baseURL: base, secret: "s".repeat(32), trustUnverifiedEmails: false },
+    auth: { baseURL: base, secret: "s".repeat(32), trustUnverifiedEmails: false, google: null },
   };
   fiber = Effect.runFork(Layer.launch(serverLayer(config, mailer)));
   for (let i = 0; i < 100; i++) {
@@ -198,7 +198,7 @@ describe("server", () => {
     expect((await post("sign-in/email", { email: "carol@example.com", password: "squatter password" })).status).toBe(401);
   });
 
-  it("reports demo sign-in as off", async () => {
-    expect(await fetch(`${base}/api/demo`).then((r) => r.json())).toEqual({ enabled: false });
+  it("reports demo and Google sign-in as off", async () => {
+    expect(await fetch(`${base}/api/sign-in-methods`).then((r) => r.json())).toEqual({ demo: false, google: false });
   });
 });

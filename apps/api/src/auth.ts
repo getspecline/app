@@ -16,13 +16,18 @@ export interface AuthSettings {
   secret: string;
   /** Link invites to accounts whose email is not verified. Local only: email-and-password proves nothing. */
   trustUnverifiedEmails: boolean;
+  /** Google sign-in, on when its OAuth client is set. */
+  google: { clientId: string; clientSecret: string } | null;
 }
 
 /**
  * Better Auth for people (sessions) and agents (OAuth for MCP clients). Built once per server, over
  * the server's shared database.
  *
- * People sign in with email and password; other sign-in methods come later.
+ * People sign in with email and password, or with Google when its client is set. Google proves the
+ * email, so a Google account links its invites at once. Google is linked to an existing account with
+ * the same email only when that account's email is verified (Better Auth's default), so an account
+ * someone signed up for with another person's address cannot be taken over through it.
  * Anyone can create an account and sign in straight away. A new account becomes the person behind
  * the invites for its email only when that email is proven: once they follow the link mailed at
  * sign-up while signed in to that account, or reset its password (or at once, see `trustUnverifiedEmails`).
@@ -92,6 +97,7 @@ export const makeAuth = (db: Database, settings: AuthSettings, mailer: Mailer) =
       },
       afterEmailVerification: (user) => linkInvites(user).then(() => undefined),
     },
+    socialProviders: settings.google ? { google: settings.google } : {},
     // The MCP plugin issues tokens itself; the JWT plugin's own token endpoint must stay off.
     disabledPaths: ["/token"],
     plugins: [
