@@ -404,6 +404,7 @@ label { display: grid; gap: 6px; font-weight: 700; font-size: 14px; }
 .ob-panel p { margin: 0; color: var(--text); max-width: 72ch; }
 .ob-panel .quiet { color: var(--grey); font-size: 14.5px; }
 .ob-panel q { font-weight: 700; color: var(--ink); }
+.ob-panel .link-button { align-self: flex-start; font-size: 14.5px; }
 .ob-panel code { font: 400 .86em var(--mono); background: var(--fog); padding: 2px 6px; border-radius: 6px; }
 .ob-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; }
 .ob-foot .btn { margin-left: auto; }

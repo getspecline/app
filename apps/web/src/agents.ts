@@ -88,6 +88,15 @@ export const AGENTS: ReadonlyArray<AgentSetup> = [
   },
 ];
 
+/**
+ * A prompt that asks the agent to add specline to itself: the fallback when there is no command to paste,
+ * or for people who would rather not touch a terminal or a configuration file.
+ * The agent cannot sign in for the person or use the server before it reloads, so the prompt asks it to say how to do both.
+ */
+export function setupPrompt(mcpUrl: string, name: string): string {
+  return `Add a remote MCP server named "${name}" at ${mcpUrl} (Streamable HTTP, OAuth sign-in) to your own configuration, for all my projects. Use your own "mcp add" command if you have one; otherwise edit your MCP configuration file and keep the servers already in it. Then tell me how to sign in and how to reload you so its tools appear.`;
+}
+
 export function agentSetup(id: string | null | undefined): AgentSetup {
   return AGENTS.find((a) => a.id === id) ?? AGENTS[0]!;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AGENTS, agentForClient, agentSetup, shellQuote } from "./agents";
+import { AGENTS, agentForClient, agentSetup, setupPrompt, shellQuote } from "./agents";
 
 const url = "https://specline.example/mcp";
 const setup = (id: string, mcpUrl = url, name = "specline") => agentSetup(id).setup(mcpUrl, name);
@@ -38,6 +38,12 @@ describe("agent setup", () => {
     expect(shellQuote("$(rm -rf ~)")).toBe("'$(rm -rf ~)'");
     expect(shellQuote("a;b|c`d`")).toBe("'a;b|c`d`'");
     expect(shellQuote("~/x")).toBe("'~/x'");
+  });
+
+  it("asks the agent to add the server itself, by name and address", () => {
+    const prompt = setupPrompt(url, "specline-acme");
+    expect(prompt).toContain(`named "specline-acme" at ${url}`);
+    expect(prompt).toContain("keep the servers already in it");
   });
 
   it("falls back to the first agent for an unknown or missing choice", () => {

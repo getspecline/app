@@ -2,7 +2,7 @@ import type { ConnectedAgent } from "@specline/contract";
 import { Button, CopyField, Loading, Mark, Problem } from "@specline/ui";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { AgentLogo } from "./AgentLogo";
-import { AGENTS, type AgentSetup, agentSetup } from "./agents";
+import { AGENTS, type AgentSetup, agentSetup, setupPrompt } from "./agents";
 import { useAgents } from "./documents";
 
 const AGENT_KEY = "specline.agent";
@@ -49,6 +49,9 @@ export function ConnectAgent({ title, onDone }: { title?: ReactNode; onDone: () 
     setStep(next);
   };
   const [agent, setAgent] = useState(rememberedAgent);
+  // Whether step 1 shows a prompt asking the agent to add specline itself, instead of the command or configuration.
+  // "Another agent" has only a bare address otherwise, so it starts with the prompt.
+  const [byPrompt, setByPrompt] = useState(() => agent.id === "other");
   const [connected, setConnected] = useState<ConnectedAgent | null>(null);
   const agents = useAgents(!connected);
   // The agents that were already there when this opened; a new one is the one we are waiting for.
@@ -83,6 +86,8 @@ export function ConnectAgent({ title, onDone }: { title?: ReactNode; onDone: () 
   if (agents.error) return <section className="onboard"><Problem inline error={agents.error} /></section>;
   const { mcpUrl } = agents.data!;
   const name = agent.id === "other" ? "your agent" : agent.name;
+  const setupNoun = agent.command ? "command" : agent.id === "other" ? "address" : "configuration";
+  const setupLabel = `Copy the ${setupNoun}`;
 
   return (
     <section className="onboard" aria-label="Connect your agent">
@@ -106,6 +111,7 @@ export function ConnectAgent({ title, onDone }: { title?: ReactNode; onDone: () 
                     checked={a.id === agent.id}
                     onChange={() => {
                       setAgent(a);
+                      setByPrompt(a.id === "other");
                       remember(a);
                     }}
                   />
@@ -114,9 +120,20 @@ export function ConnectAgent({ title, onDone }: { title?: ReactNode; onDone: () 
                 </label>
               ))}
             </fieldset>
-            <CopyField multiline={!agent.command || undefined} text={agent.setup(mcpUrl, "specline")} label={agent.command ? "Copy the command" : agent.id === "other" ? "Copy the address" : "Copy the configuration"} />
+            {byPrompt ? (
+              <CopyField multiline text={setupPrompt(mcpUrl, "specline")} label="Copy the prompt" />
+            ) : (
+              <CopyField multiline={!agent.command || undefined} text={agent.setup(mcpUrl, "specline")} label={setupLabel} />
+            )}
+            <button type="button" className="link-button" onClick={() => setByPrompt(!byPrompt)}>
+              {byPrompt ? `Show the ${setupNoun} instead` : `Or ask ${name} to set it up`}
+            </button>
             <div className="ob-foot">
-              <p className="quiet">{agent.next}</p>
+              <p className="quiet">
+                {byPrompt
+                  ? `Paste it into ${name}. It may ask before changing its own settings, then tells you how to sign in and reload it.`
+                  : agent.next}
+              </p>
               <Button variant="fill" small onClick={() => goTo(1)}>I've added it</Button>
             </div>
           </>
