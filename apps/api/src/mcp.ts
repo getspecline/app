@@ -15,7 +15,7 @@ import {
   listMembers,
   recordAgentUse,
   reportProgress,
-  saveFile,
+  fileType,
   requestReview,
   searchDocuments,
   submitRevision,
@@ -25,6 +25,7 @@ import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
+import { signUploadToken, UPLOAD_LINK_SECONDS } from "./upload-token.ts";
 
 /** Effect Schema in, Standard Schema with JSON Schema out: what the MCP SDK takes for tool inputs. */
 const input = <S extends Schema.Top>(schema: S): StandardSchemaWithJSON<S["Encoded"], S["Type"]> =>
@@ -44,6 +45,15 @@ const json = (value: unknown) => text(JSON.stringify(value, null, 2));
 const Part = Schema.Literals(["design", "implementation", "instructions"]);
 const STEP_HELP =
   "researching (reading code or docs), outlining, writing (a tab for the first time), revising (an earlier tab), checking (re-reading the whole spec), waiting (for the person you work for)";
+
+/** Where upload links point and what signs them: the server's base URL and auth secret. */
+export interface UploadLinks {
+  baseURL: string;
+  secret: string;
+}
+
+/** A file name as one shell word: as it is when plain, single-quoted otherwise. */
+const shellQuote = (value: string) => (/^[\w./-]+$/.test(value) ? value : `'${value.replace(/'/g, `'\\''`)}'`);
 
 /** What an agent's token may do: the members it works as, one per workspace it covers. */
 export interface McpAccess {
@@ -127,7 +137,7 @@ const describeThreads = (slug: string, threads: ReadonlyArray<CommentThread>, op
  * The MCP endpoint. Built once over the server's shared database; tools act for the member the
  * OAuth token belongs to, always marked as "via agent".
  */
-export const makeMcpHandler = (db: Database) =>
+export const makeMcpHandler = (db: Database, links: UploadLinks) =>
   createMcpHandler(
   (context) => {
     const access = context.authInfo?.extra?.access as McpAccess | undefined;
@@ -177,19 +187,39 @@ export const makeMcpHandler = (db: Database) =>
       "upload_asset",
       {
         description:
-          "Upload a screenshot or photo (PNG, JPEG, WebP or GIF, up to 5 MB) to embed in a spec. Returns the Markdown to paste into the spec. Do not upload diagrams: write them as a mermaid code block.",
+          "Get a one-time link to upload a screenshot or photo (PNG, JPEG, WebP or GIF, up to 5 MB) to embed in a spec. Returns a curl command that sends the file from disk; it prints the Markdown to paste into the spec. Do not upload diagrams: write them as a mermaid code block.",
         inputSchema: inWorkspace({
-          filename: Schema.String.annotate({ description: "For example team-desktop.png" }),
-          data_base64: Schema.String.annotate({ description: "The file's bytes, base64 encoded" }),
+          filename: Schema.String.annotate({ description: "The file's name, for example team-desktop.png" }),
           alt: Schema.optional(Schema.String.annotate({ description: "What the image shows, for people who cannot see it" })),
         }),
       },
-      async (args) => {
-        const bytes = Uint8Array.from(atob(args.data_base64.replace(/\s/g, "")), (c) => c.charCodeAt(0));
-        return run(args.workspace, (actor) => saveFile(actor, { filename: args.filename, bytes }), (file) =>
-          text(`Uploaded. Embed it with:\n\n![${args.alt ?? args.filename}](${file.url} "Caption shown under the image")`),
-        );
-      },
+      async (args) =>
+        run(
+          args.workspace,
+          (actor) =>
+            Effect.map(fileType(args.filename), () =>
+              signUploadToken(links.secret, {
+                f: crypto.randomUUID(),
+                w: actor.workspaceId,
+                m: actor.memberId,
+                n: args.filename,
+                a: args.alt ?? args.filename,
+                e: Math.floor(Date.now() / 1000) + UPLOAD_LINK_SECONDS,
+              }),
+            ),
+          (token) => {
+            const link = `${links.baseURL}/uploads/${token}`;
+            return text(
+              [
+                `Send the file with this command, from the folder it is in:`,
+                ``,
+                `curl -sS --fail-with-body -T ${shellQuote(args.filename)} "${link}"`,
+                ``,
+                `It prints the Markdown to paste into the spec. The link expires in ${UPLOAD_LINK_SECONDS / 60} minutes and takes one file; the image itself is kept. For another file, call upload_asset again.`,
+              ].join("\n"),
+            );
+          },
+        ),
     );
 
     server.registerTool(

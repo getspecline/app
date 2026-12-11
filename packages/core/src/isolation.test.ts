@@ -22,6 +22,7 @@ import {
 } from "./documents.ts";
 import { reportProgress } from "./writing.ts";
 import { getFile, getFileFor, saveFile } from "./files.ts";
+import { IMAGES } from "./test/images.ts";
 import { changeRole, inviteMember, listMembers, listTeam, removeMember } from "./members.ts";
 import { listNotifications, markAllNotificationsRead, markNotificationRead, notify } from "./notifications.ts";
 import { testDatabase } from "./test/db.ts";
@@ -72,7 +73,7 @@ beforeAll(async () => {
   const thread = await db.run(startThread(aki, slug, { part: "design", section: "overview", body: "Per day?" }));
   threadId = thread.id;
   commentId = thread.comments[0]!.id;
-  fileId = (await db.run(saveFile(ana, { filename: "shot.png", bytes: new Uint8Array([1, 2, 3]) }))).id;
+  fileId = (await db.run(saveFile(ana, { filename: "shot.png", bytes: IMAGES.png }))).id;
 
   // Aki has an agent connected in Acme.
   const now = new Date();

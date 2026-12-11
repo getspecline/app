@@ -76,3 +76,14 @@ export class WritingConflict extends Schema.TaggedError<WritingConflict>()(
     return `${this.client} has been writing this document since ${this.startedAt}. Wait for it to finish, or ask its owner to discard it.`;
   }
 }
+
+/** The thing was already done once and cannot be done again, such as a used upload link. */
+export class Conflict extends Schema.TaggedError<Conflict>()(
+  "Conflict",
+  { reason: Schema.String },
+  { httpApiStatus: 409 },
+) {
+  override get message() {
+    return this.reason;
+  }
+}

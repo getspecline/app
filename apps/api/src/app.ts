@@ -1,4 +1,4 @@
-import { Api, type Actor, type Me, WORKSPACE_HEADER } from "@specline/contract";
+import { Api, type Actor, type Conflict, type InvalidInput, type Me, type NotFound, WORKSPACE_HEADER } from "@specline/contract";
 import {
   agentMembers,
   changeRole,
@@ -13,6 +13,9 @@ import {
   everConnectedAgent,
   getDocument,
   getFileFor,
+  agentActor,
+  MAX_FILE_BYTES,
+  saveFile,
   getWriting,
   grantAgent,
   inviteMember,
@@ -45,6 +48,7 @@ import {
 import { type Database, Db } from "@specline/core/db";
 import { oauthClient, user as authUser } from "@specline/core/auth-schema";
 import { eq, sql } from "drizzle-orm";
+import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
@@ -58,6 +62,7 @@ import { type AuthSettings, makeAuth } from "./auth.ts";
 import type { Mailer } from "./mailer.ts";
 import { type McpAccess, makeMcpHandler } from "./mcp.ts";
 import { demoOriginAllowed } from "./origins.ts";
+import { verifyUploadToken } from "./upload-token.ts";
 
 /** The demo account: an admin, so it can be asked to review. */
 export const DEMO_MEMBER = { email: "demo@specline.local", name: "Demo User", role: "admin" as const };
@@ -106,7 +111,7 @@ export interface AppDeps {
 export const appRoutes = ({ db, settings, demoSignIn, mailer }: AppDeps) => {
   // The demo address has no inbox.
   const auth = makeAuth(db, settings, { send: (mail) => (mail.to === DEMO_MEMBER.email ? Promise.resolve() : mailer.send(mail)) });
-  const mcp = makeMcpHandler(db);
+  const mcp = makeMcpHandler(db, settings);
   const run = runWith(db);
 
   /** Runs a core effect for the signed-in account behind the current request, in no workspace. */
@@ -279,6 +284,50 @@ export const appRoutes = ({ db, settings, demoSignIn, mailer }: AppDeps) => {
     });
   };
 
+  /**
+   * A file an agent sends to the link `upload_asset` gave it. The signed token is the only credential:
+   * it names the workspace, the member, the file's name and the id it gets. Answers the Markdown to embed.
+   */
+  const uploadHandler = async (request: Request) => {
+    const plain = (message: string, status: number) => new Response(message, { status, headers: { "content-type": "text/plain; charset=utf-8" } });
+    const notValid = () => plain("This upload link is not valid.", 403);
+    const tooBig = () => plain("Files can be at most 5 MB.", 413);
+    const verified = verifyUploadToken(settings.secret, new URL(request.url).pathname.split("/").pop() ?? "", Date.now());
+    if ("invalid" in verified) return notValid();
+    if ("expired" in verified) return plain("This upload link expired. Call upload_asset again.", 410);
+    const token = verified.ok;
+    if (Number(request.headers.get("content-length") ?? 0) > MAX_FILE_BYTES) return tooBig();
+    // Count what arrives, whatever content-length claimed, and stop at the limit.
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    if (request.body) {
+      const reader = request.body.getReader();
+      for (let read = await reader.read(); !read.done; read = await reader.read()) {
+        size += read.value.byteLength;
+        if (size > MAX_FILE_BYTES) {
+          await reader.cancel();
+          return tooBig();
+        }
+        chunks.push(read.value);
+      }
+    }
+    const bytes = new Uint8Array(size);
+    chunks.reduce((offset, chunk) => (bytes.set(chunk, offset), offset + chunk.byteLength), 0);
+    const exit = await run(Effect.exit(Effect.flatMap(agentActor(token.w, token.m), (actor) => saveFile(actor, { id: token.f, filename: token.n, bytes }))));
+    if (exit._tag === "Success") {
+      return new Response(`![${token.a}](${exit.value.url} "Caption shown under the image")\n`, {
+        status: 201,
+        headers: { "content-type": "text/markdown; charset=utf-8" },
+      });
+    }
+    const failure = exit.cause.reasons.find((r) => r._tag === "Fail");
+    const error = failure && "error" in failure ? (failure.error as NotFound | InvalidInput | Conflict) : null;
+    if (error?._tag === "NotFound") return notValid();
+    if (error?._tag === "InvalidInput") return plain(error.reason, 400);
+    if (error?._tag === "Conflict") return plain(error.reason, 409);
+    throw Cause.squash(exit.cause);
+  };
+
   /** An MCP request from an agent, answered for the members its connection works as. */
   const mcpHandler = requireMcpAuth(
     auth,
@@ -304,6 +353,8 @@ export const appRoutes = ({ db, settings, demoSignIn, mailer }: AppDeps) => {
 
   const web = Layer.mergeAll(
     webRoute("GET", "/files/*", fileHandler),
+    // An upload link carries its token in the path; keep it out of the request log.
+    HttpRouter.add("PUT", "/uploads/:token", HttpEffect.fromWebHandler(uploadHandler), { redactedParams: ["token"] }),
     // What the sign-in page offers besides email and password.
     webRoute("GET", "/api/sign-in-methods", async () => Response.json({ demo: demoSignIn, google: settings.google !== null })),
     webRoute("POST", "/api/demo/sign-in", demoHandler),

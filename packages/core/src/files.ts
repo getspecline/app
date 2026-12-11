@@ -1,4 +1,4 @@
-import { type Actor, InvalidInput, NotFound } from "@specline/contract";
+import { type Actor, Conflict, InvalidInput, NotFound } from "@specline/contract";
 import { and, eq, isNull } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import { query, schema } from "./db/index.ts";
@@ -12,25 +12,46 @@ export const FILE_TYPES: Record<string, string> = {
   gif: "image/gif",
 };
 
+const ALLOWED = `Only screenshots and photos can be uploaded (${Object.keys(FILE_TYPES).join(", ")}). Write diagrams as a mermaid code block in the spec instead.`;
+
+/** The content type a file name gives, when it is one specline takes. Otherwise InvalidInput, saying what is allowed. */
+export const fileType = (filename: string) => {
+  const contentType = FILE_TYPES[filename.toLowerCase().split(".").pop() ?? ""];
+  return contentType ? Effect.succeed(contentType) : Effect.fail(new InvalidInput({ reason: ALLOWED }));
+};
+
+const ascii = (text: string) => [...text].map((c) => c.charCodeAt(0));
+/** The first bytes of each type, by offset; `null` is any byte (WebP's size). */
+const SIGNATURES: Record<string, { name: string; starts: ReadonlyArray<ReadonlyArray<number | null>> }> = {
+  "image/png": { name: "PNG", starts: [[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]] },
+  "image/jpeg": { name: "JPEG", starts: [[0xff, 0xd8, 0xff]] },
+  "image/gif": { name: "GIF", starts: [ascii("GIF87a"), ascii("GIF89a")] },
+  "image/webp": { name: "WebP", starts: [[...ascii("RIFF"), null, null, null, null, ...ascii("WEBP")]] },
+};
+
+const startsWith = (bytes: Uint8Array, start: ReadonlyArray<number | null>) =>
+  bytes.byteLength >= start.length && start.every((b, i) => b === null || bytes[i] === b);
+
 /**
- * Stores a screenshot or photo a spec embeds and returns its id. Raster images only, up to 5 MB:
- * diagrams are written as Mermaid definitions in the spec, never uploaded as pictures.
+ * Stores a screenshot or photo a spec embeds and returns its id. Raster images only, up to 5 MB, whose
+ * first bytes match the type the name gives: diagrams are written as Mermaid definitions in the spec,
+ * never uploaded as pictures. An upload link passes the id it promised; a second save with that id is a Conflict.
  */
-export const saveFile = (actor: Actor, input: { filename: string; contentType?: string; bytes: Uint8Array }) =>
+export const saveFile = (actor: Actor, input: { id?: string; filename: string; contentType?: string; bytes: Uint8Array }) =>
   Effect.gen(function* () {
-    const extension = input.filename.toLowerCase().split(".").pop() ?? "";
-    const contentType = input.contentType ?? FILE_TYPES[extension];
-    if (!contentType || !Object.values(FILE_TYPES).includes(contentType)) {
-      return yield* new InvalidInput({
-        reason: `Only screenshots and photos can be uploaded (${Object.keys(FILE_TYPES).join(", ")}). Write diagrams as a mermaid code block in the spec instead.`,
-      });
-    }
+    const contentType = input.contentType ?? (yield* fileType(input.filename));
+    const signature = SIGNATURES[contentType];
+    if (!signature) return yield* new InvalidInput({ reason: ALLOWED });
     if (input.bytes.byteLength === 0) return yield* new InvalidInput({ reason: "The file is empty." });
     if (input.bytes.byteLength > MAX_FILE_BYTES) return yield* new InvalidInput({ reason: "Files can be at most 5 MB." });
+    if (!signature.starts.some((start) => startsWith(input.bytes, start))) {
+      return yield* new InvalidInput({ reason: `The file is not a ${signature.name} image.` });
+    }
     const [row] = yield* query((db) =>
       db
         .insert(schema.files)
         .values({
+          ...(input.id ? { id: input.id } : {}),
           workspaceId: actor.workspaceId,
           filename: input.filename.slice(0, 200),
           contentType,
@@ -39,9 +60,11 @@ export const saveFile = (actor: Actor, input: { filename: string; contentType?: 
           uploadedBy: actor.memberId,
           viaAgent: actor.viaAgent,
         })
+        .onConflictDoNothing({ target: schema.files.id })
         .returning({ id: schema.files.id }),
     );
-    return { id: row!.id, url: `/files/${row!.id}`, contentType };
+    if (!row) return yield* new Conflict({ reason: "This upload link was already used." });
+    return { id: row.id, url: `/files/${row.id}`, contentType };
   });
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
