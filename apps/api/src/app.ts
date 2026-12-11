@@ -6,12 +6,14 @@ import {
   createWorkspace,
   decide,
   deleteComment,
+  discardWriting,
   disconnectAgent,
   disconnectMemberAgent,
   ensureDemoMember,
   everConnectedAgent,
   getDocument,
   getFileFor,
+  getWriting,
   grantAgent,
   inviteMember,
   linkInvites,
@@ -164,7 +166,9 @@ export const appRoutes = ({ db, settings, demoSignIn, mailer }: AppDeps) => {
             return { status: (yield* reopenDocument(actor, params.id)).status };
           }),
         ),
-      ),
+      )
+      .handle("getWriting", ({ params }) => asMember((actor) => getWriting(actor, params.id)))
+      .handle("discardWriting", ({ params }) => asMember((actor) => discardWriting(actor, params.id))),
   );
 
   const comments = HttpApiBuilder.group(Api, "comments", (handlers) =>

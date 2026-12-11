@@ -95,6 +95,9 @@ export function parseSpecFile(source: string): SpecFile {
   return { frontmatter, sections };
 }
 
+/** The key a section with this heading gets. */
+export const sectionKey = (title: string) => slug(title);
+
 function slug(title: string): string {
   return title.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 }

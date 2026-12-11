@@ -15,12 +15,12 @@ import {
   listDocuments,
   rejectDocument,
   reopenDocument,
-  reportProgress,
   requestReview,
   searchDocuments,
   submitRevision,
   withdrawReview,
 } from "./documents.ts";
+import { reportProgress } from "./writing.ts";
 import { getFile, getFileFor, saveFile } from "./files.ts";
 import { changeRole, inviteMember, listMembers, listTeam, removeMember } from "./members.ts";
 import { listNotifications, markAllNotificationsRead, markNotificationRead, notify } from "./notifications.ts";

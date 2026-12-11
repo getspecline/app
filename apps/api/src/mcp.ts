@@ -3,7 +3,11 @@ import { type Actor, type CommentThread, type DocumentView, AGENT_GUIDE, AGENT_I
 import {
   type agentMembers,
   createDocument,
+  finishWriting,
   getDocument,
+  setOutline,
+  startWriting,
+  writeSection,
   listThreads,
   reply,
   startThread,
@@ -36,6 +40,10 @@ const withDiagramNotes = (saved: string, markdown: string) => {
     : saved;
 };
 const json = (value: unknown) => text(JSON.stringify(value, null, 2));
+
+const Part = Schema.Literals(["design", "implementation", "instructions"]);
+const STEP_HELP =
+  "researching (reading code or docs), outlining, writing (a tab for the first time), revising (an earlier tab), checking (re-reading the whole spec), waiting (for the person you work for)";
 
 /** What an agent's token may do: the members it works as, one per workspace it covers. */
 export interface McpAccess {
@@ -221,7 +229,7 @@ export const makeMcpHandler = (db: Database) =>
         inputSchema: inWorkspace({
           query: Schema.String,
           type: Schema.optional(Schema.Literals(["spec", "research"])),
-          status: Schema.optional(Schema.Literals(["draft", "in_progress", "in_review", "approved", "rejected"])),
+          status: Schema.optional(Schema.Literals(["writing", "draft", "in_progress", "in_review", "approved", "rejected"])),
         }),
         annotations: { readOnlyHint: true },
       },
@@ -281,6 +289,85 @@ export const makeMcpHandler = (db: Database) =>
       async (args) =>
         run(args.workspace, (actor) => submitRevision(actor, args.document, args.markdown), (saved) =>
           text(withDiagramNotes(`Saved revision ${saved.revision} of "${saved.slug}" (${saved.state}).`, args.markdown)),
+        ),
+    );
+
+    server.registerTool(
+      "start_writing",
+      {
+        description:
+          "Start writing a spec tab by tab, so people watch it take shape. Without `document` it creates a new spec in status Writing; with one it rewrites that spec while its live revision stays as it is. Then set_outline, write_section for each tab, and finish_writing. For a small edit use submit_revision instead.",
+        inputSchema: inWorkspace({
+          title: Schema.String,
+          summary: Schema.optional(Schema.String.annotate({ description: "One line, shown under the title" })),
+          type: Schema.optional(Schema.Literals(["spec", "research"])),
+          parent: Schema.optional(Schema.String.annotate({ description: "Slug of the document it belongs under" })),
+          document: Schema.optional(Schema.String.annotate({ description: "Slug or id of a spec to rewrite" })),
+        }),
+      },
+      async (args) =>
+        run(args.workspace, (actor) => startWriting(actor, args), (started) =>
+          text(
+            `${started.resumed ? "Still writing" : "Writing"} ${started.slug}. Set the outline with set_outline, send each tab with write_section, then finish_writing.`,
+          ),
+        ),
+    );
+
+    server.registerTool(
+      "set_outline",
+      {
+        description:
+          "Set or change the tabs you plan to write, each with a one-line intent (what the tab will say, at most 200 characters). Use the tab names from get_guide; Instructions is one tab titled Instructions. Call it again when the plan changes: written tabs you leave out are marked removed and left out of the spec.",
+        inputSchema: inWorkspace({
+          document: Schema.String,
+          tabs: Schema.Array(Schema.Struct({ part: Part, title: Schema.String, intent: Schema.String })),
+        }),
+      },
+      async (args) =>
+        run(args.workspace, (actor) => setOutline(actor, args.document, args.tabs), (result) =>
+          text(
+            [
+              "Outline saved:",
+              ...result.outline.map((tab) => `- [${tab.part}] ${tab.title} (${tab.key})${tab.removed ? " · removed" : ""}${tab.intent ? `: ${tab.intent}` : ""}`),
+              result.added.length ? `Added: ${result.added.join(", ")}` : null,
+              result.moved.length ? `Moved: ${result.moved.join(", ")}` : null,
+              result.removed.length ? `Removed: ${result.removed.join(", ")}` : null,
+            ]
+              .filter(Boolean)
+              .join("\n"),
+          ),
+        ),
+    );
+
+    server.registerTool(
+      "write_section",
+      {
+        description:
+          "Send one tab's full Markdown, without its # heading (use ## inside it). Sending a tab again replaces it; people see what changed. Go back to an earlier tab whenever a later one changes it.",
+        inputSchema: inWorkspace({ document: Schema.String, part: Part, title: Schema.String, markdown: Schema.String }),
+      },
+      async (args) =>
+        run(args.workspace, (actor) => writeSection(actor, args.document, args), (saved) => {
+          if (saved.unchanged) return text(`Unchanged: ${saved.title} is the same as pass ${saved.number}.`);
+          const { added, changed, removed } = saved.summary;
+          const line = `Saved ${saved.title}, pass ${saved.number}: +${added} ~${changed} −${removed}.`;
+          return text(saved.notes.length ? `${line}\n\nTo fix in this tab:\n${saved.notes.map((n) => `- ${n}`).join("\n")}` : line);
+        }),
+    );
+
+    server.registerTool(
+      "finish_writing",
+      {
+        description:
+          "Save what you wrote as a revision: the latest text of every tab in the outline, in outline order. Tabs not written yet are left out. A new spec becomes a Draft. Then ask for review with request_review.",
+        inputSchema: inWorkspace({ document: Schema.String }),
+      },
+      async (args) =>
+        run(args.workspace, (actor) => finishWriting(actor, args.document), (done) =>
+          text(
+            `Saved revision ${done.revision} of "${done.slug}" (${done.state}); the spec is ${done.status.replace("_", " ")}.` +
+              (done.skipped.length ? ` Left out, not written: ${done.skipped.join(", ")}.` : ""),
+          ),
         ),
     );
 
@@ -358,10 +445,15 @@ export const makeMcpHandler = (db: Database) =>
     server.registerTool(
       "report_progress",
       {
-        description: "Say in a few words what you are working on in a document (for example 'Writing Behaviour'). Shown on the dashboard for ten minutes.",
-        inputSchema: inWorkspace({ document: Schema.String, text: Schema.String }),
+        description: `Say in a few words what you are working on in a document (for example 'Reading the transfer code'). Shown on the dashboard for ten minutes, and while you write a spec with start_writing, live on its page. Steps: ${STEP_HELP}.`,
+        inputSchema: inWorkspace({
+          document: Schema.String,
+          text: Schema.String,
+          step: Schema.optional(Schema.Literals(["researching", "outlining", "writing", "revising", "checking", "waiting"])),
+          section: Schema.optional(Schema.String.annotate({ description: "The tab you are on, by title" })),
+        }),
       },
-      async (args) => run(args.workspace, (actor) => reportProgress(actor, args.document, args.text), () => text("Noted.")),
+      async (args) => run(args.workspace, (actor) => reportProgress(actor, args.document, args.text, args.step, args.section), () => text("Noted.")),
     );
 
     return server;

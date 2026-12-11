@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, customType, date, index, integer, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, customType, date, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { oauthClient, user } from "./auth-schema.ts";
 
 const tsvector = customType<{ data: string }>({ dataType: () => "tsvector" });
@@ -48,7 +48,8 @@ export const documents = pgTable(
     title: text("title").notNull(),
     summary: text("summary").notNull().default(""),
     ownerId: uuid("owner_id").notNull().references(() => members.id),
-    status: text("status", { enum: ["draft", "in_progress", "in_review", "approved", "rejected"] }).notNull().default("draft"),
+    /** `writing` while an agent writes a spec that has no revision yet. */
+    status: text("status", { enum: ["writing", "draft", "in_progress", "in_review", "approved", "rejected"] }).notNull().default("draft"),
     template: text("template").notNull().default("feature-spec"),
     parentId: uuid("parent_id").references((): any => documents.id),
     latestRevisionId: uuid("latest_revision_id"),
@@ -138,9 +139,61 @@ export const events = pgTable(
     viaAgent: boolean("via_agent").notNull(),
     kind: text("kind").notNull(),
     detail: text("detail"),
+    /** For an agent's progress and the passes of a writing session: the step it was in and the tab it was on. */
+    step: text("step"),
+    sectionKey: text("section_key"),
     createdAt: createdAt(),
   },
   (t) => [index("events_document_created_idx").on(t.documentId, t.createdAt)],
+);
+
+/** One tab of a writing session's outline: what the agent plans to write, and whether it was taken out again. */
+export interface OutlineItem {
+  part: "design" | "implementation" | "instructions";
+  key: string;
+  title: string;
+  intent: string;
+  removed?: boolean;
+}
+
+/**
+ * An agent writing a spec tab by tab. At most one per document. Finishing it turns the latest pass of
+ * each tab into a revision; finishing or discarding deletes it.
+ */
+export const writingSessions = pgTable("writing_sessions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  documentId: uuid("document_id").notNull().unique().references(() => documents.id, { onDelete: "cascade" }),
+  /** The person the agent works for, and the agent's connection. */
+  memberId: uuid("member_id").notNull().references(() => members.id),
+  clientName: text("client_name"),
+  /** Title, summary, type and parent the revision will carry. */
+  frontmatter: jsonb("frontmatter").$type<{ title: string; summary?: string; type?: "spec" | "research"; parent?: string }>().notNull(),
+  outline: jsonb("outline").$type<OutlineItem[]>().notNull().default([]),
+  /** The outline before the last change to it, to mark added, moved and removed tabs. */
+  previousOutline: jsonb("previous_outline").$type<OutlineItem[]>(),
+  step: text("step", { enum: ["researching", "outlining", "writing", "revising", "checking", "waiting"] }).notNull().default("outlining"),
+  sectionKey: text("section_key"),
+  note: text("note").notNull().default(""),
+  startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+  /** The agent's last call; 30 minutes without one makes the session stalled. */
+  activeAt: timestamp("active_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Every send of a tab in a writing session. The highest number is the tab's text; the one before is what its marks compare with. */
+export const writingPasses = pgTable(
+  "writing_passes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    sessionId: uuid("session_id").notNull().references(() => writingSessions.id, { onDelete: "cascade" }),
+    part: text("part", { enum: ["design", "implementation", "instructions"] }).notNull(),
+    key: text("key").notNull(),
+    number: integer("number").notNull(),
+    markdown: text("markdown").notNull(),
+    /** Blocks added, changed and removed against the pass before. */
+    summary: jsonb("summary").$type<{ added: number; changed: number; removed: number }>().notNull(),
+    writtenAt: timestamp("written_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("writing_passes_session_tab_number_idx").on(t.sessionId, t.part, t.key, t.number)],
 );
 
 /** Images and other files a spec embeds, such as screenshots. Kept in Postgres for now; object storage later. */

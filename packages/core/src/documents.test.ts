@@ -8,13 +8,13 @@ import {
   getDocument,
   getTree,
   listDocuments,
-  reportProgress,
   requestReview,
   searchDocuments,
   setReviewers,
   submitRevision,
   updateFields,
 } from "./documents.ts";
+import { reportProgress } from "./writing.ts";
 import { testDatabase } from "./test/db.ts";
 import { testMember, testWorkspace } from "./test/workspace.ts";
 

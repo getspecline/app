@@ -3,7 +3,8 @@ import * as Schema from "effect/Schema";
 export const DocumentType = Schema.Literals(["spec", "research"]);
 export type DocumentType = typeof DocumentType.Type;
 
-export const Status = Schema.Literals(["draft", "in_progress", "in_review", "approved", "rejected"]);
+/** `writing`: an agent is writing a spec that has no revision yet. */
+export const Status = Schema.Literals(["writing", "draft", "in_progress", "in_review", "approved", "rejected"]);
 export type Status = typeof Status.Type;
 
 export const RevisionState = Schema.Literals(["draft", "proposed", "approved", "changes_requested", "rejected"]);
@@ -55,6 +56,10 @@ export const Frontmatter = Schema.Struct({
 });
 export type Frontmatter = typeof Frontmatter.Type;
 
+/** What an agent writing a spec is doing. */
+export const Step = Schema.Literals(["researching", "outlining", "writing", "revising", "checking", "waiting"]);
+export type Step = typeof Step.Type;
+
 export const Person = Schema.Struct({ id: Schema.String, name: Schema.String });
 
 /** One row in the dashboard and the Specs list. */
@@ -76,6 +81,8 @@ export const DocumentSummary = Schema.Struct({
   changedViaAgent: Schema.Boolean,
   /** What an agent said it is doing, for ten minutes after it said so. */
   activity: Schema.NullOr(Schema.String),
+  /** An agent writing it tab by tab right now: one sentence on what it is doing, and whether it went quiet. */
+  writing: Schema.NullOr(Schema.Struct({ note: Schema.String, stalled: Schema.Boolean, idleMinutes: Schema.Number })),
   /** True when the current member has a pending review on it. */
   waitingForMe: Schema.Boolean,
   /** Comment threads not yet resolved, across all revisions. */
@@ -304,3 +311,74 @@ export const Feedback = Schema.Struct({
   createdAt: Schema.String,
 });
 export type Feedback = typeof Feedback.Type;
+
+// ---------- Live writing ----------
+
+
+/** One tab of the outline an agent writes to: what it plans to say in it. `removed`: written, then taken out of the outline. */
+export const OutlineItem = Schema.Struct({
+  part: Part,
+  key: Schema.String,
+  title: Schema.String,
+  intent: Schema.String,
+  removed: Schema.optional(Schema.Boolean),
+});
+export type OutlineItem = typeof OutlineItem.Type;
+
+/** Blocks a pass added, changed and removed against what it is compared with. */
+export const PassSummary = Schema.Struct({ added: Schema.Number, changed: Schema.Number, removed: Schema.Number });
+export type PassSummary = typeof PassSummary.Type;
+
+/** The latest text of one tab in a writing session, and what its marks compare it with. */
+export const WritingPass = Schema.Struct({
+  number: Schema.Number,
+  markdown: Schema.String,
+  writtenAt: Schema.String,
+  summary: PassSummary,
+  /** The text it was compared with: the pass before, or the tab in the live revision for pass 1 of a rewrite. */
+  baseline: Schema.NullOr(Schema.String),
+  /** Set when the baseline is the tab in the live revision. */
+  baselineRevision: Schema.NullOr(Schema.Number),
+});
+export type WritingPass = typeof WritingPass.Type;
+
+export const WritingTab = Schema.Struct({ ...OutlineItem.fields, pass: Schema.NullOr(WritingPass) });
+export type WritingTab = typeof WritingTab.Type;
+
+export const WritingEvent = Schema.Struct({
+  kind: Schema.Literals(["progress", "pass", "outline_changed"]),
+  step: Schema.NullOr(Step),
+  sectionKey: Schema.NullOr(Schema.String),
+  detail: Schema.String,
+  /** For a pass: its counts. */
+  summary: Schema.NullOr(PassSummary),
+  at: Schema.String,
+});
+export type WritingEvent = typeof WritingEvent.Type;
+
+/** An agent writing a spec tab by tab, as the spec page watches it. */
+export const WritingSession = Schema.Struct({
+  documentId: Schema.String,
+  /** True when the spec already has a revision and the session rewrites it. */
+  rewrite: Schema.Boolean,
+  /** The revision a rewrite's first passes are compared with. */
+  liveRevisionNumber: Schema.NullOr(Schema.Number),
+  frontmatter: Schema.Struct({ title: Schema.String, summary: Schema.optional(Schema.String), type: Schema.optional(DocumentType), parent: Schema.optional(Schema.String) }),
+  tabs: Schema.Array(WritingTab),
+  previousOutline: Schema.NullOr(Schema.Array(OutlineItem)),
+  step: Step,
+  /** The tab the agent is on, as part/key: where Follow agent goes. */
+  sectionKey: Schema.NullOr(Schema.String),
+  /** One short sentence: what the agent is doing now. */
+  note: Schema.String,
+  agent: Person,
+  clientName: Schema.NullOr(Schema.String),
+  startedAt: Schema.String,
+  activeAt: Schema.String,
+  stalled: Schema.Boolean,
+  /** Newest first. */
+  events: Schema.Array(WritingEvent),
+  /** The viewer may discard it: a person who owns the spec, or an admin. */
+  mayDiscard: Schema.Boolean,
+});
+export type WritingSession = typeof WritingSession.Type;
