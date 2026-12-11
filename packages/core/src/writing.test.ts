@@ -222,6 +222,45 @@ describe("finishWriting", () => {
     expect(view.approvedRevisionNumber).toBe(1);
   });
 
+  it("starts a rewrite from the live tabs and keeps the ones the agent does not send", async () => {
+    const created = await db.run(createDocument(ilseAgent, spec("Small edit")));
+    await db.run(startWriting(ilseAgent, { title: "Small edit", document: created.slug }));
+    const before = (await db.run(getWriting(ilse, created.slug)))!;
+    expect(before.tabs.map((t) => [t.key, t.pass, t.kept])).toEqual([
+      ["summary", null, "Limits on transfers."],
+      ["behaviour", null, "Held until a second person approves."],
+      ["instructions", null, "Build the approval record."],
+    ]);
+
+    await db.run(writeSection(ilseAgent, created.slug, { part: "design", title: "Behaviour", markdown: "Held until Ana approves." }));
+    const view = (await db.run(getWriting(ilse, created.slug)))!;
+    expect(view.tabs.find((t) => t.key === "behaviour")!.kept).toBeNull();
+
+    expect(await db.run(finishWriting(ilseAgent, created.slug))).toMatchObject({ revision: 2, skipped: [] });
+    const saved = await db.run(getDocument(ilse, created.slug, { revision: "latest" }));
+    expect(saved.sections.map((s) => `${s.key}:${s.markdown}`)).toEqual([
+      "summary:Limits on transfers.",
+      "behaviour:Held until Ana approves.",
+      "instructions:Build the approval record.",
+    ]);
+  });
+
+  it("leaves out a live tab the rewrite's outline takes out", async () => {
+    const created = await db.run(createDocument(ilseAgent, spec("Take out")));
+    await db.run(startWriting(ilseAgent, { title: "Take out", document: created.slug }));
+    const { outline: next } = await db.run(
+      setOutline(ilseAgent, created.slug, [
+        { part: "design", title: "Summary", intent: "Kept." },
+        { part: "instructions", title: "Instructions", intent: "Kept." },
+      ]),
+    );
+    expect(next.filter((t) => t.removed).map((t) => t.key)).toEqual(["behaviour"]);
+
+    await db.run(finishWriting(ilseAgent, created.slug));
+    const saved = await db.run(getDocument(ilse, created.slug, { revision: "latest" }));
+    expect(saved.sections.map((s) => s.key)).toEqual(["summary", "instructions"]);
+  });
+
   it("moves a spec in review back to in progress (R22)", async () => {
     const created = await db.run(createDocument(ilseAgent, spec("In review")));
     await db.run(requestReview(ilse, created.slug, []));

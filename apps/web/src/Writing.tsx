@@ -1,5 +1,5 @@
 import type { DocumentSummary, Part, WritingSession, WritingTab } from "@specline/contract";
-import { ActivityBar, ConfirmDialog, PartsRow, PassNote, PassView, PlannedTab, SectionTabs, SpecHero, StatusPill, tabMark, Timeline } from "@specline/ui";
+import { ActivityBar, ConfirmDialog, Markdown, PartsRow, PassNote, PassView, PlannedTab, SectionTabs, SpecHero, StatusPill, tabMark, Timeline } from "@specline/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { call } from "./api";
@@ -118,6 +118,11 @@ export function WritingView({ session, doc, banner, part: wantedPart, section, o
         <div className="content" key={current ? tabId(current) : part}>
           {!current ? (
             <p className="empty">This part has no tabs yet.</p>
+          ) : !current.pass && current.kept !== null && !current.removed ? (
+            <section aria-label={current.title}>
+              {part !== "instructions" ? <h2 className="sec-title">{current.title}</h2> : null}
+              <Markdown source={current.kept} />
+            </section>
           ) : !current.pass || current.removed ? (
             <PlannedTab tab={current} outline={outline} />
           ) : (

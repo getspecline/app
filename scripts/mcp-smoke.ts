@@ -70,17 +70,20 @@ const tools = await mcp("tools/list");
 step("tools", tools.tools?.map((t: { name: string }) => t.name) ?? tools);
 step("get_guide", (await call("get_guide", {})).split("\n")[0]);
 step("list_members", await call("list_members", {}));
-const markdown = `---\ntitle: Account nicknames\nsummary: Let people name their accounts.\n---\n\n# Overview\nPeople give each account a short name that shows everywhere instead of the account number.\n\n# Behaviour\nA nickname is up to 30 characters. Clearing it shows the account number again.\n\n<!-- instructions -->\n\n# Data\nAdd \`account.nickname\` (text, nullable, max 30).\n\n# Acceptance checks\n- A 31-character nickname is refused.\n`;
 // Revises the spec an earlier run left instead of adding another copy: nothing can delete a document over the API.
 const earlier = await call("get_document", { document: "account-nicknames", revision: "latest" });
-let slug = "account-nicknames";
-if (earlier.startsWith("ERROR")) {
-  const created = await call("create_document", { markdown });
-  step("create_document", created);
-  slug = created.match(/Created "([^"]+)"/)![1]!;
-} else {
-  step("submit_revision on the spec from an earlier run", await call("submit_revision", { document: slug, markdown }));
-}
+const opened = await call("start_writing", { title: "Account nicknames", summary: "Let people name their accounts.", ...(earlier.startsWith("ERROR") ? {} : { document: "account-nicknames" }) });
+step("start_writing", opened);
+const slug = opened.match(/Writing (\S+)\./)![1]!;
+step("set_outline", await call("set_outline", { document: slug, tabs: [
+  { part: "design", title: "Summary", intent: "What nicknames are." },
+  { part: "design", title: "Behaviour", intent: "Length and clearing." },
+  { part: "instructions", title: "Instructions", intent: "Data and checks." },
+] }));
+step("write_section", await call("write_section", { document: slug, part: "design", title: "Summary", markdown: "People give each account a short name that shows everywhere instead of the account number." }));
+step("write_section", await call("write_section", { document: slug, part: "design", title: "Behaviour", markdown: "A nickname is up to 30 characters. Clearing it shows the account number again." }));
+step("write_section", await call("write_section", { document: slug, part: "instructions", title: "Instructions", markdown: "## Data\n\nAdd `account.nickname` (text, nullable, max 30).\n\n## Acceptance checks\n\n- A 31-character nickname is refused." }));
+step("finish_writing", await call("finish_writing", { document: slug }));
 const started = await call("add_comment", { document: slug, part: "design", section: "behaviour", quote: "up to 30 characters", body: "Is 30 enough for business names?" });
 step("add_comment", started);
 const threadId = started.match(/Started thread ([0-9a-f-]{36})/)![1]!;
@@ -110,7 +113,7 @@ if (!generalId) throw new Error("The change request did not produce a general th
 step("reply_to_comment on the general thread", await call("reply_to_comment", { thread: generalId, body: "Exports now use the nickname; see Behaviour." }));
 step("search_documents", await call("search_documents", { query: "nickname" }));
 step("get_tree", await call("get_tree", {}));
-step("bad input", await call("create_document", { markdown: "no frontmatter" }));
+step("bad input", await call("write_section", { document: slug, part: "design", title: "Overview", markdown: "Not a tab." }));
 
 // Disconnecting the agent stops its token at once.
 step("HTTP disconnect agent", await api("DELETE", `/api/agents/${client.client_id}`));

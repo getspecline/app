@@ -93,6 +93,18 @@ const latestPass = (sessionId: string, part: Part, key: string) =>
 /** The live revision a rewrite is compared with: the approved one, else the latest. */
 const liveRevisionId = (document: DocumentRow) => document.approvedRevisionId ?? document.latestRevisionId;
 
+/** The tabs of the live revision, in order: what a rewrite starts from and keeps unless the agent changes it. */
+const liveTabs = (document: DocumentRow) => {
+  const revisionId = liveRevisionId(document);
+  if (!revisionId) return Effect.succeed([]);
+  return query((db) =>
+    db
+      .select({ part: sections.part, key: sections.key, title: sections.title, markdown: sections.markdown, position: sections.position })
+      .from(sections)
+      .where(eq(sections.revisionId, revisionId)),
+  ).pipe(Effect.map((rows) => rows.sort((a, b) => PARTS.indexOf(a.part) - PARTS.indexOf(b.part) || a.position - b.position)));
+};
+
 /** One tab as a file the parser reads, so a tab is checked and keyed exactly as it will be when the spec is saved. */
 const tabFile = (session: SessionRow, part: Part, title: string, markdown: string) => {
   const marker = part === "implementation" ? `${IMPLEMENTATION_MARKER}\n\n` : part === "instructions" ? `${INSTRUCTIONS_MARKER}\n\n` : "";
@@ -156,7 +168,8 @@ export interface StartWritingInput {
 /**
  * Opens a writing session. With no `document`, creates the spec in status Writing, with no revision
  * until the agent finishes. With one, rewrites that spec: it keeps its status and live revision
- * meanwhile. The same agent connection asking again gets its session back.
+ * meanwhile, and the outline starts as the live revision's tabs, so the agent sends only the tabs it
+ * changes. The same agent connection asking again gets its session back.
  */
 export const startWriting = (actor: Actor, input: StartWritingInput) =>
   transaction(
@@ -180,11 +193,13 @@ export const startWriting = (actor: Actor, input: StartWritingInput) =>
         const [currentParent] = document.parentId
           ? yield* query((db) => db.select({ slug: documents.slug }).from(documents).where(eq(documents.id, document.parentId!)))
           : [];
+        const live = yield* liveTabs(document);
         yield* query((db) =>
           db.insert(writingSessions).values({
             documentId: document.id,
             memberId: actor.memberId,
             clientName: actor.clientName,
+            outline: live.map((tab) => ({ part: tab.part, key: tab.key, title: tab.title, intent: "" })),
             frontmatter: {
               title,
               summary: input.summary ?? document.summary,
@@ -236,8 +251,9 @@ export interface OutlineInput {
 }
 
 /**
- * Replaces the outline. Tabs already written that the new outline leaves out stay in it, marked
- * removed, so people can see what was taken out; they are left out of the finished spec.
+ * Replaces the outline. Tabs already written, or in a rewrite's live revision, that the new outline
+ * leaves out stay in it, marked removed, so people can see what was taken out; they are left out of
+ * the finished spec.
  */
 export const setOutline = (actor: Actor, idOrSlug: string, tabs: ReadonlyArray<OutlineInput>) =>
   transaction(
@@ -262,10 +278,11 @@ export const setOutline = (actor: Actor, idOrSlug: string, tabs: ReadonlyArray<O
       }
       const ordered = [...next].sort((a, b) => PARTS.indexOf(a.part) - PARTS.indexOf(b.part));
 
-      // Written tabs the new outline drops stay, marked removed.
-      const written = yield* query((db) =>
+      // Written tabs, and the live revision's tabs, that the new outline drops stay, marked removed.
+      const passes = yield* query((db) =>
         db.selectDistinct({ part: writingPasses.part, key: writingPasses.key }).from(writingPasses).where(eq(writingPasses.sessionId, session.id)),
       );
+      const written = [...passes, ...(yield* liveTabs(document))];
       let outline = ordered;
       for (const old of session.outline) {
         const kept = outline.some((item) => tabId(item) === tabId(old));
@@ -424,8 +441,9 @@ export const reportProgress = (actor: Actor, idOrSlug: string, text: string, ste
 
 /**
  * Turns the session into a revision: the latest pass of every tab still in the outline, in outline
- * order. Tabs never written are left out and listed. A new spec gets revision 1 and becomes a draft;
- * a rewrite is saved like `submit_revision`. A file the parser refuses keeps the session.
+ * order. In a rewrite, a tab the agent did not send keeps its text from the live revision. Tabs with
+ * neither are left out and listed. A new spec gets revision 1 and becomes a draft; a rewrite becomes
+ * the next revision. A file the parser refuses keeps the session.
  */
 export const finishWriting = (actor: Actor, idOrSlug: string) =>
   transaction(
@@ -439,7 +457,8 @@ export const finishWriting = (actor: Actor, idOrSlug: string) =>
           .where(eq(writingPasses.sessionId, session.id))
           .orderBy(writingPasses.part, writingPasses.key, desc(writingPasses.number)),
       );
-      const text = new Map(passes.map((p) => [tabId(p), p.markdown]));
+      const live = yield* liveTabs(document);
+      const text = new Map([...live, ...passes].map((p) => [tabId(p), p.markdown]));
       const items = session.outline.filter((item) => !item.removed).sort((a, b) => PARTS.indexOf(a.part) - PARTS.indexOf(b.part));
       const included = items.filter((item) => text.has(tabId(item)));
       const skipped = items.filter((item) => !text.has(tabId(item))).map((item) => item.title);
@@ -562,7 +581,7 @@ export const getWriting = (actor: Actor, idOrSlug: string) =>
 
     const tabs: WritingTab[] = session.outline.map((item) => {
       const pass = latest.get(tabId(item));
-      if (!pass) return { ...item, pass: null };
+      if (!pass) return { ...item, pass: null, kept: liveText.get(tabId(item)) ?? null };
       const fromRevision = pass.number === 1 && liveNumber !== null;
       return {
         ...item,
@@ -574,6 +593,7 @@ export const getWriting = (actor: Actor, idOrSlug: string) =>
           baseline: pass.number > 1 ? (previous.get(tabId(item)) ?? null) : fromRevision ? (liveText.get(tabId(item)) ?? null) : null,
           baselineRevision: fromRevision ? liveNumber : null,
         },
+        kept: null,
       };
     });
 

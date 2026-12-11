@@ -11,7 +11,7 @@ const pass = (markdown: string, baseline: string | null, summary = { added: 0, c
   baseline,
   baselineRevision: null,
 });
-const tab = (key: string, p: WritingPass | null, removed?: boolean): WritingTab => ({ part: "design", key, title: key, intent: "", pass: p, ...(removed ? { removed } : {}) });
+const tab = (key: string, p: WritingPass | null, removed?: boolean): WritingTab => ({ part: "design", key, title: key, intent: "", pass: p, kept: null, ...(removed ? { removed } : {}) });
 
 describe("markWords", () => {
   it("wraps inserted and deleted words and keeps the rest as it was", () => {
@@ -37,6 +37,7 @@ describe("tabMark", () => {
     expect(tabMark(tab("a", pass("x", "x"), true), null, outline)).toBe("removed");
     expect(tabMark(tab("a", pass("x", "x")), [tab("a", null), tab("b", null)], [tab("b", null), tab("a", null)])).toBe("moved");
     expect(tabMark(tab("a", pass("x", "x")), null, outline)).toBeUndefined();
+    expect(tabMark({ ...tab("a", null), kept: "Unchanged." }, null, outline)).toBeUndefined();
   });
 });
 

@@ -342,7 +342,12 @@ export const WritingPass = Schema.Struct({
 });
 export type WritingPass = typeof WritingPass.Type;
 
-export const WritingTab = Schema.Struct({ ...OutlineItem.fields, pass: Schema.NullOr(WritingPass) });
+export const WritingTab = Schema.Struct({
+  ...OutlineItem.fields,
+  pass: Schema.NullOr(WritingPass),
+  /** In a rewrite, a tab the agent has not sent: its text in the live revision, which the finished spec keeps. */
+  kept: Schema.NullOr(Schema.String),
+});
 export type WritingTab = typeof WritingTab.Type;
 
 export const WritingEvent = Schema.Struct({

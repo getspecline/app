@@ -1,8 +1,7 @@
 import { createMcpHandler, McpServer, type StandardSchemaWithJSON } from "@modelcontextprotocol/server";
-import { type Actor, type CommentThread, type DocumentView, AGENT_GUIDE, AGENT_INSTRUCTIONS, SPEC_FORMAT, lintSpec, mentionsAsText, mentionToken } from "@specline/contract";
+import { type Actor, type CommentThread, type DocumentView, AGENT_GUIDE, AGENT_INSTRUCTIONS,  mentionsAsText, mentionToken } from "@specline/contract";
 import {
   type agentMembers,
-  createDocument,
   finishWriting,
   getDocument,
   setOutline,
@@ -18,7 +17,6 @@ import {
   fileType,
   requestReview,
   searchDocuments,
-  submitRevision,
 } from "@specline/core";
 import { type Database, Db } from "@specline/core/db";
 import * as Cause from "effect/Cause";
@@ -33,13 +31,6 @@ const input = <S extends Schema.Top>(schema: S): StandardSchemaWithJSON<S["Encod
 
 const text = (value: string) => ({ content: [{ type: "text" as const, text: value }] });
 
-/** Appends diagram naming problems to a save confirmation, so the agent fixes them in its next revision. */
-const withDiagramNotes = (saved: string, markdown: string) => {
-  const notes = lintSpec(markdown);
-  return notes.length
-    ? `${saved}\n\nDiagram names to fix (they make diagrams hard to read; submit a revision with shorter names):\n${notes.map((n) => `- ${n}`).join("\n")}`
-    : saved;
-};
 const json = (value: unknown) => text(JSON.stringify(value, null, 2));
 
 const Part = Schema.Literals(["design", "implementation", "instructions"]);
@@ -101,7 +92,7 @@ const describeView = (view: DocumentView) => {
     d.openThreads ? `open comments: ${d.openThreads} (read them with list_comments)` : null,
     view.reviews.length ? `reviews: ${view.reviews.map((r) => `${r.reviewer.name} ${r.decision}`).join("; ")}` : null,
     view.revisions[0]?.state === "changes_requested"
-      ? `changes requested on revision ${view.revisions[0].number}: what to change is in the open comment threads. Call list_comments, address every open thread in a new revision (submit_revision), then reply_to_comment on each one.`
+      ? `changes requested on revision ${view.revisions[0].number}: what to change is in the open comment threads. Call list_comments, address every open thread in a new revision (start_writing with this document), then reply_to_comment on each one.`
       : null,
   ].filter(Boolean);
   const body = view.sections.map((s) => `## [${s.part}] ${s.title}\n\n${s.markdown}`).join("\n\n");
@@ -245,7 +236,7 @@ export const makeMcpHandler = (db: Database, links: UploadLinks) =>
             role: "user" as const,
             content: {
               type: "text" as const,
-              text: `Write a specline spec for: ${args.idea}\n\nFirst call get_guide and follow it: search for existing specs, pick a parent, write the Design and Implementation parts for people to review and the Instructions for builders, create the draft, then request review. Ask me before you invent a decision; put anything unknown as an Open row in the Questions tab.`,
+              text: `Write a specline spec for: ${args.idea}\n\nFirst call get_guide and follow it: search for existing specs, pick a parent, write it tab by tab with start_writing, set_outline, write_section and finish_writing: the Design and Implementation parts for people to review and the Instructions for builders. Then request review. Ask me before you invent a decision; put anything unknown as an Open row in the Decisions tab.`,
             },
           },
         ],
@@ -300,33 +291,10 @@ export const makeMcpHandler = (db: Database, links: UploadLinks) =>
     );
 
     server.registerTool(
-      "create_document",
-      {
-        description: `Create a new document in Draft from a Markdown spec file. Search first so you do not duplicate an existing spec; see get_guide.\n\n${SPEC_FORMAT}`,
-        inputSchema: inWorkspace({ markdown: Schema.String }),
-      },
-      async (args) =>
-        run(args.workspace, (actor) => createDocument(actor, args.markdown), (created) => text(withDiagramNotes(`Created "${created.slug}" (revision 1, draft).`, args.markdown))),
-    );
-
-    server.registerTool(
-      "submit_revision",
-      {
-        description:
-          "Save a new revision of a document from the full Markdown file. Once a document is approved, a new revision is a proposal: the approved one stays live until the proposal passes review. Read open comments with list_comments first and address every one; afterwards reply_to_comment on each, saying what changed or why not.",
-        inputSchema: inWorkspace({ document: Schema.String, markdown: Schema.String }),
-      },
-      async (args) =>
-        run(args.workspace, (actor) => submitRevision(actor, args.document, args.markdown), (saved) =>
-          text(withDiagramNotes(`Saved revision ${saved.revision} of "${saved.slug}" (${saved.state}).`, args.markdown)),
-        ),
-    );
-
-    server.registerTool(
       "start_writing",
       {
         description:
-          "Start writing a spec tab by tab, so people watch it take shape. Without `document` it creates a new spec in status Writing; with one it rewrites that spec while its live revision stays as it is. Then set_outline, write_section for each tab, and finish_writing. For a small edit use submit_revision instead.",
+          "The only way to write a spec: tab by tab, so people watch it take shape. Without `document` it creates a new spec in status Writing; then set_outline, write_section for each tab, and finish_writing. With `document` it revises that spec while its live revision stays as it is: the outline starts as its current tabs, so send only the tabs you change with write_section, then finish_writing. Before revising, read open comments with list_comments and address every one; afterwards reply_to_comment on each.",
         inputSchema: inWorkspace({
           title: Schema.String,
           summary: Schema.optional(Schema.String.annotate({ description: "One line, shown under the title" })),
@@ -347,7 +315,7 @@ export const makeMcpHandler = (db: Database, links: UploadLinks) =>
       "set_outline",
       {
         description:
-          "Set or change the tabs you plan to write, each with a one-line intent (what the tab will say, at most 200 characters). Use the tab names from get_guide; Instructions is one tab titled Instructions. Call it again when the plan changes: written tabs you leave out are marked removed and left out of the spec.",
+          "Set or change the tabs you plan to write, each with a one-line intent (what the tab will say, at most 200 characters). Use the tab names from get_guide; Instructions is one tab titled Instructions. Call it again when the plan changes: written tabs, and a revised spec's current tabs, that you leave out are marked removed and left out of the spec. To revise a few tabs you do not need it.",
         inputSchema: inWorkspace({
           document: Schema.String,
           tabs: Schema.Array(Schema.Struct({ part: Part, title: Schema.String, intent: Schema.String })),
@@ -389,7 +357,7 @@ export const makeMcpHandler = (db: Database, links: UploadLinks) =>
       "finish_writing",
       {
         description:
-          "Save what you wrote as a revision: the latest text of every tab in the outline, in outline order. Tabs not written yet are left out. A new spec becomes a Draft. Then ask for review with request_review.",
+          "Save what you wrote as a revision: the latest text of every tab in the outline, in outline order. When revising, tabs you did not send keep their current text. Tabs never written are left out. A new spec becomes a Draft. Once a spec is approved, the new revision is a proposal and the approved one stays live until it passes review. Then ask for review with request_review.",
         inputSchema: inWorkspace({ document: Schema.String }),
       },
       async (args) =>

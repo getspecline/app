@@ -134,12 +134,12 @@ Set \`type: research\`. Research is a Design part only: no Implementation or Ins
 6. **Sources**: direct links with the date checked, and what each one supports.`;
 
 /** How agents take part in comment threads: in the short instructions and in the guide. */
-export const COMMENTS_GUIDE = `People comment on specs in the web app, anchored to a section and often to quoted text. When a reviewer requests changes, what to change is in comment threads: the ones they left on the spec, and their overall note as a general thread on the whole document (\`part: null\`). Before you revise a document, call list_comments and address every open thread. After submitting the revision, reply_to_comment on each thread, saying in one or two sentences what you changed (or why you did not). You cannot resolve threads: the person who started a thread, the document owner or an admin does. Use add_comment to ask reviewers a question about a specific passage instead of guessing. To put a question to one person, mention them in the comment with their token from list_members (\`<@id>\`); they are notified, the person you work for included: that is how to ask them something. Mention people sparingly.`;
+export const COMMENTS_GUIDE = `People comment on specs in the web app, anchored to a section and often to quoted text. When a reviewer requests changes, what to change is in comment threads: the ones they left on the spec, and their overall note as a general thread on the whole document (\`part: null\`). Before you revise a document, call list_comments and address every open thread. After finishing the revision, reply_to_comment on each thread, saying in one or two sentences what you changed (or why you did not). You cannot resolve threads: the person who started a thread, the document owner or an admin does. Use add_comment to ask reviewers a question about a specific passage instead of guessing. To put a question to one person, mention them in the comment with their token from list_members (\`<@id>\`); they are notified, the person you work for included: that is how to ask them something. Mention people sparingly.`;
 
 /** Short enough to sit in an agent's instructions on every request. */
 export const AGENT_INSTRUCTIONS = `specline holds this team's product specs and research. You write specs; people review and approve them. Approved specs are the source of truth for what gets built.
 
-Before writing, call get_guide once: it explains the workflow, the file format, the structure of feature specs and research, and the diagrams, screenshots and tables specline renders. In short: search first and revise an existing spec instead of duplicating it; write a new spec or a large rewrite tab by tab with start_writing, set_outline, write_section and finish_writing, so people watch it take shape; use create_document and submit_revision for small edits; ask for review with request_review; you can never approve.
+Before writing, call get_guide once: it explains the workflow, the file format, the structure of feature specs and research, and the diagrams, screenshots and tables specline renders. In short: search first and revise an existing spec instead of duplicating it; write every spec and every revision tab by tab with start_writing, set_outline, write_section and finish_writing, so people watch it take shape and see what changed; ask for review with request_review; you can never approve.
 
 The person may have allowed you in several workspaces, each with its own specs and people. list_workspaces shows them. Pass the workspace the person names as "workspace" on every other tool; when you can work in only one, you can leave it out. If they did not say which and there are several, ask them.
 
@@ -153,17 +153,15 @@ specline is where this team keeps its product specifications and research. Agent
 
 ## The workflow
 
-1. **Look before you write.** Call \`search_documents\` with the feature's key words and \`get_tree\` to see how documents are organised. If a spec for this already exists, read it with \`get_document\` and revise it with \`submit_revision\` instead of creating a duplicate. Choose the parent the new spec belongs under and put its slug in \`parent\`.
-2. **Write the draft tab by tab,** so people can watch it take shape. For a new spec or a large rewrite:
-   - \`start_writing\` with the title (and \`document\` to rewrite an existing spec).
-   - \`set_outline\` with every tab you plan, each with a one-line intent. Call it again when the plan changes.
+1. **Look before you write.** Call \`search_documents\` with the feature's key words and \`get_tree\` to see how documents are organised. If a spec for this already exists, read it with \`get_document\` and revise it with \`start_writing\` and its \`document\` instead of creating a duplicate. Choose the parent the new spec belongs under and put its slug in \`parent\`.
+2. **Write tab by tab,** so people can watch it take shape and see what changed. This is the only way to write a spec or a revision:
+   - \`start_writing\` with the title (and \`document\` to revise an existing spec).
+   - \`set_outline\` with every tab you plan, each with a one-line intent. Call it again when the plan changes. When revising, the outline starts as the spec's current tabs; you only need it to add, move or take out tabs.
    - \`write_section\` for each tab, without its \`#\` heading. When a later tab changes an earlier one, go back and send that tab again: people see exactly what changed.
    - \`report_progress\` with a \`step\` when you are not sending a tab: \`researching\` while you read code or docs, \`checking\` while you re-read the whole spec, \`waiting\` while you wait for the person you work for. Add \`section\` for the tab you are on.
-   - \`finish_writing\` saves the latest text of every tab as a revision.
-
-   For a small edit, send the whole file with \`create_document\` or \`submit_revision\` instead.
+   - \`finish_writing\` saves the latest text of every tab as a revision. When revising, tabs you did not send keep their current text, so a small edit sends only the tabs it changes.
 3. **Ask for review** with \`request_review\`. Without reviewers it goes to the document's reviewers, or to the person you work for when it has none; name members by email (\`list_members\`) to ask others, and they become its reviewers. Every reviewer has to approve. It works on documents the person you work for owns, or on any document when they are an admin. A rejected document has to be reopened by a person first, and a rejected proposal needs a new revision. You cannot approve, request changes, withdraw a review, reject, reopen or delete. Do not try to.
-4. **When changes are requested,** call \`list_comments\`: the reviewers' threads say what to change. Address every open thread, send the full updated file with \`submit_revision\`, reply on each thread, and request review again.
+4. **When changes are requested,** call \`list_comments\`: the reviewers' threads say what to change. Address every open thread in a revision written with \`start_writing\` and the document, send the tabs you change, reply on each thread, and request review again.
 5. **To build from a spec,** read the approved revision: \`get_document\` (it returns the approved revision by default) with \`part: "instructions"\` for the detail you need, and \`part: "implementation"\` for the agreed design.
 
 ## The file format

@@ -17,7 +17,7 @@ const tabId = (tab: { part: string; key: string }) => `${tab.part}/${tab.key}`;
  */
 export function tabMark(tab: WritingTab, previousOutline: ReadonlyArray<OutlineItem> | null, outline: ReadonlyArray<OutlineItem>): TabMark | undefined {
   if (tab.removed) return "removed";
-  if (!tab.pass) return "planned";
+  if (!tab.pass) return tab.kept === null ? "planned" : undefined;
   if (tab.pass.baseline === null) return "new";
   const { added, changed, removed } = tab.pass.summary;
   if (added + changed + removed > 0) return "changed";
@@ -113,7 +113,7 @@ export function PlannedTab({ tab, outline }: { tab: WritingTab; outline: Readonl
       <h3 className="outline-title">Outline</h3>
       <ul className="outline-list" aria-label="Outline">
         {outline.map((item) => (
-          <li key={tabId(item)} data-removed={item.removed ? "" : undefined} data-written={item.pass ? "" : undefined}>
+          <li key={tabId(item)} data-removed={item.removed ? "" : undefined} data-written={item.pass || item.kept !== null ? "" : undefined}>
             <span>{PART_LABEL[item.part]}</span>
             <b>{item.title}</b>
             <span>{item.intent}</span>
