@@ -22,6 +22,22 @@ export const addMember = (workspaceId: string, input: { email: string; name: str
 /** Active members of the actor's workspace, by name. */
 export const listMembers = (actor: Actor) => query((db) => db.select().from(members).where(inWorkspace(actor)).orderBy(members.name));
 
+/**
+ * The actor an agent works as for an active member, by ids it was handed earlier (an upload link):
+ * marked as via agent. NotFound when the member was removed since, or never was in that workspace.
+ */
+export const agentActor = (workspaceId: string, memberId: string) =>
+  (UUID.test(workspaceId) && UUID.test(memberId)
+    ? query((db) => db.select().from(members).where(and(eq(members.id, memberId), eq(members.workspaceId, workspaceId), active)))
+    : Effect.succeed([])
+  ).pipe(
+    Effect.flatMap(([member]) =>
+      member
+        ? Effect.succeed<Actor>({ workspaceId, memberId, name: member.name, role: member.role, viaAgent: true, clientName: null })
+        : Effect.fail(new NotFound({ what: "member", id: memberId })),
+    ),
+  );
+
 // ---------- Linking invites to accounts ----------
 
 /** Whether to link invites to an account whose email is not verified. Off unless set: email-and-password proves nothing. */

@@ -11,5 +11,5 @@ const toServer = { target: SERVER, changeOrigin: true, headers: { origin: SERVER
 export default defineConfig({
   plugins: [react()],
   build: { outDir: "dist", emptyOutDir: true, sourcemap: true },
-  server: { proxy: { "/api": toServer, "/mcp": toServer, "/files": toServer, "/.well-known": toServer } },
+  server: { proxy: { "/api": toServer, "/mcp": toServer, "/files": toServer, "/uploads": toServer, "/.well-known": toServer } },
 });

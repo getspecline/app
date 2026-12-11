@@ -15,7 +15,7 @@ import type { Mailer } from "./mailer.ts";
 /**
  * The built web client, with index.html for client-side routes. An unknown /api path is a 404, not the
  * app: the fallback answers any extensionless GET that accepts HTML, and the app's other paths
- * (/mcp, /files, /.well-known, /healthz) have routes of their own.
+ * (/mcp, /files, /uploads, /.well-known, /healthz) have routes of their own.
  */
 const webApp = (root: string) =>
   Layer.mergeAll(HttpStaticServer.layer({ root, spa: true }), HttpRouter.add("*", "/api/*", HttpServerResponse.empty({ status: 404 })));
@@ -35,7 +35,8 @@ export const serverLayer = (config: ServerConfig, mailer: Mailer) =>
       // An idle connection Postgres drops (restart, pg_terminate_backend) emits 'error'; unhandled, it kills Node.
       pool.on("error", (error) => console.error("database connection lost:", error.message));
       const routes = appRoutes({ db: fromPool(pool), settings: config.auth, demoSignIn: config.demoSignIn, mailer });
-      return HttpRouter.serve(Layer.mergeAll(routes, webApp(config.webDir))).pipe(
+      // An upload link's token carries the file name and alt text: well over the default 100 characters.
+      return HttpRouter.serve(Layer.mergeAll(routes, webApp(config.webDir)), { routerConfig: { maxParamLength: 4096 } }).pipe(
         Layer.provide(NodeHttpServer.layer(createServer, { port: config.port, gracefulShutdownTimeout: "10 seconds" })),
       );
     }),

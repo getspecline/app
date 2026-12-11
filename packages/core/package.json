@@ -9,7 +9,8 @@
     "./schema": "./src/db/schema.ts",
     "./auth-schema": "./src/db/auth-schema.ts",
     "./migrate": "./src/db/migrate.ts",
-    "./test": "./src/test/db.ts"
+    "./test": "./src/test/db.ts",
+    "./test/images": "./src/test/images.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

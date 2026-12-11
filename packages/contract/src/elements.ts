@@ -117,7 +117,7 @@ Emoji are allowed. Names are unique within a business.`,
   {
     id: "screenshots",
     name: "Screenshots",
-    when: "Show a real screen. Upload it with `upload_asset`, then embed it with a caption in the title: `Proposed · Screen name · desktop`. Images on consecutive lines of one paragraph are shown side by side (desktop next to mobile). Never upload diagrams or invented mockups.",
+    when: "Show a real screen. Call `upload_asset` with the file name and alt text, run the `curl` command it returns within 15 minutes, and paste the Markdown it prints. Embed it with a caption in the title: `Proposed · Screen name · desktop`. Images on consecutive lines of one paragraph are shown side by side (desktop next to mobile). Never upload diagrams or invented mockups.",
     markdown: `![Team page listing people with their roles](/files/example-desktop "Proposed · Team members · desktop")
 ![Mobile team list](/files/example-mobile "Proposed · Team members · mobile")`,
   },
