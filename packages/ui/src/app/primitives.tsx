@@ -1,6 +1,7 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 
 export const STATUS_LABEL = {
+  writing: "Writing",
   draft: "Draft",
   in_progress: "In progress",
   in_review: "In review",
@@ -10,8 +11,8 @@ export const STATUS_LABEL = {
 export type DocStatus = keyof typeof STATUS_LABEL;
 
 /** A document's status as a coloured pill with a dot. */
-export function StatusPill({ status, title }: { status: DocStatus; title?: string }) {
-  return <span className="status" data-s={status} title={title}>{STATUS_LABEL[status]}</span>;
+export function StatusPill({ status, title, stalled }: { status: DocStatus; title?: string; stalled?: boolean }) {
+  return <span className="status" data-s={status} data-stalled={stalled ? "" : undefined} title={title}>{STATUS_LABEL[status]}</span>;
 }
 
 /** A pill-shaped button: outlined, filled for the main action, or red for one that removes something. */

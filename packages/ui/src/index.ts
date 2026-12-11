@@ -17,6 +17,7 @@ export { Markdown } from "./spec/Markdown";
 export { type OpenQuestion, openQuestions } from "./spec/open-questions";
 export { InstructionsView, PartsRow, RejectDialog, RequestReviewDialog, ReviewBanner, type ReviewThread, SectionTabs, SectionView, SpecFooter, SpecHero, type SpecMove, StatusMenu } from "./spec/SpecPage";
 export { Stepper } from "./spec/Stepper";
+export { ActivityBar, markWords, PassNote, PassView, PlannedTab, RewriteBar, type TabMark, tabMark, Timeline } from "./spec/Writing";
 export { Viewer } from "./spec/Viewer";
 export { Showcase } from "./showcase/Showcase";
 

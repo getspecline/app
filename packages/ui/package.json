@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@specline/contract": "workspace:*",
+    "@specline/markdown": "workspace:*",
     "elkjs": "0.12.2",
     "mermaid": "12.3.0",
     "react-markdown": "10.1.0",

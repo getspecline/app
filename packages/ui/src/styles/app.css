@@ -78,6 +78,12 @@
 .status[data-s="in_progress"] { background: var(--butter); color: var(--butter-ink); }
 .status[data-s="approved"] { background: var(--mint); color: var(--mint-ink); }
 .status[data-s="rejected"] { background: var(--peach); color: var(--peach-ink); }
+.status[data-s="writing"] { background: var(--mint); color: var(--mint-ink); }
+.status[data-s="writing"]::before { animation: pulse 1.8s ease-out infinite; }
+.status[data-s="writing"][data-stalled] { background: var(--fog); color: var(--grey); }
+.status[data-s="writing"][data-stalled]::before { animation: none; }
+.stalled-note { color: var(--grey); font-weight: 700; }
+.doc-rows .live b { color: var(--ink); }
 .pill { background: var(--fog); color: var(--grey); }
 .pill[data-tone="mint"] { background: var(--mint); color: var(--mint-ink); }
 .pill[data-tone="butter"] { background: var(--butter); color: var(--butter-ink); }
@@ -246,6 +252,7 @@ button.twist:hover { background: var(--fog); color: var(--ink); }
 .status-title[data-s="in_progress"]::before { background: var(--butter-ink); box-shadow: 0 0 0 4px var(--butter); }
 .status-title[data-s="approved"]::before { background: var(--mint-ink); box-shadow: 0 0 0 4px var(--mint); }
 .status-title[data-s="rejected"]::before { background: var(--peach-ink); box-shadow: 0 0 0 4px var(--peach); }
+.status-title[data-s="writing"]::before { background: var(--mint-ink); box-shadow: 0 0 0 4px var(--mint); animation: pulse 1.8s ease-out infinite; }
 .status-title[data-s="draft"]::before { background: var(--grey); box-shadow: 0 0 0 4px var(--fog); }
 /* the group already says the status */
 .status-group .doc-status { visibility: hidden; }
@@ -536,7 +543,7 @@ label { display: grid; gap: 6px; font-weight: 700; font-size: 14px; }
 
 /* ---------- motion: everything above stays still for people who ask for less ---------- */
 @media (prefers-reduced-motion: reduce) {
-  .live i, .skeleton i, .dialog[open], .dialog[open]::backdrop, .ob-panel[data-moved], .ob-wire i, .auth-spark, .auth-panel, .page, .content[data-enter], .select-list, .menu-list, .tag-suggestions, .reviewer-pick { animation: none !important; }
+  .live i, .status[data-s="writing"]::before, .status-title[data-s="writing"]::before, .tab-agent, .skeleton i, .dialog[open], .dialog[open]::backdrop, .ob-panel[data-moved], .ob-wire i, .auth-spark, .auth-panel, .page, .content[data-enter], .select-list, .menu-list, .tag-suggestions, .reviewer-pick { animation: none !important; }
   .ob-wire-row[data-state="waiting"] .ob-wire i { left: calc(50% - 5px); }
   .btn, .doc-row, .review-link, .seg button, .twist svg, .copy-button, .ob-wire, .agent-option, .agent-option .agent-logo, .tabs-pill, .tabs[data-pill] button { transition: none !important; }
 }

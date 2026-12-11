@@ -69,7 +69,7 @@ export function Dashboard() {
   const all = documents.data ?? [];
 
   const mine = all.filter((d) => d.waitingForMe);
-  const progress = all.filter((d) => !d.waitingForMe && (d.activity || d.status === "in_progress" || d.status === "in_review"));
+  const progress = all.filter((d) => !d.waitingForMe && (d.activity || d.writing || d.status === "writing" || d.status === "in_progress" || d.status === "in_review"));
   const shown = new Set([...mine, ...progress].map((d) => d.id));
   const recent = all.filter((d) => !shown.has(d.id)).slice(0, 8);
 

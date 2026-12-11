@@ -208,6 +208,9 @@ importers:
       '@specline/contract':
         specifier: workspace:*
         version: link:../contract
+      '@specline/markdown':
+        specifier: workspace:*
+        version: link:../markdown
       elkjs:
         specifier: 0.12.2
         version: 0.12.2
