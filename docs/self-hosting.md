@@ -73,7 +73,7 @@ Back up first (below), then:
 docker compose pull && docker compose up -d
 ```
 
-Migrations run on start. Images are tagged `:X.Y.Z`, `:X.Y`, `:X` and `:latest`; the compose file pins `:1`, which takes every update short of a major. Skipping versions is fine. Read the [release notes](https://github.com/getspecline/app/releases) before moving to a new major.
+Migrations run on start. Images are tagged `:X.Y.Z`, `:X.Y`, `:X` and `:latest`; the compose file pins `:1`, which takes every update short of a major. Skipping versions is fine. `:main` and `:sha-<commit>` track unreleased commits on `main` (amd64 only); don't run them for real data. Read the [release notes](https://github.com/getspecline/app/releases) before moving to a new major.
 
 ## Backup and restore
 
