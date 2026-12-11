@@ -238,8 +238,24 @@ export const agentUsage = pgTable(
 );
 
 /**
- * Which workspace an agent connection works in: the member row the person chose when they allowed
- * the client. OAuth consent is per account and client; this says which of the account's workspaces.
+ * Which workspaces an agent connection works in, as the person chose when they allowed the client.
+ * OAuth consent is per account and client; this says which of the account's workspaces it covers:
+ * every one, including those the account joins later, or only those listed in `agentWorkspaces`.
+ */
+export const agentAccess = pgTable(
+  "agent_access",
+  {
+    userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+    clientId: text("client_id").notNull().references(() => oauthClient.clientId, { onDelete: "cascade" }),
+    allWorkspaces: boolean("all_workspaces").notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.clientId] })],
+);
+
+/**
+ * The workspaces a connection that does not cover all of them works in: one row per member row the
+ * person chose. Ignored while its `agentAccess` covers every workspace.
  */
 export const agentWorkspaces = pgTable(
   "agent_workspaces",
@@ -249,7 +265,7 @@ export const agentWorkspaces = pgTable(
     memberId: uuid("member_id").notNull().references(() => members.id),
     createdAt: createdAt(),
   },
-  (t) => [primaryKey({ columns: [t.userId, t.clientId] }), index("agent_workspaces_member_idx").on(t.memberId)],
+  (t) => [primaryKey({ columns: [t.userId, t.clientId, t.memberId] }), index("agent_workspaces_member_idx").on(t.memberId)],
 );
 
 /**

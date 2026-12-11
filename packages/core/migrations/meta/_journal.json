@@ -113,6 +113,13 @@
       "when": 1796108972518,
       "tag": "0015_document-assignee",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797004750918,
+      "tag": "0016_agent-access",
+      "breakpoints": true
     }
   ]
 }

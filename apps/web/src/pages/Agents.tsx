@@ -92,7 +92,7 @@ export function Agents() {
           }
         }}
       >
-        <p>It stops working at once. What it wrote keeps its name, and you can connect it again any time.</p>
+        <p>It stops working in this workspace at once, and keeps working in any others you allowed. What it wrote keeps its name, and you can connect it again any time.</p>
       </ConfirmDialog>
       <div className="list-end" />
     </div>

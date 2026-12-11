@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import { and, eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
-import { agentMember, connectedAgents, disconnectAgent, disconnectMemberAgent, everConnectedAgent, renameAgent } from "./agents.ts";
+import { agentMembers, connectedAgents, disconnectAgent, disconnectMemberAgent, everConnectedAgent, renameAgent } from "./agents.ts";
 import { deleteComment, listThreads, reply, setResolved, startThread, toggleReaction } from "./comments.ts";
 import { oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken, user } from "./db/auth-schema.ts";
 import { query, schema } from "./db/index.ts";
@@ -84,6 +84,7 @@ beforeAll(async () => {
       await d.insert(oauthConsent).values({ id: "consent-aki", clientId: "c-aki", userId: "user-aki", scopes: ["openid"], createdAt: now, updatedAt: now });
       await d.insert(oauthRefreshToken).values({ id: "r-aki", token: "r-aki", clientId: "c-aki", userId: "user-aki", expiresAt: later, createdAt: now, scopes: ["openid"] });
       await d.insert(oauthAccessToken).values({ id: "a-aki", token: "a-aki", clientId: "c-aki", userId: "user-aki", expiresAt: later, createdAt: now, scopes: ["openid"] });
+      await d.insert(schema.agentAccess).values({ userId: "user-aki", clientId: "c-aki", allWorkspaces: false });
       await d.insert(schema.agentWorkspaces).values({ userId: "user-aki", clientId: "c-aki", memberId: aki.memberId });
     }),
   );
@@ -234,7 +235,7 @@ describe("another workspace's agents", () => {
         const [token] = await db.run(query((d) => d.select().from(table).where(and(eq(table.userId, "user-aki"), eq(table.clientId, "c-aki")))));
         expect(token!.revoked).toBeNull();
       }
-      expect(await db.run(agentMember("user-aki", "c-aki"))).toMatchObject({ workspaceId: aki.workspaceId, memberId: aki.memberId });
+      expect(await db.run(agentMembers("user-aki", "c-aki"))).toEqual([expect.objectContaining({ workspaceId: aki.workspaceId, memberId: aki.memberId })]);
       expect((await db.run(connectedAgents(aki))).map((a) => a.clientId)).toEqual(["c-aki"]);
     };
 

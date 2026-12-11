@@ -141,6 +141,8 @@ export const AGENT_INSTRUCTIONS = `specline holds this team's product specs and 
 
 Before writing, call get_guide once: it explains the workflow, the file format, the structure of feature specs and research, and the diagrams, screenshots and tables specline renders. In short: search first and revise an existing spec instead of duplicating it; create drafts with create_document; ask for review with request_review; you can never approve.
 
+The person may have allowed you in several workspaces, each with its own specs and people. list_workspaces shows them. Pass the workspace the person names as "workspace" on every other tool; when you can work in only one, you can leave it out. If they did not say which and there are several, ask them.
+
 ${SPEC_FORMAT}
 
 ${COMMENTS_GUIDE}`;

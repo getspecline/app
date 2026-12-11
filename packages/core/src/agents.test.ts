@@ -1,14 +1,14 @@
-import { and, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import * as Exit from "effect/Exit";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Actor } from "@specline/contract";
 import {
-  agentMember,
-  bindAgent,
+  agentMembers,
   connectedAgents,
   disconnectAgent,
   disconnectMemberAgent,
   everConnectedAgent,
+  grantAgent,
   recordAgentUse,
   renameAgent,
 } from "./agents.ts";
@@ -43,7 +43,7 @@ beforeAll(async () => {
       }
     }),
   );
-  for (const id of ["c1", "c2"]) await db.run(bindAgent(ilse, "u1", id));
+  for (const id of ["c1", "c2"]) await db.run(grantAgent("u1", id, { all: false, workspaces: [ws.slug] }));
 
   otto = await db.run(testMember(ws.id, { email: "otto@frontyr.example", name: "Otto", role: "member", userId: "u2" }));
   ottoId = otto.memberId;
@@ -57,11 +57,13 @@ beforeAll(async () => {
       }
     }),
   );
-  for (const id of ["c3", "c4"]) await db.run(bindAgent(otto, "u2", id));
+  for (const id of ["c3", "c4"]) await db.run(grantAgent("u2", id, { all: false, workspaces: [ws.slug] }));
 });
 
 /** Whether the account still allows the client, as the MCP endpoint asks it. */
-const connected = async (userId: string, clientId: string) => (await db.run(agentMember(userId, clientId))) !== null;
+const connected = async (userId: string, clientId: string) => (await db.run(agentMembers(userId, clientId))).length > 0;
+/** The workspaces a connection works in, by id. */
+const workspacesOf = async (userId: string, clientId: string) => (await db.run(agentMembers(userId, clientId))).map((m) => m.workspaceId).sort();
 
 const errorTag = (exit: Exit.Exit<unknown, unknown>) => {
   const failure = Exit.isFailure(exit) ? exit.cause.reasons.find((r) => r._tag === "Fail") : undefined;
@@ -189,160 +191,131 @@ describe("everConnectedAgent", () => {
   });
 });
 
-describe("binding a connection to a workspace", () => {
-  /** Ilse's account in a second workspace. */
+describe("choosing the workspaces a connection works in", () => {
+  /** Ilse's account in two more workspaces. */
   let ilseThere: Actor;
+  let ilseThird: Actor;
   let ws2: { id: string; slug: string };
-  const binding = (clientId: string) =>
-    query((d) => d.select().from(schema.agentWorkspaces).where(and(eq(schema.agentWorkspaces.userId, "u1"), eq(schema.agentWorkspaces.clientId, clientId))));
+  let ws3: { id: string; slug: string };
+  const consent = (clientId: string) =>
+    query((d) => d.insert(oauthConsent).values({ id: `consent-${clientId}`, clientId, userId: "u1", scopes: ["openid"], createdAt: now, updatedAt: now }));
+  const client = async (clientId: string, { allowed = true } = {}) => {
+    await db.run(query((d) => d.insert(oauthClient).values({ id: clientId, clientId, name: `Agent ${clientId}`, redirectUris: ["http://127.0.0.1/cb"] })));
+    if (allowed) await db.run(consent(clientId));
+    await db.run(
+      query((d) => d.insert(oauthRefreshToken).values({ id: `r-${clientId}`, token: `r-${clientId}`, clientId, userId: "u1", expiresAt: later, createdAt: now, scopes: ["openid"] })),
+    );
+    return clientId;
+  };
+  const only = (...slugs: string[]) => ({ all: false as const, workspaces: slugs });
+  const refreshRevoked = async (clientId: string) =>
+    (await db.run(query((d) => d.select().from(oauthRefreshToken).where(eq(oauthRefreshToken.id, `r-${clientId}`)))))[0]!.revoked !== null;
 
   beforeAll(async () => {
     ws2 = await db.run(testWorkspace("agents-two"));
+    ws3 = await db.run(testWorkspace("agents-three"));
     ilseThere = await db.run(testMember(ws2.id, { email: "ilse@frontyr.example", name: "Ilse elsewhere", role: "member", userId: "u1" }));
-    await db.run(
-      query(async (d) => {
-        for (const id of ["c5", "c6", "c7", "c8"]) {
-          await d.insert(oauthClient).values({ id, clientId: id, name: `Agent ${id}`, redirectUris: ["http://127.0.0.1/cb"] });
-        }
-        // c6 has no consent: the person never allowed it.
-        for (const id of ["c5", "c7", "c8"]) {
-          await d.insert(oauthConsent).values({ id: `consent-${id}`, clientId: id, userId: "u1", scopes: ["openid"], createdAt: now, updatedAt: now });
-        }
-        await d.insert(oauthRefreshToken).values({ id: "r-c5", token: "r-c5", clientId: "c5", userId: "u1", expiresAt: later, createdAt: now, scopes: ["openid"] });
-      }),
+    ilseThird = await db.run(testMember(ws3.id, { email: "ilse@frontyr.example", name: "Ilse third", role: "member", userId: "u1" }));
+  });
+
+  it("an allowed connection without access has no member", async () => {
+    const clientId = await client("c5");
+    expect(await db.run(agentMembers("u1", clientId))).toEqual([]);
+    expect((await db.run(connectedAgents(ilse))).map((a) => a.clientId)).not.toContain(clientId);
+  });
+
+  it("works in each chosen workspace as the account's member there, and nowhere else", async () => {
+    await db.run(grantAgent("u1", "c5", only(ws.slug, ws2.slug)));
+    expect(await db.run(agentMembers("u1", "c5"))).toEqual(
+      expect.arrayContaining([
+        { workspaceId: ws.id, workspaceSlug: ws.slug, workspaceName: expect.any(String), memberId: ilse.memberId, name: "Ilse", role: "admin" },
+        { workspaceId: ws2.id, workspaceSlug: ws2.slug, workspaceName: expect.any(String), memberId: ilseThere.memberId, name: "Ilse elsewhere", role: "member" },
+      ]),
     );
-  });
-
-  it("an allowed but unbound connection has no member", async () => {
-    expect(await db.run(agentMember("u1", "c5"))).toBeNull();
-    expect((await db.run(connectedAgents(ilse))).map((a) => a.clientId)).not.toContain("c5");
-  });
-
-  it("binds a connection to the actor's member, and only for the actor's own account", async () => {
-    expect(errorTag(await db.exit(bindAgent(otto, "u1", "c5")))).toBe("NotFound");
-    expect(await db.run(agentMember("u1", "c5"))).toBeNull();
-    await db.run(bindAgent(ilse, "u1", "c5"));
-    expect(await db.run(agentMember("u1", "c5"))).toEqual({ workspaceId: ws.id, memberId: ilse.memberId, name: "Ilse", role: "admin" });
+    expect(await workspacesOf("u1", "c5")).toEqual([ws.id, ws2.id].sort());
     expect((await db.run(connectedAgents(ilse))).map((a) => a.clientId)).toContain("c5");
-    expect(await db.run(connectedAgents(ilseThere))).toEqual([]);
+    expect((await db.run(connectedAgents(ilseThere))).map((a) => a.clientId)).toContain("c5");
+    expect(await db.run(connectedAgents(ilseThird))).toEqual([]);
   });
 
-  it("binding again to the same member changes nothing", async () => {
-    expect(await db.run(bindAgent(ilse, "u1", "c5"))).toEqual({ clientId: "c5" });
-    expect((await db.run(agentMember("u1", "c5")))?.memberId).toBe(ilse.memberId);
-    expect(await db.run(binding("c5"))).toHaveLength(1);
+  it("all workspaces covers every one the account is in, including those it joins later", async () => {
+    const clientId = await client("c6");
+    await db.run(grantAgent("u1", clientId, { all: true }));
+    expect(await workspacesOf("u1", clientId)).toEqual([ws.id, ws2.id, ws3.id].sort());
+    const ws4 = await db.run(testWorkspace("agents-four"));
+    const ilseFourth = await db.run(testMember(ws4.id, { email: "ilse@frontyr.example", name: "Ilse fourth", userId: "u1" }));
+    expect(await workspacesOf("u1", clientId)).toContain(ws4.id);
+    expect((await db.run(connectedAgents(ilseFourth))).map((a) => a.clientId)).toEqual([clientId]);
+    // Not where the account is no longer a member.
+    await db.run(query((d) => d.update(schema.members).set({ removedAt: new Date() }).where(eq(schema.members.id, ilseFourth.memberId))));
+    expect(await workspacesOf("u1", clientId)).not.toContain(ws4.id);
   });
 
-  it("refuses to move a connected agent to another workspace", async () => {
-    await db.run(renameAgent(ilse, "c5", "Old name"));
-    const exit = await db.exit(bindAgent(ilseThere, "u1", "c5"));
-    expect(errorTag(exit)).toBe("InvalidInput");
-    expect(JSON.stringify(exit)).toContain("already connected in agents");
-    // Its tokens keep working where they were allowed, under the name given there.
-    expect(await db.run(agentMember("u1", "c5"))).toEqual({ workspaceId: ws.id, memberId: ilse.memberId, name: "Ilse", role: "admin" });
-    expect((await db.run(connectedAgents(ilse))).map((a) => [a.clientId, a.name])).toContainEqual(["c5", "Old name"]);
-    expect(await db.run(connectedAgents(ilseThere))).toEqual([]);
+  it("refuses workspaces the account is not in, and an empty choice", async () => {
+    const other = await db.run(testWorkspace("agents-stranger"));
+    expect(errorTag(await db.exit(grantAgent("u1", "c5", only(ws.slug, other.slug))))).toBe("NotFound");
+    expect(errorTag(await db.exit(grantAgent("u2", "c5", only(ws2.slug))))).toBe("NotFound");
+    expect(errorTag(await db.exit(grantAgent("u1", "c5", only())))).toBe("InvalidInput");
+    expect(errorTag(await db.exit(grantAgent("u1", "no-such-client", { all: true })))).toBe("NotFound");
+    // A refused choice changes nothing.
+    expect(await workspacesOf("u1", "c5")).toEqual([ws.id, ws2.id].sort());
   });
 
-  it("moves a connection whose member was removed", async () => {
-    await db.run(query((d) => d.update(schema.members).set({ removedAt: new Date() }).where(eq(schema.members.id, ilse.memberId))));
-    await db.run(bindAgent(ilseThere, "u1", "c5"));
-    await db.run(query((d) => d.update(schema.members).set({ removedAt: null }).where(eq(schema.members.id, ilse.memberId))));
-    expect(await db.run(agentMember("u1", "c5"))).toEqual({ workspaceId: ws2.id, memberId: ilseThere.memberId, name: "Ilse elsewhere", role: "member" });
-    expect((await db.run(connectedAgents(ilse))).map((a) => a.clientId)).not.toContain("c5");
-    expect((await db.run(connectedAgents(ilseThere))).map((a) => [a.clientId, a.name])).toEqual([["c5", "Agent c5"]]);
-    expect(await db.run(binding("c5"))).toHaveLength(1);
+  it("authorizing again replaces the choice; a workspace dropped loses the agent's name there", async () => {
+    await db.run(renameAgent(ilseThere, "c5", "Laptop"));
+    await db.run(grantAgent("u1", "c5", only(ws.slug, ws3.slug)));
+    expect(await workspacesOf("u1", "c5")).toEqual([ws.id, ws3.id].sort());
+    await db.run(grantAgent("u1", "c5", only(ws.slug, ws2.slug)));
+    expect((await db.run(connectedAgents(ilseThere))).find((a) => a.clientId === "c5")?.name).toBe("Agent c5");
   });
 
-  it("disconnects only from the member it is bound to", async () => {
-    expect(errorTag(await db.exit(disconnectAgent(ilse, "c5")))).toBe("NotFound");
-    expect(errorTag(await db.exit(disconnectMemberAgent(ilse, ilseThere.memberId, "c5")))).toBe("NotFound");
-    expect(await connected("u1", "c5")).toBe(true);
-    expect(await db.run(disconnectAgent(ilseThere, "c5"))).toEqual({ clientId: "c5" });
-    expect(await connected("u1", "c5")).toBe(false);
-    expect(await db.run(binding("c5"))).toEqual([]);
-    const [refresh] = await db.run(query((d) => d.select().from(oauthRefreshToken).where(eq(oauthRefreshToken.id, "r-c5"))));
-    expect(refresh!.revoked).not.toBeNull();
+  it("grants nothing until the person allows, and a denial is not counted as connecting one", async () => {
+    const clientId = await client("c7", { allowed: false });
+    await db.run(grantAgent("u1", clientId, { all: true }));
+    expect(await db.run(agentMembers("u1", clientId))).toEqual([]);
+    expect((await db.run(connectedAgents(ilseThird))).map((a) => a.clientId)).not.toContain(clientId);
+    await db.run(consent(clientId));
+    expect(await workspacesOf("u1", clientId)).toContain(ws3.id);
   });
 
-  it("a bound connection without the person's consent has no member", async () => {
-    await db.run(bindAgent(ilse, "u1", "c6"));
-    expect(await db.run(agentMember("u1", "c6"))).toBeNull();
-    expect((await db.run(connectedAgents(ilse))).map((a) => a.clientId)).not.toContain("c6");
+  it("ignores a binding to someone else's member", async () => {
+    const clientId = await client("c8");
+    await db.run(query((d) => d.insert(schema.agentAccess).values({ userId: "u1", clientId, allWorkspaces: false })));
+    await db.run(query((d) => d.insert(schema.agentWorkspaces).values({ userId: "u1", clientId, memberId: otto.memberId })));
+    expect(await db.run(agentMembers("u1", clientId))).toEqual([]);
+    expect((await db.run(connectedAgents(otto))).map((a) => a.clientId)).not.toContain(clientId);
   });
 
-  it("a connection bound to someone else's member has no member", async () => {
-    await db.run(query((d) => d.insert(schema.agentWorkspaces).values({ userId: "u1", clientId: "c7", memberId: otto.memberId })));
-    expect(await db.run(agentMember("u1", "c7"))).toBeNull();
-    expect((await db.run(connectedAgents(otto))).map((a) => a.clientId)).not.toContain("c7");
-  });
-
-  it("a connection bound to a removed member has no member, and cannot be bound there again", async () => {
-    await db.run(bindAgent(ilseThere, "u1", "c8"));
-    expect((await db.run(agentMember("u1", "c8")))?.memberId).toBe(ilseThere.memberId);
-    await db.run(query((d) => d.update(schema.members).set({ removedAt: new Date() }).where(eq(schema.members.id, ilseThere.memberId))));
-    expect(await db.run(agentMember("u1", "c8"))).toBeNull();
-    expect(errorTag(await db.exit(bindAgent(ilseThere, "u1", "c8")))).toBe("NotFound");
-    await db.run(query((d) => d.update(schema.members).set({ removedAt: null }).where(eq(schema.members.id, ilseThere.memberId))));
-  });
-
-  it("refuses a client nobody registered", async () => {
-    expect(errorTag(await db.exit(bindAgent(ilse, "u1", "no-such-client")))).toBe("NotFound");
-  });
-
-  describe("the consent page binds before the person allows", () => {
-    const consent = (clientId: string) =>
-      query((d) => d.insert(oauthConsent).values({ id: `consent-${clientId}`, clientId, userId: "u1", scopes: ["openid"], createdAt: now, updatedAt: now }));
-    const allowedAgent = async (clientId: string) => {
-      await db.run(query((d) => d.insert(oauthClient).values({ id: clientId, clientId, name: `Agent ${clientId}`, redirectUris: ["http://127.0.0.1/cb"] })));
-      return clientId;
-    };
-
-    it("binding needs no consent, and grants nothing until the person allows", async () => {
-      const clientId = await allowedAgent("c10");
-      // Pressing Allow binds first: the consent row does not exist yet.
-      expect(await db.run(bindAgent(ilseThere, "u1", clientId))).toEqual({ clientId });
-      expect(await db.run(binding(clientId))).toHaveLength(1);
-      expect(await db.run(agentMember("u1", clientId))).toBeNull();
-      expect((await db.run(connectedAgents(ilseThere))).map((a) => a.clientId)).not.toContain(clientId);
-      // Then the consent is posted: now the agent works, in the workspace that was chosen.
-      await db.run(consent(clientId));
-      expect((await db.run(agentMember("u1", clientId)))?.workspaceId).toBe(ws2.id);
-      expect((await db.run(connectedAgents(ilseThere))).map((a) => a.clientId)).toContain(clientId);
+  describe("disconnecting in one workspace", () => {
+    it("takes only that workspace out; the agent keeps working in the others", async () => {
+      // c5 works in ws and ws2.
+      expect(await db.run(disconnectAgent(ilseThere, "c5"))).toEqual({ clientId: "c5" });
+      expect(await workspacesOf("u1", "c5")).toEqual([ws.id]);
+      expect(await refreshRevoked("c5")).toBe(false);
+      expect(errorTag(await db.exit(disconnectAgent(ilseThere, "c5")))).toBe("NotFound");
     });
 
-    it("a binding whose person then denies leaves the agent unable to work, and is not counted as connecting one", async () => {
-      const clientId = await allowedAgent("c11");
-      await db.run(query((d) => d.insert(user).values({ id: "u3", name: "Nora", email: "nora@frontyr.example" })));
-      const newcomer = await db.run(testMember(ws2.id, { email: "nora@frontyr.example", name: "Nora", role: "member", userId: "u3" }));
-      await db.run(bindAgent(newcomer, "u3", clientId));
-      // Deny writes no consent.
-      expect(await db.run(agentMember("u3", clientId))).toBeNull();
-      expect(await db.run(connectedAgents(newcomer))).toEqual([]);
-      expect(await db.run(everConnectedAgent(newcomer))).toBe(false);
+    it("ends the connection when it was the last workspace", async () => {
+      expect(await db.run(disconnectAgent(ilse, "c5"))).toEqual({ clientId: "c5" });
+      expect(await connected("u1", "c5")).toBe(false);
+      expect(await refreshRevoked("c5")).toBe(true);
+      for (const table of [schema.agentWorkspaces, schema.agentAccess]) {
+        expect(await db.run(query((d) => d.select().from(table).where(eq(table.clientId, "c5"))))).toEqual([]);
+      }
     });
 
-    it("picking another workspace for an agent already allowed fails, and its tokens stay where they were", async () => {
-      const clientId = await allowedAgent("c12");
-      await db.run(bindAgent(ilse, "u1", clientId));
-      await db.run(consent(clientId));
-      expect((await db.run(agentMember("u1", clientId)))?.workspaceId).toBe(ws.id);
-      // A later consent page for the same client binds in the other workspace first: refused, so the page posts no consent.
-      expect(errorTag(await db.exit(bindAgent(ilseThere, "u1", clientId)))).toBe("InvalidInput");
-      expect((await db.run(agentMember("u1", clientId)))?.workspaceId).toBe(ws.id);
-      expect((await db.run(connectedAgents(ilse))).map((a) => a.clientId)).toContain(clientId);
-      expect((await db.run(connectedAgents(ilseThere))).map((a) => a.clientId)).not.toContain(clientId);
-      expect(await db.run(binding(clientId))).toHaveLength(1);
+    it("one covering all workspaces keeps the others it has now, but no longer later ones", async () => {
+      // c6 covers all of Ilse's workspaces: ws, ws2 and ws3.
+      await db.run(disconnectMemberAgent(ilse, ilse.memberId, "c6"));
+      expect(await workspacesOf("u1", "c6")).toEqual([ws2.id, ws3.id].sort());
+      const ws5 = await db.run(testWorkspace("agents-five"));
+      await db.run(testMember(ws5.id, { email: "ilse@frontyr.example", name: "Ilse fifth", userId: "u1" }));
+      expect(await workspacesOf("u1", "c6")).not.toContain(ws5.id);
     });
 
-    it("an attempt that was denied or abandoned can be bound elsewhere", async () => {
-      const clientId = await allowedAgent("c13");
-      await db.run(bindAgent(ilse, "u1", clientId));
-      // No consent was posted. Trying again in the other workspace moves the binding.
-      await db.run(bindAgent(ilseThere, "u1", clientId));
-      await db.run(consent(clientId));
-      expect((await db.run(agentMember("u1", clientId)))?.workspaceId).toBe(ws2.id);
-      expect(await db.run(binding(clientId))).toHaveLength(1);
+    it("an admin of one workspace cannot reach the agent's other workspaces", async () => {
+      expect(errorTag(await db.exit(disconnectMemberAgent(ilse, ilseThere.memberId, "c6")))).toBe("NotFound");
+      expect(await workspacesOf("u1", "c6")).toContain(ws2.id);
     });
   });
 });

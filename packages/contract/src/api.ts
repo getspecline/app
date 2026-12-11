@@ -250,13 +250,14 @@ export const RenameAgent = HttpApiEndpoint.post("renameAgent", "/api/agents/:cli
 });
 
 /**
- * Makes an agent the signed-in person is allowing work in the workspace the header names, as their
- * member there. The consent page calls it before posting the consent. Binding alone grants nothing:
- * the agent works only once the person has also allowed it. An agent already working in another
- * workspace is not moved (InvalidInput).
+ * Sets which of the signed-in account's workspaces an agent it is allowing works in: all of them,
+ * including ones it joins later, or the listed workspaces (slugs). Account-wide, so no workspace
+ * header. The consent page calls it before posting the consent; it grants nothing until the person
+ * has also allowed the agent, and replaces what an earlier authorization chose.
  */
-export const BindAgent = HttpApiEndpoint.post("bindAgent", "/api/agents/:clientId/workspace", {
+export const GrantAgent = HttpApiEndpoint.post("grantAgent", "/api/agents/:clientId/access", {
   params: Schema.Struct({ clientId: Schema.String }),
+  payload: Schema.Struct({ all: Schema.Boolean, workspaces: Schema.Array(Schema.String) }),
   success: Schema.Struct({ clientId: Schema.String }),
   error: [HttpApiError.Unauthorized, NotFound, InvalidInput],
 });
@@ -275,7 +276,7 @@ export class SettingsGroup extends HttpApiGroup.make("settings")
   .add(RemoveMember)
   .add(DisconnectAgent)
   .add(RenameAgent)
-  .add(BindAgent)
+  .add(GrantAgent)
   .add(DisconnectMemberAgent) {}
 
 // ---------- Notifications ----------

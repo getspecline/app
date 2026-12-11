@@ -202,7 +202,7 @@ export function Team() {
       >
         {pending?.kind === "disconnect" ? (
           <p>
-            {pending.member.id === me.memberId ? "Your" : `${pending.member.name}'s`} agent stops working at once. Its past work keeps its name. {pending.member.id === me.memberId ? "You" : "They"} can connect it again any time.
+            {pending.member.id === me.memberId ? "Your" : `${pending.member.name}'s`} agent stops working in this workspace at once. Its past work keeps its name. {pending.member.id === me.memberId ? "You" : "They"} can connect it again any time.
           </p>
         ) : null}
       </ConfirmDialog>

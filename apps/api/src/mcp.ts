@@ -1,6 +1,7 @@
 import { createMcpHandler, McpServer, type StandardSchemaWithJSON } from "@modelcontextprotocol/server";
 import { type Actor, type CommentThread, type DocumentView, AGENT_GUIDE, AGENT_INSTRUCTIONS, SPEC_FORMAT, lintSpec, mentionsAsText, mentionToken } from "@specline/contract";
 import {
+  type agentMembers,
   createDocument,
   getDocument,
   listThreads,
@@ -8,6 +9,7 @@ import {
   startThread,
   getTree,
   listMembers,
+  recordAgentUse,
   reportProgress,
   saveFile,
   requestReview,
@@ -34,6 +36,41 @@ const withDiagramNotes = (saved: string, markdown: string) => {
     : saved;
 };
 const json = (value: unknown) => text(JSON.stringify(value, null, 2));
+
+/** What an agent's token may do: the members it works as, one per workspace it covers. */
+export interface McpAccess {
+  clientId: string;
+  clientName: string;
+  members: ReadonlyArray<Effect.Success<ReturnType<typeof agentMembers>>[number]>;
+}
+
+/** The optional `workspace` argument every workspace tool takes. */
+const workspaceArg = Schema.optional(
+  Schema.String.annotate({
+    description: "The workspace to work in: its slug or name, from list_workspaces. Needed only when you can work in more than one.",
+  }),
+);
+
+/** A tool's input: its own fields and the workspace to work in. */
+const inWorkspace = <F extends Schema.Struct.Fields>(fields: F) => input(Schema.Struct({ ...fields, workspace: workspaceArg }));
+
+/**
+ * The member an agent works as in the workspace it names (slug or name, any case), or in its only
+ * workspace when it names none. A string says what went wrong, for the agent to correct.
+ */
+const pickMember = (access: McpAccess, workspace: string | undefined) => {
+  const list = access.members.map((m) => `${m.workspaceName} (${m.workspaceSlug})`).join(", ");
+  if (workspace === undefined || workspace.trim() === "") {
+    if (access.members.length === 1) return access.members[0]!;
+    return `You can work in several workspaces: ${list}. Pass the one the person asked for as "workspace"; if they did not say, ask them.`;
+  }
+  const wanted = workspace.trim().toLowerCase();
+  return (
+    access.members.find((m) => m.workspaceSlug.toLowerCase() === wanted) ??
+    access.members.find((m) => m.workspaceName.toLowerCase() === wanted) ??
+    `You cannot work in "${workspace}". You can work in: ${list}.`
+  );
+};
 
 const describeView = (view: DocumentView) => {
   const d = view.document;
@@ -85,13 +122,21 @@ const describeThreads = (slug: string, threads: ReadonlyArray<CommentThread>, op
 export const makeMcpHandler = (db: Database) =>
   createMcpHandler(
   (context) => {
-    const actor = context.authInfo?.extra?.actor as Actor | undefined;
+    const access = context.authInfo?.extra?.access as McpAccess | undefined;
     const server = new McpServer({ name: "specline", version: "0.1.0" }, { instructions: AGENT_INSTRUCTIONS });
 
-    /** Runs a core effect as the agent's member; failures become readable tool errors. */
-    const run = async <A, E>(effect: Effect.Effect<A, E, Db>, render: (value: A) => ReturnType<typeof text>) => {
-      if (!actor) return { ...text("Not signed in."), isError: true };
-      const exit = await Effect.runPromiseExit(Effect.provideService(effect, Db, db));
+    /**
+     * Runs a core effect as the agent's member in the workspace it names, and notes the agent's use
+     * there for Settings (throttled in core). Failures become readable tool errors.
+     */
+    const run = async <A, E>(workspace: string | undefined, effect: (actor: Actor) => Effect.Effect<A, E, Db>, render: (value: A) => ReturnType<typeof text>) => {
+      if (!access) return { ...text("Not signed in."), isError: true };
+      const member = pickMember(access, workspace);
+      if (typeof member === "string") return { ...text(member), isError: true };
+      const { workspaceId, memberId, name, role } = member;
+      const actor: Actor = { workspaceId, memberId, name, role, viaAgent: true, clientName: access.clientName };
+      const used = Effect.andThen(recordAgentUse(actor, access.clientId), effect(actor));
+      const exit = await Effect.runPromiseExit(Effect.provideService(used, Db, db));
       if (Exit.isSuccess(exit)) return render(exit.value);
       const failure = exit.cause.reasons.find(Cause.isFailReason);
       const message = failure ? String((failure.error as { message?: string }).message ?? failure.error) : Cause.pretty(exit.cause);
@@ -108,21 +153,32 @@ export const makeMcpHandler = (db: Database) =>
     );
 
     server.registerTool(
+      "list_workspaces",
+      {
+        description:
+          "The workspaces you can work in for the person you work for. Every other tool takes one as \"workspace\" (its slug or name); you can leave it out when there is only one. Work in the workspace the person asked for; if they did not say and there are several, ask them.",
+        annotations: { readOnlyHint: true },
+      },
+      async () =>
+        access
+          ? text(access.members.map((m) => `- ${m.workspaceName} (slug: ${m.workspaceSlug}), you work as ${m.name} (${m.role})`).join("\n"))
+          : { ...text("Not signed in."), isError: true },
+    );
+
+    server.registerTool(
       "upload_asset",
       {
         description:
           "Upload a screenshot or photo (PNG, JPEG, WebP or GIF, up to 5 MB) to embed in a spec. Returns the Markdown to paste into the spec. Do not upload diagrams: write them as a mermaid code block.",
-        inputSchema: input(
-          Schema.Struct({
-            filename: Schema.String.annotate({ description: "For example team-desktop.png" }),
-            data_base64: Schema.String.annotate({ description: "The file's bytes, base64 encoded" }),
-            alt: Schema.optional(Schema.String.annotate({ description: "What the image shows, for people who cannot see it" })),
-          }),
-        ),
+        inputSchema: inWorkspace({
+          filename: Schema.String.annotate({ description: "For example team-desktop.png" }),
+          data_base64: Schema.String.annotate({ description: "The file's bytes, base64 encoded" }),
+          alt: Schema.optional(Schema.String.annotate({ description: "What the image shows, for people who cannot see it" })),
+        }),
       },
       async (args) => {
         const bytes = Uint8Array.from(atob(args.data_base64.replace(/\s/g, "")), (c) => c.charCodeAt(0));
-        return run(saveFile(actor!, { filename: args.filename, bytes }), (file) =>
+        return run(args.workspace, (actor) => saveFile(actor, { filename: args.filename, bytes }), (file) =>
           text(`Uploaded. Embed it with:\n\n![${args.alt ?? args.filename}](${file.url} "Caption shown under the image")`),
         );
       },
@@ -131,10 +187,11 @@ export const makeMcpHandler = (db: Database) =>
     server.registerTool(
       "list_members",
       {
-        description: "People in this workspace, with the email to use when asking them to review, and the token that mentions them in a comment.",
+        description: "People in the workspace, with the email to use when asking them to review, and the token that mentions them in a comment.",
+        inputSchema: inWorkspace({}),
         annotations: { readOnlyHint: true },
       },
-      async () => run(listMembers(actor!), (members) => text(members.map((m) => `- ${m.name} <${m.email}> (${m.role}), mention as ${mentionToken(m.id)}`).join("\n"))),
+      async (args) => run(args.workspace, (actor) => listMembers(actor), (members) => text(members.map((m) => `- ${m.name} <${m.email}> (${m.role}), mention as ${mentionToken(m.id)}`).join("\n"))),
     );
 
     server.registerPrompt(
@@ -161,17 +218,15 @@ export const makeMcpHandler = (db: Database) =>
       "search_documents",
       {
         description: "Full-text search over specs and research. Returns the best-matching section of each document.",
-        inputSchema: input(
-          Schema.Struct({
-            query: Schema.String,
-            type: Schema.optional(Schema.Literals(["spec", "research"])),
-            status: Schema.optional(Schema.Literals(["draft", "in_progress", "in_review", "approved", "rejected"])),
-          }),
-        ),
+        inputSchema: inWorkspace({
+          query: Schema.String,
+          type: Schema.optional(Schema.Literals(["spec", "research"])),
+          status: Schema.optional(Schema.Literals(["draft", "in_progress", "in_review", "approved", "rejected"])),
+        }),
         annotations: { readOnlyHint: true },
       },
       async (args) =>
-        run(searchDocuments(actor!, args.query, { type: args.type, status: args.status }), (hits) =>
+        run(args.workspace, (actor) => searchDocuments(actor, args.query, { type: args.type, status: args.status }), (hits) =>
           json(hits.map((h) => ({ slug: h.document.slug, title: h.document.title, status: h.document.status, section: h.section.title, part: h.section.part, snippet: h.snippet }))),
         ),
     );
@@ -181,29 +236,27 @@ export const makeMcpHandler = (db: Database) =>
       {
         description:
           "Read a document. By default the latest approved revision (or the latest when none is approved). Ask for part 'design', 'implementation' or 'instructions' to get only that part, e.g. 'instructions' for the build detail, or one section by its key.",
-        inputSchema: input(
-          Schema.Struct({
-            document: Schema.String.annotate({ description: "Slug or id" }),
-            revision: Schema.optional(Schema.Union([Schema.Literals(["approved", "latest"]), Schema.Number])),
-            part: Schema.optional(Schema.Literals(["design", "implementation", "instructions"])),
-            section: Schema.optional(Schema.String),
-          }),
-        ),
+        inputSchema: inWorkspace({
+          document: Schema.String.annotate({ description: "Slug or id" }),
+          revision: Schema.optional(Schema.Union([Schema.Literals(["approved", "latest"]), Schema.Number])),
+          part: Schema.optional(Schema.Literals(["design", "implementation", "instructions"])),
+          section: Schema.optional(Schema.String),
+        }),
         annotations: { readOnlyHint: true },
       },
       async (args) =>
-        run(getDocument(actor!, args.document, { revision: args.revision, part: args.part, section: args.section }), (view) => text(describeView(view))),
+        run(args.workspace, (actor) => getDocument(actor, args.document, { revision: args.revision, part: args.part, section: args.section }), (view) => text(describeView(view))),
     );
 
     server.registerTool(
       "get_tree",
       {
         description: "The document tree, parents before children. Optionally only the subtree under one document.",
-        inputSchema: input(Schema.Struct({ root: Schema.optional(Schema.String) })),
+        inputSchema: inWorkspace({ root: Schema.optional(Schema.String) }),
         annotations: { readOnlyHint: true },
       },
       async (args) =>
-        run(getTree(actor!, args.root), (nodes) =>
+        run(args.workspace, (actor) => getTree(actor, args.root), (nodes) =>
           text(nodes.map((n) => `${"  ".repeat(n.depth)}- ${n.title} (${n.slug}, ${n.type}, ${n.status})`).join("\n") || "No documents yet."),
         ),
     );
@@ -212,10 +265,10 @@ export const makeMcpHandler = (db: Database) =>
       "create_document",
       {
         description: `Create a new document in Draft from a Markdown spec file. Search first so you do not duplicate an existing spec; see get_guide.\n\n${SPEC_FORMAT}`,
-        inputSchema: input(Schema.Struct({ markdown: Schema.String })),
+        inputSchema: inWorkspace({ markdown: Schema.String }),
       },
       async (args) =>
-        run(createDocument(actor!, args.markdown), (created) => text(withDiagramNotes(`Created "${created.slug}" (revision 1, draft).`, args.markdown))),
+        run(args.workspace, (actor) => createDocument(actor, args.markdown), (created) => text(withDiagramNotes(`Created "${created.slug}" (revision 1, draft).`, args.markdown))),
     );
 
     server.registerTool(
@@ -223,10 +276,10 @@ export const makeMcpHandler = (db: Database) =>
       {
         description:
           "Save a new revision of a document from the full Markdown file. Once a document is approved, a new revision is a proposal: the approved one stays live until the proposal passes review. Read open comments with list_comments first and address every one; afterwards reply_to_comment on each, saying what changed or why not.",
-        inputSchema: input(Schema.Struct({ document: Schema.String, markdown: Schema.String })),
+        inputSchema: inWorkspace({ document: Schema.String, markdown: Schema.String }),
       },
       async (args) =>
-        run(submitRevision(actor!, args.document, args.markdown), (saved) =>
+        run(args.workspace, (actor) => submitRevision(actor, args.document, args.markdown), (saved) =>
           text(withDiagramNotes(`Saved revision ${saved.revision} of "${saved.slug}" (${saved.state}).`, args.markdown)),
         ),
     );
@@ -236,15 +289,13 @@ export const makeMcpHandler = (db: Database) =>
       {
         description:
           "Ask people to review the latest revision. Without reviewers it goes to the document's reviewers, or to the person you work for when it has none; people you name become its reviewers. Every reviewer has to approve. Reviewers approve the Design and Implementation parts only. Agents can request review but never approve. Only works on documents the person you work for owns, or when they are an admin. A rejected document has to be reopened by a person first.",
-        inputSchema: input(
-          Schema.Struct({
-            document: Schema.String,
-            reviewers: Schema.optional(Schema.Array(Schema.String).annotate({ description: "Member emails (see list_members). Leave out to ask the person you work for." })),
-          }),
-        ),
+        inputSchema: inWorkspace({
+          document: Schema.String,
+          reviewers: Schema.optional(Schema.Array(Schema.String).annotate({ description: "Member emails (see list_members). Leave out to ask the person you work for." })),
+        }),
       },
       async (args) =>
-        run(requestReview(actor!, args.document, args.reviewers ?? []), (done) => text(`In review with ${done.reviewers.join(", ")}.`)),
+        run(args.workspace, (actor) => requestReview(actor, args.document, args.reviewers ?? []), (done) => text(`In review with ${done.reviewers.join(", ")}.`)),
     );
 
     server.registerTool(
@@ -252,17 +303,15 @@ export const makeMcpHandler = (db: Database) =>
       {
         description:
           "Comment threads people left on a document, each anchored to a section and often to quoted text, with replies. General threads (part: null) are about the whole document: a reviewer's overall note when requesting changes, or the reason a spec was rejected. Open threads only unless you ask for all. 'outdated' means the quoted text or the section is no longer in the latest revision. Read these before revising a document, and address every open one.",
-        inputSchema: input(
-          Schema.Struct({
-            document: Schema.String.annotate({ description: "Slug or id" }),
-            status: Schema.optional(Schema.Literals(["open", "all"]).annotate({ description: "'open' (default) or 'all', including resolved threads" })),
-          }),
-        ),
+        inputSchema: inWorkspace({
+          document: Schema.String.annotate({ description: "Slug or id" }),
+          status: Schema.optional(Schema.Literals(["open", "all"]).annotate({ description: "'open' (default) or 'all', including resolved threads" })),
+        }),
         annotations: { readOnlyHint: true },
       },
       async (args) => {
         const status = args.status ?? "open";
-        return run(listThreads(actor!, args.document, { revision: "latest", status }), (threads) => text(describeThreads(args.document, threads, status === "open")));
+        return run(args.workspace, (actor) => listThreads(actor, args.document, { revision: "latest", status }), (threads) => text(describeThreads(args.document, threads, status === "open")));
       },
     );
 
@@ -271,24 +320,24 @@ export const makeMcpHandler = (db: Database) =>
       {
         description:
           "Start a comment thread on a section of the latest revision, for example to ask reviewers a question about a passage. Give the part and the section's key (get_document lists them as '## [part] Title'; the key is the title in lower case with dashes, e.g. 'behaviour'). Optionally quote the exact words the comment is about; the quote must occur in that section. To make sure someone sees it, mention them: write their token from list_members, like <@id>, in the text. They are notified, the person you work for included.",
-        inputSchema: input(
-          Schema.Struct({
-            document: Schema.String.annotate({ description: "Slug or id" }),
-            part: Schema.Literals(["design", "implementation", "instructions"]),
-            section: Schema.String.annotate({ description: "The section's key, e.g. 'behaviour'. The instructions part has one section, 'instructions'." }),
-            quote: Schema.optional(Schema.String.annotate({ description: "Exact words from the section. Leave out to comment on the whole section." })),
-            body: Schema.String.annotate({ description: "The comment, in Markdown" }),
-          }),
-        ),
+        inputSchema: inWorkspace({
+          document: Schema.String.annotate({ description: "Slug or id" }),
+          part: Schema.Literals(["design", "implementation", "instructions"]),
+          section: Schema.String.annotate({ description: "The section's key, e.g. 'behaviour'. The instructions part has one section, 'instructions'." }),
+          quote: Schema.optional(Schema.String.annotate({ description: "Exact words from the section. Leave out to comment on the whole section." })),
+          body: Schema.String.annotate({ description: "The comment, in Markdown" }),
+        }),
       },
       async (args) =>
         run(
-          startThread(actor!, args.document, {
-            part: args.part,
-            section: args.section,
-            quote: args.quote === undefined ? undefined : { text: args.quote, prefix: "", suffix: "" },
-            body: args.body,
-          }),
+          args.workspace,
+          (actor) =>
+            startThread(actor, args.document, {
+              part: args.part,
+              section: args.section,
+              quote: args.quote === undefined ? undefined : { text: args.quote, prefix: "", suffix: "" },
+              body: args.body,
+            }),
           (thread) => text(`Started thread ${thread.id} on [${thread.part}] ${thread.sectionTitle}.`),
         ),
     );
@@ -298,23 +347,21 @@ export const makeMcpHandler = (db: Database) =>
       {
         description:
           "Reply to a comment thread, general ones included, for example to say how you addressed it in a new revision. You cannot resolve threads; the person who started it, the document owner or an admin does. To make sure someone sees it, mention them: write their token from list_members, like <@id>, in the text. They are notified, the person you work for included.",
-        inputSchema: input(
-          Schema.Struct({
-            thread: Schema.String.annotate({ description: "The thread id from list_comments" }),
-            body: Schema.String.annotate({ description: "The reply, in Markdown" }),
-          }),
-        ),
+        inputSchema: inWorkspace({
+          thread: Schema.String.annotate({ description: "The thread id from list_comments" }),
+          body: Schema.String.annotate({ description: "The reply, in Markdown" }),
+        }),
       },
-      async (args) => run(reply(actor!, args.thread, args.body), () => text("Replied.")),
+      async (args) => run(args.workspace, (actor) => reply(actor, args.thread, args.body), () => text("Replied.")),
     );
 
     server.registerTool(
       "report_progress",
       {
         description: "Say in a few words what you are working on in a document (for example 'Writing Behaviour'). Shown on the dashboard for ten minutes.",
-        inputSchema: input(Schema.Struct({ document: Schema.String, text: Schema.String })),
+        inputSchema: inWorkspace({ document: Schema.String, text: Schema.String }),
       },
-      async (args) => run(reportProgress(actor!, args.document, args.text), () => text("Noted.")),
+      async (args) => run(args.workspace, (actor) => reportProgress(actor, args.document, args.text), () => text("Noted.")),
     );
 
     return server;
