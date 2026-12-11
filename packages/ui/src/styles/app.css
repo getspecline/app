@@ -448,6 +448,9 @@ label { display: grid; gap: 6px; font-weight: 700; font-size: 14px; }
 
 /* ---------- sign-in and consent ---------- */
 .auth { height: 100vh; height: 100dvh; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
+.auth-full { height: auto; min-height: 100dvh; grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+.auth-full > .mark { padding: clamp(20px, 3.4vw, 40px) clamp(16px, 3.4vw, 56px) 0; }
+
 .auth-brand { background: var(--sky); padding: clamp(24px, 3.4vw, 56px); display: flex; flex-direction: column; gap: clamp(24px, 6vh, 88px); overflow: hidden; }
 .auth-headline { margin: 0; font-weight: 800; font-size: clamp(40px, min(5.4vw, 9vh), 96px); line-height: .92; letter-spacing: -0.05em; max-width: 11ch; }
 .auth-headline em { font-style: normal; color: var(--sky-ink); }
@@ -459,20 +462,59 @@ label { display: grid; gap: 6px; font-weight: 700; font-size: 14px; }
 .auth-panel h1 { margin: 0; font-weight: 800; font-size: clamp(36px, 3.4vw, 54px); line-height: .98; letter-spacing: -0.045em; overflow-wrap: anywhere; }
 .auth-note { margin: 0; color: var(--grey); font-weight: 600; }
 .auth-note.small { font-size: 13.5px; }
+/* the consent card: who asks, where it may work, what it may do, the answer */
+.auth-full .auth-panel { width: min(560px, 100%); }
+.consent { background: var(--card); border-radius: 22px; box-shadow: 0 0 0 1px var(--line), 0 24px 48px -24px rgb(0 0 0 / .12); overflow: hidden; }
+.consent-head { padding: 32px 32px 24px; display: grid; justify-items: center; gap: 14px; text-align: center; }
+.consent-logos { display: inline-flex; align-items: center; }
+.consent-logos .agent-mark, .consent-specline { width: 52px; height: 52px; border-radius: 15px; display: inline-grid; place-items: center; box-shadow: inset 0 0 0 1px var(--line); }
+.consent-logos .agent-mark { background: var(--fog); }
+.consent-logos .agent-mark svg { width: 26px; height: 26px; }
+.consent-specline { background: var(--paper); }
+.consent-specline i { width: 24px; height: 24px; border-radius: 7px; border: 2px solid var(--ink); background: conic-gradient(var(--mint) 0 25%, var(--butter) 0 50%, var(--lilac) 0 75%, var(--sky) 0); }
+.consent-link { width: 44px; height: 2px; margin: 0 10px; background: repeating-linear-gradient(90deg, var(--soft) 0 4px, transparent 4px 8px); }
+.consent-head h1 { margin: 4px 0 0; font-weight: 700; font-size: 24px; line-height: 1.2; letter-spacing: -0.025em; }
+.consent-head h1 b { font-weight: 800; }
+.consent-who { margin: 0; display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px 5px 6px; border-radius: 999px; background: var(--paper); color: var(--grey); font-size: 13.5px; font-weight: 500; }
+.consent-who b { color: var(--ink); font-weight: 700; }
+.consent-who .avatar, .consent-who svg { border-radius: 50%; }
+.consent-section { border: 0; margin: 0; padding: 20px 32px; border-top: 1px solid var(--line); display: grid; gap: 4px; min-width: 0; }
+.consent-section legend, .consent-section h2 { float: left; width: 100%; margin: 0 0 8px; padding: 0; font-size: 12.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--grey); }
+.consent-option { display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; margin: 0 -12px; border-radius: 12px; cursor: pointer; }
+.consent-option:hover { background: var(--paper); }
+.consent-option input { margin: 3px 0 0; width: 16px; height: 16px; accent-color: var(--ink); flex-shrink: 0; }
+.consent-option > span, .consent-perms li > span:last-child { display: grid; gap: 2px; font-size: 15px; line-height: 1.35; }
+.consent-option b, .consent-perms b { font-weight: 700; }
+.consent-option small, .consent-perms small { color: var(--grey); font-size: 13.5px; font-weight: 500; }
+.consent-picks { margin: 4px 0 4px 16px; border: 1px solid var(--line); border-radius: 14px; max-height: 232px; overflow-y: auto; }
+.consent-picks label { display: flex; align-items: center; gap: 10px; padding: 10px 14px; font-weight: 600; font-size: 15px; cursor: pointer; }
+.consent-picks label + label { border-top: 1px solid var(--line); }
+.consent-picks label:hover { background: var(--paper); }
+.consent-picks label > span:not(.avatar) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.consent-picks svg { border-radius: 6px; }
+.consent-picks input { width: 16px; height: 16px; margin: 0; accent-color: var(--ink); }
+.consent-perms { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.consent-perms li { display: flex; gap: 12px; align-items: flex-start; }
+.consent-icon { width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0; display: grid; place-items: center; background: var(--mint); color: var(--mint-ink); }
+.consent-perms li[data-muted] .consent-icon { background: var(--fog); color: var(--grey); }
+.consent-icon svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.consent > .error-text { margin: 0; padding: 0 32px 12px; }
+.consent-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 20px 32px 28px; border-top: 1px solid var(--line); }
+.consent-fine { margin: 0; padding: 0 8px; text-align: center; color: var(--grey); font-size: 13px; font-weight: 500; line-height: 1.5; }
+.consent-fine b { color: var(--text); font-weight: 600; }
+@media (max-width: 520px) {
+  .consent-head { padding: 24px 20px 20px; }
+  .consent-email { display: none; }
+  .consent-section { padding: 18px 20px; }
+  .consent-actions { padding: 16px 20px 20px; }
+  .consent > .error-text { padding: 0 20px 12px; }
+}
 .verify-note .link-button { font-size: inherit; }
 .wrap > .verify-note { padding-top: 14px; }
 .auth-options { display: grid; gap: 8px; padding: 6px 0 20px; border-bottom: 1px solid var(--line); }
 .auth-options small { color: var(--grey); font-weight: 600; font-size: 13.5px; }
 .auth-options .btn, .auth-panel .form .btn, .auth-panel > .actions .btn { width: 100%; }
 .auth-panel > .actions { display: grid; grid-template-columns: 1fr 1fr; }
-.consent-lists { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 6px 0; }
-.consent-lists section { border-radius: 18px; padding: 16px 18px; }
-.consent-lists h2 { margin: 0 0 10px; font-weight: 800; font-size: 15px; letter-spacing: -0.01em; }
-.consent-lists ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.consent-lists li { display: flex; gap: 8px; align-items: flex-start; font-weight: 600; font-size: 15px; line-height: 1.3; }
-.consent-lists svg { width: 16px; height: 16px; flex-shrink: 0; margin-top: 1px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-.consent-can { background: var(--mint); color: var(--mint-ink); }
-.consent-cannot { background: var(--peach); color: var(--peach-ink); }
 @media (max-width: 860px) {
   .auth { grid-template-columns: 1fr; height: auto; min-height: 100dvh; grid-template-rows: auto 1fr; }
   .auth-brand { gap: 20px; padding: 20px 16px 28px; }
@@ -480,7 +522,6 @@ label { display: grid; gap: 6px; font-weight: 700; font-size: 14px; }
   .auth-art { display: none; }
   .auth-main { place-items: start center; padding: 28px 16px 48px; }
 }
-@media (max-width: 420px) { .consent-lists { grid-template-columns: 1fr; } }
 
 /* ---------- entering: a new page fades and rises in under the top bar; a spec's tab slides in from its side, a part fades in ---------- */
 .page { animation: page-in .32s cubic-bezier(.2, .75, .2, 1) backwards; }

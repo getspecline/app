@@ -4,7 +4,7 @@ import * as Exit from "effect/Exit";
 import { beforeAll, describe, expect, it } from "vitest";
 import { oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken, session, user } from "./db/auth-schema.ts";
 import { and, eq } from "drizzle-orm";
-import { agentMember, bindAgent, connectedAgents, recordAgentUse, renameAgent } from "./agents.ts";
+import { agentMembers, connectedAgents, grantAgent, recordAgentUse, renameAgent } from "./agents.ts";
 import { query, schema } from "./db/index.ts";
 import { changeRole, inviteMember, linkInvites, linkProvenInvites, listMembers, listTeam, removeMember } from "./members.ts";
 import { testDatabase } from "./test/db.ts";
@@ -204,8 +204,8 @@ describe("removeMember with the same account in two workspaces", () => {
         }
       }),
     );
-    await db.run(bindAgent(here, "u-pia", "pia-here"));
-    await db.run(bindAgent(there, "u-pia", "pia-there"));
+    await db.run(grantAgent("u-pia", "pia-here", { all: false, workspaces: [ws.slug] }));
+    await db.run(grantAgent("u-pia", "pia-there", { all: false, workspaces: [other.slug] }));
     await db.run(renameAgent(there, "pia-there", "Laptop"));
     await db.run(recordAgentUse(there, "pia-there"));
   });
@@ -222,7 +222,7 @@ describe("removeMember with the same account in two workspaces", () => {
     await db.run(removeMember(thereAdmin, there.memberId));
 
     // There: the agent is gone with its consent, binding, name and last use, and its tokens are revoked.
-    expect(await db.run(agentMember("u-pia", "pia-there"))).toBeNull();
+    expect(await db.run(agentMembers("u-pia", "pia-there"))).toEqual([]);
     expect(await db.run(query((d) => d.select().from(oauthConsent).where(eq(oauthConsent.id, "consent-pia-there"))))).toEqual([]);
     expect(await revoked("pia-there")).toEqual([true, true]);
     for (const table of [schema.agentWorkspaces, schema.agentNames, schema.agentUsage]) {
@@ -232,7 +232,7 @@ describe("removeMember with the same account in two workspaces", () => {
     // Here: still a member, still signed in, the agent still works.
     expect((await db.run(membership("u-pia", ws.slug)))?.memberId).toBe(here.memberId);
     expect(await db.run(query((d) => d.select().from(session).where(eq(session.userId, "u-pia"))))).toHaveLength(1);
-    expect(await db.run(agentMember("u-pia", "pia-here"))).toMatchObject({ memberId: here.memberId });
+    expect(await db.run(agentMembers("u-pia", "pia-here"))).toEqual([expect.objectContaining({ memberId: here.memberId })]);
     expect((await db.run(connectedAgents(here))).map((a) => a.clientId)).toEqual(["pia-here"]);
     expect(await revoked("pia-here")).toEqual([false, false]);
   });
@@ -241,6 +241,6 @@ describe("removeMember with the same account in two workspaces", () => {
     await db.run(inviteMember(thereAdmin, { email: "pia@other.example", name: "Pia again", role: "member" }));
     await db.run(removeMember(thereAdmin, there.memberId));
     expect(await db.run(query((d) => d.select().from(session).where(eq(session.userId, "u-pia"))))).toHaveLength(1);
-    expect(await db.run(agentMember("u-pia", "pia-here"))).toMatchObject({ memberId: here.memberId });
+    expect(await db.run(agentMembers("u-pia", "pia-here"))).toEqual([expect.objectContaining({ memberId: here.memberId })]);
   });
 });

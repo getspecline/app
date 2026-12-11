@@ -133,8 +133,7 @@ export function ConnectAgent({ title, onDone }: { title?: ReactNode; onDone: () 
               something like <q>list my specline specs</q>. It acts as you, marked “via agent”, and can never approve or delete.
             </p>
             <p className="quiet">
-              An agent works in one workspace. To use it in a second one, add it again there under another name, for example{" "}
-              <code>{agent.command ? agent.setup(mcpUrl, "specline-acme") : "specline-acme"}</code>.
+              When you allow it, pick the workspaces it may work in, or all of them. Then tell it which workspace to use when you ask it for something.
             </p>
             <div className="ob-foot">
               <Button small onClick={() => goTo(0)}>Back</Button>

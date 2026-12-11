@@ -14,7 +14,7 @@ describe("Api errors", () => {
     });
     expect(Object.entries(statuses).filter(([, codes]) => codes.includes(500))).toEqual([]);
     expect(statuses.disconnectAgent).toEqual([401, 404]);
-    expect(statuses.bindAgent).toEqual([400, 401, 404]);
+    expect(statuses.grantAgent).toEqual([400, 401, 404]);
     expect(statuses.decide).toEqual([400, 401, 403, 404, 409]);
     expect(statuses.requestReview).toEqual([401, 403, 404, 409]);
     expect(statuses.move).toEqual([400, 401, 403, 404, 409]);
@@ -38,7 +38,7 @@ describe("Api workspaces", () => {
     expect(endpoints.renameWorkspace).toEqual({ group: "workspaces", method: "POST", path: "/api/workspace/name" });
   });
 
-  it("binds an agent to the workspace beside the other agent endpoints", () => {
+  it("sets an agent's workspaces beside the other agent endpoints", () => {
     const endpoints: Record<string, { group: string; method: string; path: string }> = {};
     HttpApi.reflect(Api, {
       onGroup: () => {},
@@ -46,6 +46,6 @@ describe("Api workspaces", () => {
         endpoints[endpoint.identifier] = { group: group.identifier, method: endpoint.method, path: endpoint.path };
       },
     });
-    expect(endpoints.bindAgent).toEqual({ group: "settings", method: "POST", path: "/api/agents/:clientId/workspace" });
+    expect(endpoints.grantAgent).toEqual({ group: "settings", method: "POST", path: "/api/agents/:clientId/access" });
   });
 });

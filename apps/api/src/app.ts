@@ -1,7 +1,6 @@
 import { Api, type Actor, type Me, WORKSPACE_HEADER } from "@specline/contract";
 import {
-  agentMember,
-  bindAgent,
+  agentMembers,
   changeRole,
   connectedAgents,
   createWorkspace,
@@ -13,6 +12,7 @@ import {
   everConnectedAgent,
   getDocument,
   getFileFor,
+  grantAgent,
   inviteMember,
   linkInvites,
   listDocuments,
@@ -28,7 +28,6 @@ import {
   removeMember,
   renameAgent,
   renameWorkspace,
-  recordAgentUse,
   rejectDocument,
   sendFeedback,
   reopenDocument,
@@ -55,7 +54,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import { requireMcpAuth } from "@better-auth/mcp";
 import { type AuthSettings, makeAuth } from "./auth.ts";
 import type { Mailer } from "./mailer.ts";
-import { makeMcpHandler } from "./mcp.ts";
+import { type McpAccess, makeMcpHandler } from "./mcp.ts";
 import { demoOriginAllowed } from "./origins.ts";
 
 /** The demo account: an admin, so it can be asked to review. */
@@ -79,24 +78,19 @@ const runWith =
     Effect.runPromise(Effect.provideService(effect, Db, db));
 
 /**
- * The member behind an OAuth access token, acting as an agent: the one its connection is bound to,
- * in that member's workspace. "disconnected" when there is no such member (the agent was disconnected,
- * the member removed, or the connection was never bound): its JWT is still valid, but it acts for no one. Also
- * notes when the agent was last used, for Settings.
+ * What an OAuth access token may do: the members its connection works as, one per workspace it
+ * covers. "disconnected" when there are none (the agent was disconnected everywhere, the members
+ * removed, or the connection was never given a workspace): its JWT is still valid, but it acts for no one.
  */
-const agentActor = async (db: Database, claims: Record<string, unknown>): Promise<Actor | "disconnected" | null> => {
-  const run = runWith(db);
+const agentAccess = async (db: Database, claims: Record<string, unknown>): Promise<McpAccess | "disconnected" | null> => {
   const userId = typeof claims.sub === "string" ? claims.sub : null;
   if (!userId) return null;
   const clientId = typeof claims.azp === "string" ? claims.azp : typeof claims.client_id === "string" ? claims.client_id : null;
   if (!clientId) return "disconnected";
-  const member = await run(agentMember(userId, clientId));
-  if (!member) return "disconnected";
+  const members = await runWith(db)(agentMembers(userId, clientId));
+  if (members.length === 0) return "disconnected";
   const [client] = await db.select({ name: oauthClient.name }).from(oauthClient).where(eq(oauthClient.clientId, clientId));
-  const actor: Actor = { ...member, viaAgent: true, clientName: client?.name ?? clientId };
-  // Throttled in core: written at most once a minute per agent.
-  await run(recordAgentUse(actor, clientId));
-  return actor;
+  return { clientId, clientName: client?.name ?? clientId, members };
 };
 
 export interface AppDeps {
@@ -127,14 +121,14 @@ export const appRoutes = ({ db, settings, demoSignIn, mailer }: AppDeps) => {
    * Runs a core effect for the signed-in person in the workspace the request names in its header.
    * No header, an unknown workspace or one the account is not an active member of: Unauthorized.
    */
-  const asMember = <A, E>(use: (actor: Actor, account: { userId: string }) => Effect.Effect<A, E, Db>) =>
+  const asMember = <A, E>(use: (actor: Actor) => Effect.Effect<A, E, Db>) =>
     asUser((user, request) =>
       Effect.gen(function* () {
         const slug = request.headers[WORKSPACE_HEADER];
         const mine = slug ? yield* membership(user.id, slug) : null;
         if (!mine) return yield* new HttpApiError.Unauthorized({});
         const actor: Actor = { workspaceId: mine.workspace.id, memberId: mine.memberId, name: mine.name, role: mine.role, viaAgent: false, clientName: null };
-        return yield* use(actor, { userId: user.id });
+        return yield* use(actor);
       }),
     );
 
@@ -194,7 +188,9 @@ export const appRoutes = ({ db, settings, demoSignIn, mailer }: AppDeps) => {
       .handle("removeMember", ({ params }) => asMember((actor) => removeMember(actor, params.id)))
       .handle("disconnectAgent", ({ params }) => asMember((actor) => disconnectAgent(actor, params.clientId)))
       .handle("renameAgent", ({ params, payload }) => asMember((actor) => renameAgent(actor, params.clientId, payload.name)))
-      .handle("bindAgent", ({ params }) => asMember((actor, { userId }) => bindAgent(actor, userId, params.clientId)))
+      .handle("grantAgent", ({ params, payload }) =>
+        asUser((user) => grantAgent(user.id, params.clientId, payload.all ? { all: true } : { all: false, workspaces: payload.workspaces })),
+      )
       .handle("disconnectMemberAgent", ({ params }) => asMember((actor) => disconnectMemberAgent(actor, params.id, params.clientId))),
   );
 
@@ -279,12 +275,12 @@ export const appRoutes = ({ db, settings, demoSignIn, mailer }: AppDeps) => {
     });
   };
 
-  /** An MCP request from an agent, answered for the member its connection is bound to. */
+  /** An MCP request from an agent, answered for the members its connection works as. */
   const mcpHandler = requireMcpAuth(
     auth,
     async (req, claims) => {
-      const actor = await agentActor(db, claims as Record<string, unknown>);
-      if (actor === "disconnected") {
+      const access = await agentAccess(db, claims as Record<string, unknown>);
+      if (access === "disconnected") {
         // Ask the client to sign in again, as for an expired token.
         return Response.json(
           { jsonrpc: "2.0", error: { code: -32000, message: "This agent was disconnected. Connect it again to continue." }, id: null },
@@ -296,8 +292,8 @@ export const appRoutes = ({ db, settings, demoSignIn, mailer }: AppDeps) => {
           },
         );
       }
-      if (!actor) return new Response("This token does not belong to a workspace member.", { status: 403 });
-      return mcp.fetch(req, { authInfo: { token: "", clientId: actor.clientName ?? "", scopes: [], extra: { actor } } });
+      if (!access) return new Response("This token does not belong to a workspace member.", { status: 403 });
+      return mcp.fetch(req, { authInfo: { token: "", clientId: access.clientId, scopes: [], extra: { access } } });
     },
     { resource: `${settings.baseURL}/mcp` },
   );

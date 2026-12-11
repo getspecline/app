@@ -1,20 +1,28 @@
 import { type Actor, type ConnectedAgent, InvalidInput, NotAllowed, NotFound } from "@specline/contract";
-import { type SQL, and, desc, eq, isNull, lt, sql } from "drizzle-orm";
+import { type SQL, and, asc, desc, eq, isNotNull, isNull, lt, ne, or, sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import { oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken } from "./db/auth-schema.ts";
 import { query, schema, transaction } from "./db/index.ts";
 
-const { agentNames, agentUsage, agentWorkspaces, members } = schema;
+const { agentAccess, agentNames, agentUsage, agentWorkspaces, members, workspaces } = schema;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * A connection (an account allowing a client) works as exactly one member: the one it is bound to.
- * The binding counts only while that member is active and is the same account's.
+ * A connection (an account allowing a client) works as the account's active members in the
+ * workspaces it covers: every one, or the ones it is bound to. Join `oauthConsent`, `agentAccess`,
+ * `members` and (left) `agentWorkspaces` with these, then filter with `covered`.
  */
-const boundToItsAccount = and(eq(members.id, agentWorkspaces.memberId), eq(members.userId, agentWorkspaces.userId), isNull(members.removedAt));
+const accessOfConsent = and(eq(agentAccess.userId, oauthConsent.userId), eq(agentAccess.clientId, oauthConsent.clientId));
+const membersOfAccount = and(eq(members.userId, oauthConsent.userId), isNull(members.removedAt));
+const bindingOfMember = and(
+  eq(agentWorkspaces.userId, oauthConsent.userId),
+  eq(agentWorkspaces.clientId, oauthConsent.clientId),
+  eq(agentWorkspaces.memberId, members.id),
+);
+const covered = or(eq(agentAccess.allWorkspaces, true), isNotNull(agentWorkspaces.memberId));
 
-/** Connected agents bound to members of the actor's workspace, with the member they act for, newest first. */
+/** Connected agents working as members of the actor's workspace, with the member they act for, newest first. */
 const agentRows = (actor: Actor, where: SQL | undefined) =>
   query((db) =>
     db
@@ -28,11 +36,12 @@ const agentRows = (actor: Actor, where: SQL | undefined) =>
       })
       .from(oauthConsent)
       .innerJoin(oauthClient, eq(oauthClient.clientId, oauthConsent.clientId))
-      .innerJoin(agentWorkspaces, and(eq(agentWorkspaces.userId, oauthConsent.userId), eq(agentWorkspaces.clientId, oauthConsent.clientId)))
-      .innerJoin(members, boundToItsAccount)
+      .innerJoin(agentAccess, accessOfConsent)
+      .innerJoin(members, membersOfAccount)
+      .leftJoin(agentWorkspaces, bindingOfMember)
       .leftJoin(agentNames, and(eq(agentNames.memberId, members.id), eq(agentNames.clientId, oauthConsent.clientId)))
       .leftJoin(agentUsage, and(eq(agentUsage.memberId, members.id), eq(agentUsage.clientId, oauthConsent.clientId)))
-      .where(and(eq(members.workspaceId, actor.workspaceId), where))
+      .where(and(eq(members.workspaceId, actor.workspaceId), covered, where))
       .orderBy(desc(oauthConsent.createdAt)),
   ).pipe(
     Effect.map((rows) =>
@@ -63,98 +72,94 @@ export const agentsByMember = (actor: Actor) =>
   });
 
 /**
- * Whether the actor has ever connected an agent here: one is bound to them now and allowed, or one
- * has done something as them. A binding the person never allowed does not count, nor do revoked
- * tokens: they belong to the account, not to a workspace.
+ * Whether the actor has ever connected an agent here: one works here as them now, or one has done
+ * something as them. Access the person never allowed does not count, nor do revoked tokens: they
+ * belong to the account, not to a workspace.
  */
 export const everConnectedAgent = (actor: Actor) =>
-  query((db) =>
-    db
-      .select({ one: sql`1` })
-      .from(agentWorkspaces)
-      .innerJoin(oauthConsent, and(eq(oauthConsent.userId, agentWorkspaces.userId), eq(oauthConsent.clientId, agentWorkspaces.clientId)))
-      .where(eq(agentWorkspaces.memberId, actor.memberId))
-      .union(
-        db
-          .select({ one: sql`1` })
-          .from(schema.events)
-          .where(and(eq(schema.events.actorId, actor.memberId), eq(schema.events.viaAgent, true))),
-      )
-      .limit(1),
-  ).pipe(Effect.map((found) => found.length > 0));
+  Effect.gen(function* () {
+    if ((yield* connectedAgents(actor)).length > 0) return true;
+    const acted = yield* query((db) =>
+      db
+        .select({ one: sql`1` })
+        .from(schema.events)
+        .where(and(eq(schema.events.actorId, actor.memberId), eq(schema.events.viaAgent, true)))
+        .limit(1),
+    );
+    return acted.length > 0;
+  });
+
+/** Which workspaces an agent may work in: every one the account is in, including later ones, or the listed ones (slugs). */
+export type AgentAccess = { readonly all: true } | { readonly all: false; readonly workspaces: ReadonlyArray<string> };
 
 /**
- * Records that this client, when this account allows it, works as the actor's member. The consent
- * page binds before the person's consent is written, so binding needs only a registered client and
- * the account's own active member; it grants nothing by itself (`agentMember` needs the consent too).
- * One connection, one workspace: binding again in another workspace moves it there only while it is
- * not live, so a consent page left open cannot move an agent's working tokens elsewhere. A live one
- * (allowed, and bound to the account's active member) is refused; binding to the same member is a no-op.
+ * Sets which of the account's workspaces this client works in once the account allows it, replacing
+ * what an earlier authorization chose. The consent page sets it before the person's consent is
+ * written, so it needs only a registered client and the account's own active memberships; it grants
+ * nothing by itself (`agentMembers` needs the consent too). Workspaces dropped from the access lose
+ * the agent's name and last use there.
  */
-export const bindAgent = (actor: Actor, userId: string, clientId: string) =>
+export const grantAgent = (userId: string, clientId: string, access: AgentAccess) =>
   transaction(
     Effect.gen(function* () {
-      const [member] = yield* query((db) =>
-        db
-          .select({ id: members.id })
-          .from(members)
-          .where(and(eq(members.id, actor.memberId), eq(members.workspaceId, actor.workspaceId), eq(members.userId, userId), isNull(members.removedAt))),
-      );
-      if (!member) return yield* new NotFound({ what: "member", id: actor.memberId });
       const [client] = yield* query((db) => db.select({ id: oauthClient.clientId }).from(oauthClient).where(eq(oauthClient.clientId, clientId)));
       if (!client) return yield* new NotFound({ what: "agent", id: clientId });
-      const [previous] = yield* query((db) =>
+      const mine = yield* query((db) =>
         db
-          .select({ memberId: agentWorkspaces.memberId })
-          .from(agentWorkspaces)
-          .where(and(eq(agentWorkspaces.userId, userId), eq(agentWorkspaces.clientId, clientId)))
-          .for("update"),
+          .select({ memberId: members.id, slug: workspaces.slug })
+          .from(members)
+          .innerJoin(workspaces, eq(workspaces.id, members.workspaceId))
+          .where(and(eq(members.userId, userId), isNull(members.removedAt))),
       );
-      if (previous?.memberId === member.id) return { clientId };
-      if (previous) {
-        const [live] = yield* query((db) =>
-          db
-            .select({ workspace: schema.workspaces.name })
-            .from(agentWorkspaces)
-            .innerJoin(oauthConsent, and(eq(oauthConsent.userId, agentWorkspaces.userId), eq(oauthConsent.clientId, agentWorkspaces.clientId)))
-            .innerJoin(members, boundToItsAccount)
-            .innerJoin(schema.workspaces, eq(schema.workspaces.id, members.workspaceId))
-            .where(and(eq(agentWorkspaces.userId, userId), eq(agentWorkspaces.clientId, clientId))),
-        );
-        if (live) {
-          return yield* new InvalidInput({
-            reason: `This agent is already connected in ${live.workspace}. Disconnect it there first, or add it again under another name to use it here too.`,
-          });
-        }
-        // Moving: the name and last use given where it worked before stay behind with that member, so drop them.
-        yield* forgetAgent(previous.memberId, clientId);
+      const slugs = access.all ? [] : [...new Set(access.workspaces)];
+      if (!access.all && slugs.length === 0) return yield* new InvalidInput({ reason: "Pick at least one workspace for the agent." });
+      const chosen = slugs.map((slug) => mine.find((m) => m.slug === slug));
+      const unknown = slugs.find((_, i) => !chosen[i]);
+      if (unknown !== undefined) return yield* new NotFound({ what: "workspace", id: unknown });
+      const keep = new Set(access.all ? mine.map((m) => m.memberId) : chosen.map((m) => m!.memberId));
+
+      const key = (table: typeof agentWorkspaces | typeof agentAccess) => and(eq(table.userId, userId), eq(table.clientId, clientId));
+      const previous = yield* query((db) => db.select({ memberId: agentWorkspaces.memberId }).from(agentWorkspaces).where(key(agentWorkspaces)).for("update"));
+      yield* Effect.forEach(previous.filter((p) => !keep.has(p.memberId)), (p) => forgetAgent(p.memberId, clientId), { discard: true });
+      yield* query((db) => db.delete(agentWorkspaces).where(key(agentWorkspaces)));
+      if (!access.all) {
+        yield* query((db) => db.insert(agentWorkspaces).values([...keep].map((memberId) => ({ userId, clientId, memberId }))));
       }
       yield* query((db) =>
         db
-          .insert(agentWorkspaces)
-          .values({ userId, clientId, memberId: member.id })
-          .onConflictDoUpdate({ target: [agentWorkspaces.userId, agentWorkspaces.clientId], set: { memberId: member.id, createdAt: new Date() } }),
+          .insert(agentAccess)
+          .values({ userId, clientId, allWorkspaces: access.all })
+          .onConflictDoUpdate({ target: [agentAccess.userId, agentAccess.clientId], set: { allWorkspaces: access.all, createdAt: new Date() } }),
       );
       return { clientId };
     }),
   );
 
 /**
- * The member a connection works as, to build its actor: the active member it is bound to, while the
- * account still allows the client. Null without consent or binding, or when that member was removed
- * or is not this account's. Access tokens are JWTs checked without the database, so the MCP endpoint
- * asks this on every call to make disconnecting and removal take effect at once.
+ * The members a connection works as, one per workspace it covers, by workspace name: the account's
+ * active members there, while the account still allows the client. Empty without consent or access.
+ * Access tokens are JWTs checked without the database, so the MCP endpoint asks this on every call
+ * to make disconnecting and removal take effect at once.
  */
-export const agentMember = (userId: string, clientId: string) =>
+export const agentMembers = (userId: string, clientId: string) =>
   query((db) =>
     db
-      .select({ workspaceId: members.workspaceId, memberId: members.id, name: members.name, role: members.role })
-      .from(agentWorkspaces)
-      .innerJoin(oauthConsent, and(eq(oauthConsent.userId, agentWorkspaces.userId), eq(oauthConsent.clientId, agentWorkspaces.clientId)))
-      .innerJoin(members, boundToItsAccount)
-      .where(and(eq(agentWorkspaces.userId, userId), eq(agentWorkspaces.clientId, clientId)))
-      .limit(1),
-  ).pipe(Effect.map((rows) => rows[0] ?? null));
+      .select({
+        workspaceId: members.workspaceId,
+        workspaceSlug: workspaces.slug,
+        workspaceName: workspaces.name,
+        memberId: members.id,
+        name: members.name,
+        role: members.role,
+      })
+      .from(oauthConsent)
+      .innerJoin(agentAccess, accessOfConsent)
+      .innerJoin(members, membersOfAccount)
+      .innerJoin(workspaces, eq(workspaces.id, members.workspaceId))
+      .leftJoin(agentWorkspaces, bindingOfMember)
+      .where(and(eq(oauthConsent.userId, userId), eq(oauthConsent.clientId, clientId), covered))
+      .orderBy(asc(workspaces.name), asc(workspaces.slug)),
+  );
 
 /** How stale the stored "last used" may get before an MCP call writes it again. */
 const USE_THROTTLE_MS = 60_000;
@@ -212,15 +217,14 @@ const forgetAgent = (memberId: string, clientId: string) =>
   );
 
 /**
- * Ends a connection: its binding to the member, the member's name and last use for it, the account's
- * consent and the tokens issued under it. A connection works in one workspace only, so nothing here
- * serves another. Run inside a transaction.
+ * Ends a connection everywhere: its access, its bindings, the account's consent and the tokens issued
+ * under it. Run inside a transaction.
  */
-const endConnection = (binding: { userId: string; memberId: string; clientId: string }) =>
+const endConnection = (userId: string, clientId: string) =>
   Effect.gen(function* () {
-    const { userId, memberId, clientId } = binding;
-    yield* query((db) => db.delete(agentWorkspaces).where(and(eq(agentWorkspaces.userId, userId), eq(agentWorkspaces.clientId, clientId))));
-    yield* forgetAgent(memberId, clientId);
+    for (const table of [agentWorkspaces, agentAccess]) {
+      yield* query((db) => db.delete(table).where(and(eq(table.userId, userId), eq(table.clientId, clientId))));
+    }
     yield* query((db) => db.delete(oauthConsent).where(and(eq(oauthConsent.userId, userId), eq(oauthConsent.clientId, clientId))));
     const revoked = new Date();
     for (const table of [oauthRefreshToken, oauthAccessToken]) {
@@ -228,44 +232,95 @@ const endConnection = (binding: { userId: string; memberId: string; clientId: st
     }
   });
 
+/** Ends a connection that no longer covers any workspace: not all of them, and bound to none. Run inside a transaction. */
+const endIfNowhere = (userId: string, clientId: string) =>
+  Effect.gen(function* () {
+    const [access] = yield* query((db) =>
+      db.select({ all: agentAccess.allWorkspaces }).from(agentAccess).where(and(eq(agentAccess.userId, userId), eq(agentAccess.clientId, clientId))),
+    );
+    if (access?.all) return;
+    const [bound] = yield* query((db) =>
+      db
+        .select({ one: sql`1` })
+        .from(agentWorkspaces)
+        .where(and(eq(agentWorkspaces.userId, userId), eq(agentWorkspaces.clientId, clientId)))
+        .limit(1),
+    );
+    if (!bound) yield* endConnection(userId, clientId);
+  });
+
 /**
- * Disconnects an agent bound to an active member of the actor's workspace. One bound to anyone else,
- * in this workspace or another, is not found, and its consent and tokens are left alone.
+ * Takes one workspace (the member's) out of a connection, and drops the member's name and last use
+ * for it. One covering every workspace keeps the account's other current workspaces, but no longer
+ * those it joins later. A connection left with no workspace ends. Run inside a transaction.
+ */
+const leaveWorkspace = (userId: string, clientId: string, memberId: string) =>
+  Effect.gen(function* () {
+    const [access] = yield* query((db) =>
+      db
+        .select({ all: agentAccess.allWorkspaces })
+        .from(agentAccess)
+        .where(and(eq(agentAccess.userId, userId), eq(agentAccess.clientId, clientId)))
+        .for("update"),
+    );
+    if (access?.all) {
+      const others = yield* query((db) =>
+        db
+          .select({ memberId: members.id })
+          .from(members)
+          .where(and(eq(members.userId, userId), isNull(members.removedAt), ne(members.id, memberId))),
+      );
+      yield* query((db) => db.update(agentAccess).set({ allWorkspaces: false }).where(and(eq(agentAccess.userId, userId), eq(agentAccess.clientId, clientId))));
+      if (others.length) {
+        yield* query((db) => db.insert(agentWorkspaces).values(others.map((o) => ({ userId, clientId, memberId: o.memberId }))).onConflictDoNothing());
+      }
+    }
+    yield* query((db) =>
+      db.delete(agentWorkspaces).where(and(eq(agentWorkspaces.userId, userId), eq(agentWorkspaces.clientId, clientId), eq(agentWorkspaces.memberId, memberId))),
+    );
+    yield* forgetAgent(memberId, clientId);
+    yield* endIfNowhere(userId, clientId);
+  });
+
+/**
+ * Disconnects an agent from the actor's workspace, where it works as one of its active members. It
+ * keeps working in the account's other workspaces; one left with none ends, with its consent and
+ * tokens. One working as anyone else, here or elsewhere, is not found and left alone.
  */
 const disconnect = (actor: Actor, memberId: string, clientId: string) =>
   transaction(
     Effect.gen(function* () {
-      const [binding] = UUID.test(memberId)
+      const [connection] = UUID.test(memberId)
         ? yield* query((db) =>
             db
-              .select({ userId: agentWorkspaces.userId, memberId: agentWorkspaces.memberId, clientId: agentWorkspaces.clientId })
-              .from(agentWorkspaces)
-              .innerJoin(members, boundToItsAccount)
-              .where(and(eq(agentWorkspaces.memberId, memberId), eq(agentWorkspaces.clientId, clientId), eq(members.workspaceId, actor.workspaceId)))
-              .for("update", { of: agentWorkspaces }),
+              .select({ userId: agentAccess.userId })
+              .from(oauthConsent)
+              .innerJoin(agentAccess, accessOfConsent)
+              .innerJoin(members, membersOfAccount)
+              .leftJoin(agentWorkspaces, bindingOfMember)
+              .where(and(eq(oauthConsent.clientId, clientId), eq(members.id, memberId), eq(members.workspaceId, actor.workspaceId), covered)),
           )
         : [];
-      if (!binding) return yield* new NotFound({ what: "connected agent", id: clientId });
-      yield* endConnection(binding);
+      if (!connection) return yield* new NotFound({ what: "connected agent", id: clientId });
+      yield* leaveWorkspace(connection.userId, clientId, memberId);
       return { clientId };
     }),
   );
 
 /**
- * Ends every connection bound to a member, for removing them from their workspace, and drops their
- * agents' names and last use. Connections the same account has in other workspaces are bound to
- * other members and stay. Run inside a transaction.
+ * Takes a member's workspace out of every connection of theirs, for removing them from it, and drops
+ * their agents' names and last use. Connections left with no workspace end; the same account's
+ * connections keep working in its other workspaces. Run inside a transaction.
  */
 export const endConnectionsOf = (memberId: string) =>
   Effect.gen(function* () {
     const bindings = yield* query((db) =>
       db
-        .select({ userId: agentWorkspaces.userId, memberId: agentWorkspaces.memberId, clientId: agentWorkspaces.clientId })
-        .from(agentWorkspaces)
+        .delete(agentWorkspaces)
         .where(eq(agentWorkspaces.memberId, memberId))
-        .for("update"),
+        .returning({ userId: agentWorkspaces.userId, clientId: agentWorkspaces.clientId }),
     );
-    yield* Effect.forEach(bindings, endConnection, { discard: true });
+    yield* Effect.forEach(bindings, (b) => endIfNowhere(b.userId, b.clientId), { discard: true });
     for (const table of [agentNames, agentUsage]) yield* query((db) => db.delete(table).where(eq(table.memberId, memberId)));
   });
 

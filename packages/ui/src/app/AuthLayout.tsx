@@ -27,10 +27,21 @@ function SpecArt() {
 }
 
 /**
- * Sign-in and consent: the brand on one side with a big line and a picture, the task on the other.
- * On a phone the brand side shrinks to the mark and the line.
+ * Sign-in: the brand on one side with a big line and a picture, the task on the other. On a phone the
+ * brand side shrinks to the mark and the line. Without a headline (consent), the task takes the whole
+ * page under the mark.
  */
-export function AuthLayout({ headline, children }: { headline: ReactNode; children: ReactNode }) {
+export function AuthLayout({ headline, children }: { headline?: ReactNode; children: ReactNode }) {
+  if (headline === undefined) {
+    return (
+      <div className="auth auth-full">
+        <div className="mark"><Mark /></div>
+        <main className="auth-main">
+          <div className="auth-panel">{children}</div>
+        </main>
+      </div>
+    );
+  }
   return (
     <div className="auth">
       <aside className="auth-brand">
