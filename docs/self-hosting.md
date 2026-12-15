@@ -80,6 +80,15 @@ GOOGLE_CLIENT_SECRET=GOCSPX-...
 
 Google proves the email, so someone who signs in with Google joins the workspaces they were invited to straight away. If an account with that email exists already, Google is added to it only once its email is confirmed; until then they sign in with its password, or reset it.
 
+## Image storage
+
+Screenshots in specs are stored in Postgres unless you set a bucket. Any S3-compatible storage works: Cloudflare R2 (its free tier covers 10 GB), AWS S3 or MinIO. Set `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY` in `.env` and restart; new images go to the bucket from then on.
+
+- Keep the bucket private, with no public access or custom domain. specline serves every image itself, to members of its workspace only.
+- Give specline a key that can only read and write objects in that one bucket. On R2: an API token with Object Read & Write, limited to the bucket.
+- Images already in Postgres stay there and keep working. Images in the bucket need the bucket settings: remove them and those images stop loading.
+- Back up the bucket alongside the database; `pg_dump` does not include it.
+
 ## Updating
 
 Back up first (below), then:
@@ -121,6 +130,11 @@ Restore the backup taken before the update, set the previous version in `.env` (
 | `MAIL_FROM` | Sender of those emails, e.g. `specline <specs@example.com>`. Required with `SMTP_URL`. |
 | `GOOGLE_CLIENT_ID` | Google OAuth client ID. With `GOOGLE_CLIENT_SECRET`, turns on Google sign-in. See [Google sign-in](#google-sign-in). |
 | `GOOGLE_CLIENT_SECRET` | Google OAuth client secret. Required with `GOOGLE_CLIENT_ID`. |
+| `S3_ENDPOINT` | S3-compatible endpoint for image storage, e.g. `https://<account>.r2.cloudflarestorage.com`. With the three below, images go to a bucket instead of Postgres. See [Image storage](#image-storage). |
+| `S3_BUCKET` | The bucket's name. Required with `S3_ENDPOINT`. |
+| `S3_ACCESS_KEY_ID` | Access key for the bucket. Required with `S3_ENDPOINT`. |
+| `S3_SECRET_ACCESS_KEY` | Its secret. Required with `S3_ENDPOINT`. |
+| `S3_REGION` | The bucket's region. Default `auto`, which R2 uses. |
 | `DEMO_SIGN_IN` | `true` adds one-click sign-in as a demo member. Demo installs only. |
 | `SPECLINE_PORT` | Compose only: the host port specline is published on. Default `3000`. |
 | `SPECLINE_IMAGE` | Compose only: the image to run. Default `ghcr.io/getspecline/app:1`. |

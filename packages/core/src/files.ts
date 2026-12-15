@@ -1,7 +1,8 @@
-import { type Actor, Conflict, InvalidInput, NotFound } from "@specline/contract";
+import { type Actor, Conflict, InvalidInput, NotFound, StorageUnavailable } from "@specline/contract";
 import { and, eq, isNull } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import { query, schema } from "./db/index.ts";
+import { FileStorage, fileKey } from "./file-store.ts";
 
 export const MAX_FILE_BYTES = 5 * 1024 * 1024;
 export const FILE_TYPES: Record<string, string> = {
@@ -36,6 +37,9 @@ const startsWith = (bytes: Uint8Array, start: ReadonlyArray<number | null>) =>
  * Stores a screenshot or photo a spec embeds and returns its id. Raster images only, up to 5 MB, whose
  * first bytes match the type the name gives: diagrams are written as Mermaid definitions in the spec,
  * never uploaded as pictures. An upload link passes the id it promised; a second save with that id is a Conflict.
+ *
+ * With a bucket, the row goes in first and claims the id, so a reused link is refused before it can
+ * overwrite the stored object; if the object then cannot be written, the row is taken out again.
  */
 export const saveFile = (actor: Actor, input: { id?: string; filename: string; contentType?: string; bytes: Uint8Array }) =>
   Effect.gen(function* () {
@@ -47,16 +51,20 @@ export const saveFile = (actor: Actor, input: { id?: string; filename: string; c
     if (!signature.starts.some((start) => startsWith(input.bytes, start))) {
       return yield* new InvalidInput({ reason: `The file is not a ${signature.name} image.` });
     }
+    const store = yield* FileStorage;
+    const id = input.id ?? crypto.randomUUID();
+    const storageKey = store ? fileKey(actor.workspaceId, id) : null;
     const [row] = yield* query((db) =>
       db
         .insert(schema.files)
         .values({
-          ...(input.id ? { id: input.id } : {}),
+          id,
           workspaceId: actor.workspaceId,
           filename: input.filename.slice(0, 200),
           contentType,
           size: input.bytes.byteLength,
-          bytes: input.bytes,
+          bytes: storageKey ? null : input.bytes,
+          storageKey,
           uploadedBy: actor.memberId,
           viaAgent: actor.viaAgent,
         })
@@ -64,7 +72,27 @@ export const saveFile = (actor: Actor, input: { id?: string; filename: string; c
         .returning({ id: schema.files.id }),
     );
     if (!row) return yield* new Conflict({ reason: "This upload link was already used." });
+    if (store && storageKey) {
+      yield* store.put(storageKey, input.bytes, contentType).pipe(
+        Effect.tapError(() => query((db) => db.delete(schema.files).where(eq(schema.files.id, id)))),
+      );
+    }
     return { id: row.id, url: `/files/${row.id}`, contentType };
+  });
+
+type FileRow = typeof schema.files.$inferSelect;
+
+/** A file row with its bytes, from the row or from the bucket its key names. */
+const withBytes = (file: FileRow) =>
+  Effect.gen(function* () {
+    if (file.bytes) return { ...file, bytes: file.bytes };
+    const store = yield* FileStorage;
+    // A row stored in a bucket, read by an install that no longer has one.
+    if (!store || !file.storageKey) return yield* new StorageUnavailable({ operation: "get" });
+    const bytes = yield* store.get(file.storageKey).pipe(
+      Effect.tapError((error) => (error._tag === "NotFound" ? Effect.logError(`file ${file.id}: its stored object is missing`) : Effect.void)),
+    );
+    return { ...file, bytes };
   });
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -74,7 +102,7 @@ export const getFile = (actor: Actor, id: string) =>
   (UUID.test(id)
     ? query((db) => db.select().from(schema.files).where(and(eq(schema.files.id, id), eq(schema.files.workspaceId, actor.workspaceId))))
     : Effect.succeed([])
-  ).pipe(Effect.flatMap((rows) => (rows[0] ? Effect.succeed(rows[0]) : Effect.fail(new NotFound({ what: "file", id })))));
+  ).pipe(Effect.flatMap((rows) => (rows[0] ? withBytes(rows[0]) : Effect.fail(new NotFound({ what: "file", id })))));
 
 /**
  * A file for an account rather than an actor, for a file URL (an `<img>` cannot name the workspace):
@@ -94,4 +122,4 @@ export const getFileFor = (userId: string, id: string) =>
           .limit(1),
       )
     : Effect.succeed([])
-  ).pipe(Effect.flatMap((rows) => (rows[0] ? Effect.succeed(rows[0].file) : Effect.fail(new NotFound({ what: "file", id })))));
+  ).pipe(Effect.flatMap((rows) => (rows[0] ? withBytes(rows[0].file) : Effect.fail(new NotFound({ what: "file", id })))));

@@ -77,6 +77,17 @@ export class WritingConflict extends Schema.TaggedError<WritingConflict>()(
   }
 }
 
+/** The object storage holding a file could not be reached or refused the request. Worth retrying. */
+export class StorageUnavailable extends Schema.TaggedError<StorageUnavailable>()(
+  "StorageUnavailable",
+  { operation: Schema.String },
+  { httpApiStatus: 503 },
+) {
+  override get message() {
+    return `File storage is unavailable (${this.operation}). Try again.`;
+  }
+}
+
 /** The thing was already done once and cannot be done again, such as a used upload link. */
 export class Conflict extends Schema.TaggedError<Conflict>()(
   "Conflict",

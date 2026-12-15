@@ -1,3 +1,4 @@
+import type { S3Settings } from "@specline/core";
 import type { AuthSettings } from "./auth.ts";
 import { trustUnverifiedEmails } from "./origins.ts";
 
@@ -11,6 +12,8 @@ export interface ServerConfig {
   demoSignIn: boolean;
   /** SMTP for verification and password-reset emails. Without it, emails go to the log. */
   mail: { url: string; from: string } | null;
+  /** A private S3-compatible bucket for file bytes. Without it, they stay in Postgres. */
+  storage: S3Settings | null;
   auth: AuthSettings;
 }
 
@@ -39,6 +42,18 @@ const isSmtpUrl = (value: string) => {
   }
 };
 
+/** https, or plain http on this machine (MinIO in development). */
+const isStorageUrl = (value: string) => {
+  try {
+    const { protocol, hostname } = new URL(value);
+    return protocol === "https:" || (protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(hostname));
+  } catch {
+    return false;
+  }
+};
+
+const STORAGE_VARIABLES = ["S3_ENDPOINT", "S3_BUCKET", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"] as const;
+
 const flag = (value: string | undefined) => value === "true" || value === "1";
 
 /** Reads the server's settings from the environment. Every problem is reported at once. */
@@ -63,6 +78,12 @@ export const readConfig = (env: Record<string, string | undefined>, defaults: { 
   const googleClientId = env.GOOGLE_CLIENT_ID ?? "";
   const googleClientSecret = env.GOOGLE_CLIENT_SECRET ?? "";
   if (!googleClientId !== !googleClientSecret) problems.push("GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET go together: set both for Google sign-in, or neither.");
+  // A bucket takes all four settings or none; S3_REGION is optional.
+  const storageSet = STORAGE_VARIABLES.filter((name) => env[name]);
+  if (storageSet.length > 0) {
+    for (const name of STORAGE_VARIABLES) if (!env[name]) problems.push(`${name} is required with the other S3_* settings, for file storage in a bucket.`);
+    if (env.S3_ENDPOINT && !isStorageUrl(env.S3_ENDPOINT)) problems.push("S3_ENDPOINT must be an https URL, e.g. https://<account>.r2.cloudflarestorage.com.");
+  }
   if (problems.length) throw new ConfigProblems(problems);
   return {
     port,
@@ -71,6 +92,15 @@ export const readConfig = (env: Record<string, string | undefined>, defaults: { 
     migrationsDir: env.MIGRATIONS_DIR || defaults.migrationsDir,
     demoSignIn: flag(env.DEMO_SIGN_IN),
     mail: smtpUrl ? { url: smtpUrl, from: mailFrom } : null,
+    storage: storageSet.length
+      ? {
+          endpoint: env.S3_ENDPOINT!,
+          bucket: env.S3_BUCKET!,
+          accessKeyId: env.S3_ACCESS_KEY_ID!,
+          secretAccessKey: env.S3_SECRET_ACCESS_KEY!,
+          region: env.S3_REGION || "auto",
+        }
+      : null,
     auth: {
       baseURL,
       secret,

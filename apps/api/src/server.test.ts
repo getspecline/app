@@ -49,6 +49,7 @@ beforeAll(async () => {
     migrationsDir: MIGRATIONS,
     demoSignIn: false,
     mail: null,
+    storage: null,
     auth: { baseURL: base, secret: SECRET, trustUnverifiedEmails: false, google: null },
   };
   fiber = Effect.runFork(Layer.launch(serverLayer(config, mailer)));

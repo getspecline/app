@@ -1,4 +1,4 @@
-import { Api, type Actor, type Conflict, type InvalidInput, type Me, type NotFound, WORKSPACE_HEADER } from "@specline/contract";
+import { Api, type Actor, type Conflict, type InvalidInput, type Me, type NotFound, type StorageUnavailable, WORKSPACE_HEADER } from "@specline/contract";
 import {
   agentMembers,
   changeRole,
@@ -11,6 +11,8 @@ import {
   disconnectMemberAgent,
   ensureDemoMember,
   everConnectedAgent,
+  FileStorage,
+  type FileStore,
   getDocument,
   getFileFor,
   agentActor,
@@ -105,14 +107,18 @@ export interface AppDeps {
   settings: AuthSettings;
   demoSignIn: boolean;
   mailer: Mailer;
+  /** The bucket file bytes go to, or null to keep them in Postgres. */
+  fileStore: FileStore | null;
 }
 
 /** Every route specline serves except static files: the typed API, auth, MCP, files, health. */
-export const appRoutes = ({ db, settings, demoSignIn, mailer }: AppDeps) => {
+export const appRoutes = ({ db, settings, demoSignIn, mailer, fileStore }: AppDeps) => {
   // The demo address has no inbox.
   const auth = makeAuth(db, settings, { send: (mail) => (mail.to === DEMO_MEMBER.email ? Promise.resolve() : mailer.send(mail)) });
   const mcp = makeMcpHandler(db, settings);
   const run = runWith(db);
+  /** Runs a core effect that reads or writes file bytes, with the install's bucket. */
+  const runFiles = <A, E>(effect: Effect.Effect<A, E, Db>) => run(Effect.provideService(effect, FileStorage, fileStore));
 
   /** Runs a core effect for the signed-in account behind the current request, in no workspace. */
   const asUser = <A, E>(use: (user: { id: string; name: string; email: string; emailVerified: boolean }, request: HttpServerRequest.HttpServerRequest) => Effect.Effect<A, E, Db>) =>
@@ -270,8 +276,14 @@ export const appRoutes = ({ db, settings, demoSignIn, mailer }: AppDeps) => {
     if (!session) return new Response("Sign in to see this file.", { status: 401 });
     const id = new URL(request.url).pathname.split("/").pop() ?? "";
     if (!/^[0-9a-f-]{36}$/i.test(id)) return new Response("Not found", { status: 404 });
-    const exit = await run(Effect.exit(getFileFor(session.user.id, id)));
-    if (exit._tag === "Failure") return new Response("Not found", { status: 404 });
+    const exit = await runFiles(Effect.exit(getFileFor(session.user.id, id)));
+    if (exit._tag === "Failure") {
+      const failure = exit.cause.reasons.find((r) => r._tag === "Fail");
+      const error = failure && "error" in failure ? (failure.error as NotFound | StorageUnavailable) : null;
+      if (error?._tag === "StorageUnavailable") return new Response("Could not load this file, try again.", { status: 503 });
+      if (error?._tag === "NotFound") return new Response("Not found", { status: 404 });
+      throw Cause.squash(exit.cause);
+    }
     const file = exit.value;
     return new Response(new Uint8Array(file.bytes), {
       headers: {
@@ -313,7 +325,7 @@ export const appRoutes = ({ db, settings, demoSignIn, mailer }: AppDeps) => {
     }
     const bytes = new Uint8Array(size);
     chunks.reduce((offset, chunk) => (bytes.set(chunk, offset), offset + chunk.byteLength), 0);
-    const exit = await run(Effect.exit(Effect.flatMap(agentActor(token.w, token.m), (actor) => saveFile(actor, { id: token.f, filename: token.n, bytes }))));
+    const exit = await runFiles(Effect.exit(Effect.flatMap(agentActor(token.w, token.m), (actor) => saveFile(actor, { id: token.f, filename: token.n, bytes }))));
     if (exit._tag === "Success") {
       return new Response(`![${token.a}](${exit.value.url} "Caption shown under the image")\n`, {
         status: 201,
@@ -321,8 +333,9 @@ export const appRoutes = ({ db, settings, demoSignIn, mailer }: AppDeps) => {
       });
     }
     const failure = exit.cause.reasons.find((r) => r._tag === "Fail");
-    const error = failure && "error" in failure ? (failure.error as NotFound | InvalidInput | Conflict) : null;
+    const error = failure && "error" in failure ? (failure.error as NotFound | InvalidInput | Conflict | StorageUnavailable) : null;
     if (error?._tag === "NotFound") return notValid();
+    if (error?._tag === "StorageUnavailable") return plain("Could not store the file, try again.", 503);
     if (error?._tag === "InvalidInput") return plain(error.reason, 400);
     if (error?._tag === "Conflict") return plain(error.reason, 409);
     throw Cause.squash(exit.cause);

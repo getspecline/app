@@ -14,8 +14,48 @@ describe("readConfig", () => {
       migrationsDir: "/migrations",
       demoSignIn: false,
       mail: null,
+      storage: null,
       auth: { baseURL: "https://specs.example.com", secret, trustUnverifiedEmails: false, google: null },
     });
+  });
+
+  const bucket = {
+    S3_ENDPOINT: "https://account.r2.cloudflarestorage.com",
+    S3_BUCKET: "specline-files",
+    S3_ACCESS_KEY_ID: "key-id",
+    S3_SECRET_ACCESS_KEY: "key-secret",
+  };
+
+  it("reads a bucket for file storage, in region auto unless set", () => {
+    expect(readConfig({ ...valid, ...bucket }, defaults).storage).toEqual({
+      endpoint: bucket.S3_ENDPOINT,
+      bucket: "specline-files",
+      accessKeyId: "key-id",
+      secretAccessKey: "key-secret",
+      region: "auto",
+    });
+    expect(readConfig({ ...valid, ...bucket, S3_REGION: "eu-central-1" }, defaults).storage?.region).toBe("eu-central-1");
+  });
+
+  it("names every missing bucket setting when only some are set", () => {
+    expect(() => readConfig({ ...valid, S3_BUCKET: "specline-files" }, defaults)).toThrow(
+      expect.objectContaining({
+        problems: [
+          "S3_ENDPOINT is required with the other S3_* settings, for file storage in a bucket.",
+          "S3_ACCESS_KEY_ID is required with the other S3_* settings, for file storage in a bucket.",
+          "S3_SECRET_ACCESS_KEY is required with the other S3_* settings, for file storage in a bucket.",
+        ],
+      }),
+    );
+  });
+
+  it("takes a bucket endpoint over https, or plain http on this machine only", () => {
+    expect(readConfig({ ...valid, ...bucket, S3_ENDPOINT: "http://localhost:9000" }, defaults).storage?.endpoint).toBe("http://localhost:9000");
+    for (const S3_ENDPOINT of ["http://storage.example.com", "storage.example.com"]) {
+      expect(() => readConfig({ ...valid, ...bucket, S3_ENDPOINT }, defaults)).toThrow(
+        expect.objectContaining({ problems: ["S3_ENDPOINT must be an https URL, e.g. https://<account>.r2.cloudflarestorage.com."] }),
+      );
+    }
   });
 
   it("lists every problem at once", () => {
