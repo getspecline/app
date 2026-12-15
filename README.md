@@ -86,6 +86,18 @@ pnpm --filter @specline/core db:generate
 
 Migrations are expand-then-contract. A release may only add what the previous release can ignore: new tables, nullable or defaulted columns. Dropping or renaming waits a release, until no running version reads it. Old and new containers then overlap safely during an update.
 
+## Deployments
+
+This repo only ships the image. Every push to `main` publishes `ghcr.io/getspecline/app:main` (and `:sha-<commit>`); a `vX.Y.Z` tag publishes release tags (`.github/workflows/image.yml`).
+
+The demo at https://demo.getspecline.app runs `:main`. It is deployed from [getspecline/demo](https://github.com/getspecline/demo), an Alchemy stack: a Fly.io Machine in `fra`, a Neon Postgres database and the `demo` DNS record on Cloudflare. Its deploy workflow runs every 30 minutes and only replaces the Machine when `:main` moved, so a merge to `main` reaches the demo within about half an hour. To ship sooner, wait for the `image` workflow here to finish, then run the demo's workflow by hand:
+
+```bash
+gh workflow run deploy.yml -R getspecline/demo
+```
+
+Changes to the demo's infrastructure, secrets or configuration go to that repo; its README lists them.
+
 ## Layout
 
 | Path | What |
