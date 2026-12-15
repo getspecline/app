@@ -7,3 +7,4 @@ export * from "./notifications.ts";
 export * from "./workspaces.ts";
 export * from "./feedback.ts";
 export * from "./writing.ts";
+export * from "./file-store.ts";

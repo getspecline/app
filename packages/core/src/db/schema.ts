@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, customType, date, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, customType, date, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { oauthClient, user } from "./auth-schema.ts";
 
 const tsvector = customType<{ data: string }>({ dataType: () => "tsvector" });
@@ -196,18 +196,26 @@ export const writingPasses = pgTable(
   (t) => [uniqueIndex("writing_passes_session_tab_number_idx").on(t.sessionId, t.part, t.key, t.number)],
 );
 
-/** Images and other files a spec embeds, such as screenshots. Kept in Postgres for now; object storage later. */
-export const files = pgTable("files", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id),
-  filename: text("filename").notNull(),
-  contentType: text("content_type").notNull(),
-  size: integer("size").notNull(),
-  bytes: bytea("bytes").notNull(),
-  uploadedBy: uuid("uploaded_by").notNull().references(() => members.id),
-  viaAgent: boolean("via_agent").notNull(),
-  createdAt: createdAt(),
-});
+/**
+ * Images and other files a spec embeds, such as screenshots. The bytes live in `bytes`, or, when the
+ * install has an object storage bucket, in the object `storage_key` names: exactly one of the two.
+ */
+export const files = pgTable(
+  "files",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id),
+    filename: text("filename").notNull(),
+    contentType: text("content_type").notNull(),
+    size: integer("size").notNull(),
+    bytes: bytea("bytes"),
+    storageKey: text("storage_key"),
+    uploadedBy: uuid("uploaded_by").notNull().references(() => members.id),
+    viaAgent: boolean("via_agent").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [check("files_bytes_xor_storage_key", sql`(${t.bytes} is null) <> (${t.storageKey} is null)`)],
+);
 
 /**
  * A comment thread, anchored to a section (part + key) of the revision it was written on, and
