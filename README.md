@@ -15,6 +15,8 @@ pnpm install
 cp .env.example .env
 ```
 
+For local semantic Knowledge search, run `node scripts/setup-context.mjs` once. Without the model the MCP tools use PostgreSQL full-text search. [Setup and test plan](docs/plans/context-search.md).
+
 Put a random value in `BETTER_AUTH_SECRET` (`openssl rand -base64 32`). Then start Postgres:
 
 ```bash
@@ -66,13 +68,15 @@ codex mcp add specline --url http://localhost:1337/mcp && codex mcp login specli
 
 The commands and their sources live in `apps/web/src/agents.ts`. The first time an agent signs in it opens the sign-in page, then asks you to allow it and, if you are in several workspaces, which one it works in. An agent works in one workspace; to use it in another, connect it again there. It acts as you, marked "via agent", and cannot approve, request changes or delete. It can ask for a review of your own specs (of any spec, if you are an admin). Withdrawing a review, rejecting and reopening are done by people, from the status pill on the spec page. Then ask it, for example: "Use specline to write a spec for <your idea>. Follow its guide, and ask me to review it."
 
-What agents are told lives in `packages/contract/src/guide.ts`: a short version is sent as the MCP server's instructions, and the full guide (workflow, file format, how to write each part, an example) comes from the `get_guide` tool. Claude Code also gets a `/mcp__specline__write_spec` command.
+What agents are told lives in `packages/contract/src/guide.ts`: a short version is sent as the MCP server's instructions, and the full guide (workflow, file format, how to organise topics, an example) comes from the `get_guide` tool. Claude Code also gets a `/mcp__specline__write_spec` command.
 
 `node scripts/mcp-smoke.ts` runs the whole flow from a script as the demo user and calls every tool. It leaves an "Account nicknames" spec behind.
 
 ## What a spec can contain
 
-A spec is Markdown in three parts. Design has the tabs Summary, Behaviour, Decisions, Requirements and Use Cases; Implementation has Architecture, Data, Behaviour, Edge Cases and Security; Instructions is one document for the agent that builds it. On top of GitHub-flavoured Markdown, specline draws diagrams (steps, concept, system, sequence and data templates, marked with `:::new`, `:::changed`, `:::separate` and `:::unchanged`), cards, before-and-after rows, question and decision cards, grouped tables as tabs, screen viewers, callouts and status labels.
+The [writing and review guide](docs/specifications/README.md) covers product requirements, visual clarity, technical design and acceptance criteria. It includes a [Markdown example](docs/specifications/example.md).
+
+A feature spec is one short page. Use a one-line outcome and `##` topics in reading order. They form one menu, just like Knowledge. The API stores the page in one `design/Summary` section. Older documents keep their original sections and comment anchors. Use tables, diagrams and screenshots when they make a rule clearer.
 
 Every element, with the Markdown that makes it, is listed once in `packages/contract/src/elements.ts`. The agent guide (`packages/contract/src/guide.ts`, read through `get_guide` and in Settings → Agents) is built from it, and the unlinked page `/_components` draws each one.
 
@@ -94,7 +98,7 @@ Migrations are expand-then-contract. A release may only add what the previous re
 | `apps/web` | React app: routes, pages and data fetching for the dashboard (with connecting an agent), specs, spec page with review, settings (team and agents), sign-in, consent |
 | `packages/contract` | Effect schemas, errors and the HTTP API definition shared by API and web |
 | `packages/core` | Product rules and database (Drizzle, Postgres), with tests against real Postgres |
-| `packages/markdown` | Splits a spec file into its Design, Implementation and Instructions sections |
+| `packages/markdown` | Parses spec Markdown and preserves legacy sections |
 | `packages/ui` | The design and its components: tokens and styles, app shell and primitives, the spec renderer (Markdown, diagrams) and spec page parts |
 | `design/spec-v2/` | The static mockup of the spec page the design follows |
 | `docs/plans/` | Design note, technical plan, implementation plan |

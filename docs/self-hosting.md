@@ -4,7 +4,7 @@ specline is one Docker image, `ghcr.io/getspecline/app`, plus Postgres. On start
 
 ## Requirements
 
-A machine with Docker and Docker Compose. 1 GB of RAM is enough.
+A machine with Docker and Docker Compose. The optional local Knowledge model shares memory with the API. Allow headroom for several hundred MB during indexing, in addition to Postgres and normal API traffic. For small hosts, set `SPECLINE_E5_DIR: ""` on the application service to use PostgreSQL full-text search only. See [Knowledge search](plans/context-search.md).
 
 ## Install
 
