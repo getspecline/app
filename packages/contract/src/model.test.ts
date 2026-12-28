@@ -19,11 +19,13 @@ describe("Frontmatter", () => {
 });
 
 describe("EXAMPLE_SPEC", () => {
-  it("is a valid spec with all three parts, so the guide never teaches a broken file", async () => {
+  it("teaches one page with topic headings", async () => {
     const { parseSpecFile } = await import("@specline/markdown");
     const { EXAMPLE_SPEC } = await import("./guide.ts");
     const file = parseSpecFile(EXAMPLE_SPEC);
     expect(decode(file.frontmatter).title).toBe("Account nicknames");
-    expect(new Set(file.sections.map((s) => s.part))).toEqual(new Set(["design", "implementation", "instructions"]));
+    expect(file.sections).toHaveLength(1);
+    expect(file.sections[0]).toMatchObject({ part: "design", key: "summary" });
+    expect(file.sections[0]?.markdown).toContain("## Name an account");
   });
 });

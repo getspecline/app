@@ -22,7 +22,7 @@ import {
   grantAgent,
   inviteMember,
   linkInvites,
-  listDocuments,
+  listDocuments, getKnowledge, listKnowledge, moveKnowledge, verifyKnowledge, flagRegression,
   listFeedback,
   listMembers,
   listTeam,
@@ -106,13 +106,14 @@ export interface AppDeps {
   db: Database;
   settings: AuthSettings;
   demoSignIn: boolean;
+  knowledgeRepos?: Map<string, Map<string, string>> | undefined;
   mailer: Mailer;
   /** The bucket file bytes go to, or null to keep them in Postgres. */
   fileStore: FileStore | null;
 }
 
 /** Every route specline serves except static files: the typed API, auth, MCP, files, health. */
-export const appRoutes = ({ db, settings, demoSignIn, mailer, fileStore }: AppDeps) => {
+export const appRoutes = ({ db, settings, knowledgeRepos, demoSignIn, mailer, fileStore }: AppDeps) => {
   // The demo address has no inbox.
   const auth = makeAuth(db, settings, { send: (mail) => (mail.to === DEMO_MEMBER.email ? Promise.resolve() : mailer.send(mail)) });
   const mcp = makeMcpHandler(db, settings);
@@ -150,6 +151,18 @@ export const appRoutes = ({ db, settings, demoSignIn, mailer, fileStore }: AppDe
       .handle("me", () =>
         asUser((user) => Effect.map(membershipsOf(user.id), (workspaces) => ({ name: user.name, email: user.email, emailVerified: user.emailVerified, workspaces }) satisfies Me)),
       )
+      .handle("knowledgeList", () => asMember(listKnowledge))
+      .handle("knowledgeGet", ({ params }) => asMember(actor =>
+        Effect.map(getKnowledge(actor, params.slug), entry => ({
+          ...entry,
+          repositories: Object.fromEntries(knowledgeRepos?.get(actor.workspaceId) ?? []),
+        })),
+      ))
+      .handle("knowledgeMove", ({ params, payload }) =>
+        asMember(actor => moveKnowledge(actor, params.slug, payload.parentSlug, payload.expectedParentSlug)))
+      .handle("knowledgeFlagRegression", ({ params, payload }) =>
+        asMember(actor => flagRegression(actor, params.slug, payload.revision, payload.warningId)))
+      .handle("knowledgeVerify", ({params,payload}) => asMember(actor=>verifyKnowledge(actor,params.slug,payload.revision,payload.blockId,payload.verified)))
       .handle("list", () => asMember((actor) => listDocuments(actor)))
       .handle("updateFields", ({ params, payload }) => asMember((actor) => updateFields(actor, params.id, payload)))
       .handle("setReviewers", ({ params, payload }) => asMember((actor) => setReviewers(actor, params.id, payload.reviewers)))

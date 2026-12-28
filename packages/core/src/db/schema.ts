@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, customType, date, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, customType, date, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { oauthClient, user } from "./auth-schema.ts";
 
 const tsvector = customType<{ data: string }>({ dataType: () => "tsvector" });
@@ -89,7 +89,7 @@ export const sections = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     revisionId: uuid("revision_id").notNull().references(() => revisions.id, { onDelete: "cascade" }),
-    part: text("part", { enum: ["design", "implementation", "instructions"] }).notNull(),
+    part: text("part", { enum: ["design", "implementation"] }).notNull(),
     key: text("key").notNull(),
     title: text("title").notNull(),
     position: integer("position").notNull(),
@@ -149,7 +149,7 @@ export const events = pgTable(
 
 /** One tab of a writing session's outline: what the agent plans to write, and whether it was taken out again. */
 export interface OutlineItem {
-  part: "design" | "implementation" | "instructions";
+  part: "design" | "implementation";
   key: string;
   title: string;
   intent: string;
@@ -185,7 +185,7 @@ export const writingPasses = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     sessionId: uuid("session_id").notNull().references(() => writingSessions.id, { onDelete: "cascade" }),
-    part: text("part", { enum: ["design", "implementation", "instructions"] }).notNull(),
+    part: text("part", { enum: ["design", "implementation"] }).notNull(),
     key: text("key").notNull(),
     number: integer("number").notNull(),
     markdown: text("markdown").notNull(),
@@ -229,7 +229,7 @@ export const commentThreads = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     documentId: uuid("document_id").notNull().references(() => documents.id, { onDelete: "cascade" }),
     revisionId: uuid("revision_id").notNull().references(() => revisions.id, { onDelete: "cascade" }),
-    part: text("part", { enum: ["design", "implementation", "instructions"] }),
+    part: text("part", { enum: ["design", "implementation"] }),
     sectionKey: text("section_key"),
     /** The review whose "request changes" note started this general thread. */
     reviewId: uuid("review_id").references(() => reviews.id, { onDelete: "set null" }),
@@ -367,3 +367,150 @@ export const feedback = pgTable(
   },
   (t) => [index("feedback_workspace_idx").on(t.workspaceId, t.createdAt)],
 );
+
+// A stable address and immutable snapshots, independent of the spec approval lifecycle.
+export const entries = pgTable("entries", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id),
+  kind: text("kind").notNull(),
+  number: integer("number").notNull(),
+  slug: text("slug").notNull(),
+  latest: integer("latest").notNull(),
+  parentSlug: text("parent_slug"),
+  relatedSlugs: text("related_slugs").array().notNull().default(sql`ARRAY[]::text[]`),
+}, t => [
+  uniqueIndex("entry_slug").on(t.workspaceId,t.kind,t.slug),
+  uniqueIndex("entry_number").on(t.workspaceId,t.kind,t.number),
+]);
+
+export const snapshots = pgTable("snapshots", {
+  entryId: uuid("entry_id").notNull().references(() => entries.id),
+  revision: integer("revision").notNull(),
+  content: jsonb("content").notNull(),
+  author: uuid("author").notNull().references(() => members.id),
+  agent: text("agent"),
+  createdAt: createdAt(),
+}, t => [primaryKey({columns:[t.entryId,t.revision]})]);
+
+export const verifications = pgTable("verifications", {
+  entryId: uuid("entry_id").notNull().references(() => entries.id),
+  blockId: uuid("block_id").notNull(),
+  memberId: uuid("member_id").notNull().references(() => members.id),
+  hash: text("hash").notNull(),
+  revision: integer("revision").notNull(),
+  createdAt: createdAt(),
+}, t => [primaryKey({columns:[t.entryId,t.blockId]})]);
+
+// Discovery is working data. A preview never updates entries, snapshots or verifications.
+export const discoveryRepositories = pgTable("discovery_repositories", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  workspaceId: uuid("workspace_id").notNull().references(() => workspaces.id),
+  identity: text("identity").notNull(),
+  integrationBranch: text("integration_branch"),
+  generation: integer("generation").notNull().default(0),
+  checkpoint: text("checkpoint"),
+}, t => [uniqueIndex("discovery_repo_identity").on(t.workspaceId, t.identity)]);
+
+export const discoveryRuns = pgTable("discovery_runs", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  repositoryId: uuid("repository_id").notNull().references(() => discoveryRepositories.id),
+  authorId: uuid("author_id").notNull().references(() => members.id),
+  requestId: text("request_id").notNull(),
+  requestHash: text("request_hash").notNull(),
+  config: jsonb("config").notNull(),
+  baseline: jsonb("baseline").notNull(),
+  status: text("status").notNull().default("collecting"),
+  pausedFrom: text("paused_from"),
+  receipts: jsonb("receipts").notNull().default({}),
+  manifest: jsonb("manifest"),
+  createdAt: createdAt(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, t => [
+  uniqueIndex("discovery_start_key").on(t.authorId, t.requestId),
+  index("discovery_by_repo").on(t.repositoryId, t.createdAt),
+]);
+
+export const discoveryChanges = pgTable("discovery_changes", {
+  runId: uuid("run_id").notNull().references(() => discoveryRuns.id),
+  batchNo: integer("batch_no").notNull(),
+  items: jsonb("items").notNull(),
+}, t => [primaryKey({ columns: [t.runId, t.batchNo] })]);
+
+export const discoveryTasks = pgTable("discovery_tasks", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  runId: uuid("run_id").notNull().references(() => discoveryRuns.id),
+  taskKey: text("task_key").notNull(),
+  status: text("status").notNull().default("open"),
+  finding: jsonb("finding").notNull(),
+}, t => [
+  uniqueIndex("discovery_task_key").on(t.runId, t.taskKey),
+  index("discovery_task_state").on(t.runId, t.status),
+]);
+
+export const discoveryProposals = pgTable("discovery_proposals", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  runId: uuid("run_id").notNull().references(() => discoveryRuns.id),
+  documentKey: text("document_key").notNull(),
+  entryId: uuid("entry_id"),
+  baseRevision: integer("base_revision"),
+  proposed: jsonb("proposed").notNull(),
+  discarded: boolean("discarded").notNull().default(false),
+  appliedRevision: integer("applied_revision"),
+  appliedAt: timestamp("applied_at", { withTimezone: true }),
+}, t => [
+  foreignKey({ columns: [t.entryId, t.baseRevision], foreignColumns: [snapshots.entryId, snapshots.revision] }),
+  check("proposal_base", sql`(${t.entryId} is null) = (${t.baseRevision} is null)`),
+  uniqueIndex("active_discovery_proposal").on(t.runId, t.documentKey).where(sql`not ${t.discarded}`),
+]);
+
+// Previous human attestations superseded by Discovery. The verified and changed
+// snapshots are immutable. The review state is changed only by a human action.
+export const verificationHistory = pgTable("verification_history", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  entryId: uuid("entry_id").notNull(),
+  blockId: uuid("block_id").notNull(),
+  verifierId: uuid("verifier_id").notNull().references(() => members.id),
+  verifiedAt: timestamp("verified_at", { withTimezone: true }).notNull(),
+  verifiedRevision: integer("verified_revision").notNull(),
+  verifiedHash: text("verified_hash").notNull(),
+  changedRevision: integer("changed_revision").notNull(),
+  proposalId: uuid("proposal_id").notNull().references(() => discoveryProposals.id),
+  taskId: uuid("task_id").notNull().references(() => discoveryTasks.id),
+  status: text("status").notNull(),
+  reviewerId: uuid("reviewer_id").references(() => members.id),
+  reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  createdAt: createdAt(),
+}, t => [
+  foreignKey({ columns: [t.entryId, t.verifiedRevision], foreignColumns: [snapshots.entryId, snapshots.revision] }),
+  foreignKey({ columns: [t.entryId, t.changedRevision], foreignColumns: [snapshots.entryId, snapshots.revision] }),
+  uniqueIndex("verification_history_change").on(t.entryId, t.blockId, t.changedRevision),
+  check("verification_history_status", sql`${t.status} in ('archived', 'changed', 'possible_regression', 'confirmed')`),
+  check("verification_history_order", sql`${t.verifiedRevision} < ${t.changedRevision}`),
+]);
+
+export const discoveryChecks = pgTable("discovery_checks", {
+  taskId: uuid("task_id").primaryKey().references(() => discoveryTasks.id),
+  repositoryId: uuid("repository_id").notNull().references(() => discoveryRepositories.id),
+  entryId: uuid("entry_id").notNull().references(() => entries.id),
+  blockId: uuid("block_id").notNull(),
+  blockHash: text("block_hash").notNull(),
+  sha: text("sha").notNull(),
+  oldPath: text("old_path"),
+  path: text("path"),
+  createdAt: createdAt(),
+}, t => [index("discovery_check_block").on(t.repositoryId, t.entryId, t.blockId)]);
+
+// A task pins one finding, its block (if known), the evidence and its run.
+// The target repository may not have been connected yet.
+export const discoveryFollowups = pgTable("discovery_followups", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  sourceTaskId: uuid("source_task_id").notNull().references(() => discoveryTasks.id),
+  targetRepo: text("target_repo").notNull(),
+  closingTaskId: uuid("closing_task_id").references(() => discoveryTasks.id),
+  createdAt: createdAt(),
+  closedAt: timestamp("closed_at", { withTimezone: true }),
+}, t => [
+  uniqueIndex("discovery_followup_source").on(t.sourceTaskId, t.targetRepo),
+  index("discovery_followup_pending").on(t.targetRepo, t.createdAt).where(sql`${t.closingTaskId} is null`),
+  check("discovery_followup_status", sql`(${t.closingTaskId} is null) = (${t.closedAt} is null)`),
+]);

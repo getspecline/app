@@ -137,26 +137,24 @@ export function lintStructure(markdown: string): string[] {
   const front = /^---\r?\n([\s\S]*?)\r?\n---/.exec(markdown)?.[1] ?? "";
   if (/^type:\s*research\s*$/m.test(front)) return [];
   const found: Record<keyof typeof SPEC_OUTLINE, string[]> = { design: [], implementation: [] };
-  let part: keyof typeof SPEC_OUTLINE | null = "design";
+  let part: keyof typeof SPEC_OUTLINE = "design";
   let fence = false;
   for (const line of markdown.split("\n")) {
     if (/^\s*(```|~~~)/.test(line)) fence = !fence;
     if (fence) continue;
     if (line.trim() === "<!-- implementation -->") part = "implementation";
-    else if (line.trim() === "<!-- instructions -->") part = null;
-    const heading = part && /^# (.+?)\s*$/.exec(line);
-    if (part && heading) found[part].push(heading[1]!);
+    const heading = /^# (.+?)\s*$/.exec(line);
+    if (heading) found[part].push(heading[1]!);
   }
   const notes: string[] = [];
   for (const part of ["design", "implementation"] as const) {
     const allowed: readonly string[] = SPEC_OUTLINE[part];
-    const label = part === "design" ? "Design" : "Implementation";
     for (const title of found[part]) {
-      if (!allowed.includes(title)) notes.push(`${label} has a tab "${title}". Its tabs are ${allowed.join(", ")}; move this content into one of them.`);
+      if (!allowed.includes(title)) notes.push(`Unknown section "${title}". Use # Summary with ## topics for a feature spec.`);
     }
     const known = found[part].filter((t) => allowed.includes(t));
     const ordered = [...known].sort((a, b) => allowed.indexOf(a) - allowed.indexOf(b));
-    if (known.join() !== ordered.join()) notes.push(`${label} tabs are out of order. Use ${allowed.join(", ")}.`);
+    if (known.join() !== ordered.join()) notes.push(`Legacy sections are out of order. Use ${allowed.join(", ")}.`);
   }
   return notes;
 }

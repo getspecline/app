@@ -26,7 +26,7 @@ A company sets a **limit**. Transfers above it wait for approval.
 # Behaviour
 ${behaviour}
 
-<!-- instructions -->
+<!-- implementation -->
 
 # Data
 One new approval record per held transfer.

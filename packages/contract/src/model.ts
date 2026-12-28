@@ -10,7 +10,7 @@ export type Status = typeof Status.Type;
 export const RevisionState = Schema.Literals(["draft", "proposed", "approved", "changes_requested", "rejected"]);
 export type RevisionState = typeof RevisionState.Type;
 
-export const Part = Schema.Literals(["design", "implementation", "instructions"]);
+export const Part = Schema.Literals(["design", "implementation"]);
 export type Part = typeof Part.Type;
 
 export const Decision = Schema.Literals(["approved", "changes_requested"]);

@@ -32,10 +32,6 @@ Limits on transfers.
 
 # Behaviour
 Held until a second person approves.
-
-<!-- instructions -->
-
-Build the approval record.
 `;
 
 const outline = [
@@ -181,13 +177,12 @@ describe("reportProgress", () => {
 describe("finishWriting", () => {
   it("builds revision 1 from the latest passes in outline order, leaving out removed and unwritten tabs (R18, R19)", async () => {
     const { slug } = await db.run(startWriting(ilseAgent, { title: "Finish new" }));
-    await db.run(setOutline(ilseAgent, slug, [...outline, { part: "instructions", title: "Instructions", intent: "Build it." }]));
+    await db.run(setOutline(ilseAgent, slug, outline));
     await db.run(writeSection(ilseAgent, slug, { part: "implementation", title: "Data", markdown: "Tables." }));
     await db.run(writeSection(ilseAgent, slug, { part: "design", title: "Summary", markdown: "First." }));
     await db.run(writeSection(ilseAgent, slug, { part: "design", title: "Summary", markdown: "Second." }));
     await db.run(writeSection(ilseAgent, slug, { part: "design", title: "Decisions", markdown: "Gone soon." }));
-    await db.run(writeSection(ilseAgent, slug, { part: "instructions", title: "Instructions", markdown: "# Build\n\nDo it." }));
-    await db.run(setOutline(ilseAgent, slug, [...outline, { part: "instructions", title: "Instructions", intent: "Build it." }]));
+    await db.run(setOutline(ilseAgent, slug, outline));
 
     const finished = await db.run(finishWriting(ilseAgent, slug));
     expect(finished).toMatchObject({ revision: 1, status: "draft", skipped: ["Behaviour"] });
@@ -197,7 +192,6 @@ describe("finishWriting", () => {
     expect(view.sections.map((s) => `${s.part}:${s.key}:${s.markdown}`)).toEqual([
       "design:summary:Second.",
       "implementation:data:Tables.",
-      "instructions:instructions:# Build\n\nDo it.",
     ]);
     expect(await db.run(getWriting(ilse, slug))).toBeNull();
   });
@@ -229,7 +223,6 @@ describe("finishWriting", () => {
     expect(before.tabs.map((t) => [t.key, t.pass, t.kept])).toEqual([
       ["summary", null, "Limits on transfers."],
       ["behaviour", null, "Held until a second person approves."],
-      ["instructions", null, "Build the approval record."],
     ]);
 
     await db.run(writeSection(ilseAgent, created.slug, { part: "design", title: "Behaviour", markdown: "Held until Ana approves." }));
@@ -241,7 +234,6 @@ describe("finishWriting", () => {
     expect(saved.sections.map((s) => `${s.key}:${s.markdown}`)).toEqual([
       "summary:Limits on transfers.",
       "behaviour:Held until Ana approves.",
-      "instructions:Build the approval record.",
     ]);
   });
 
@@ -251,14 +243,13 @@ describe("finishWriting", () => {
     const { outline: next } = await db.run(
       setOutline(ilseAgent, created.slug, [
         { part: "design", title: "Summary", intent: "Kept." },
-        { part: "instructions", title: "Instructions", intent: "Kept." },
       ]),
     );
     expect(next.filter((t) => t.removed).map((t) => t.key)).toEqual(["behaviour"]);
 
     await db.run(finishWriting(ilseAgent, created.slug));
     const saved = await db.run(getDocument(ilse, created.slug, { revision: "latest" }));
-    expect(saved.sections.map((s) => s.key)).toEqual(["summary", "instructions"]);
+    expect(saved.sections.map((s) => s.key)).toEqual(["summary"]);
   });
 
   it("moves a spec in review back to in progress (R22)", async () => {

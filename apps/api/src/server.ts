@@ -36,7 +36,7 @@ export const serverLayer = (config: ServerConfig, mailer: Mailer) =>
       // An idle connection Postgres drops (restart, pg_terminate_backend) emits 'error'; unhandled, it kills Node.
       pool.on("error", (error) => console.error("database connection lost:", error.message));
       const fileStore = config.storage ? s3FileStore(config.storage) : null;
-      const routes = appRoutes({ db: fromPool(pool), settings: config.auth, demoSignIn: config.demoSignIn, mailer, fileStore });
+      const routes = appRoutes({ db: fromPool(pool), settings: config.auth, knowledgeRepos: config.knowledgeRepos, demoSignIn: config.demoSignIn, mailer, fileStore });
       // An upload link's token carries the file name and alt text: well over the default 100 characters.
       return HttpRouter.serve(Layer.mergeAll(routes, webApp(config.webDir)), { routerConfig: { maxParamLength: 4096 } }).pipe(
         Layer.provide(NodeHttpServer.layer(createServer, { port: config.port, gracefulShutdownTimeout: "10 seconds" })),

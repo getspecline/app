@@ -16,7 +16,7 @@ import {
   WritingConflict,
   WrongStatus,
 } from "@specline/contract";
-import { diffBlocks, IMPLEMENTATION_MARKER, INSTRUCTIONS_MARKER, parseSpecFile, sectionKey, SpecFileError, summarise } from "@specline/markdown";
+import { diffBlocks, IMPLEMENTATION_MARKER, PARTS, parseSpecFile, sectionKey, SpecFileError, summarise } from "@specline/markdown";
 import { and, desc, eq, gt, inArray, isNotNull, sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import { Db, query, schema, transaction } from "./db/index.ts";
@@ -38,7 +38,6 @@ const { documents, events, members, sections, revisions, writingSessions, writin
 
 type SessionRow = typeof writingSessions.$inferSelect;
 
-const PARTS: readonly Part[] = ["design", "implementation", "instructions"];
 const MAX_TABS = 30;
 const MAX_PASSES = 50;
 const MAX_INTENT = 200;
@@ -55,13 +54,11 @@ const counts = (s: PassSummary) => `+${s.added} ~${s.changed} −${s.removed}`;
 
 /** The key a tab with this title gets, after checking the title is one its part allows. */
 const tabKey = (type: "spec" | "research", part: Part, title: string) => {
-  if (part === "instructions") return Effect.succeed("instructions");
   const name = title.trim();
-  if (!name) return Effect.fail(new InvalidInput({ reason: "Every tab needs a title." }));
+  if (!name) return Effect.fail(new InvalidInput({ reason: "Every section needs a title." }));
   const allowed: readonly string[] = SPEC_OUTLINE[part];
   if (type === "spec" && !allowed.includes(name)) {
-    const label = part === "design" ? "Design" : "Implementation";
-    return Effect.fail(new InvalidInput({ reason: `${label} has no tab "${name}". Its tabs are ${allowed.join(", ")}.` }));
+    return Effect.fail(new InvalidInput({ reason: `Unknown section "${name}". Use part design and title Summary with ## topics.` }));
   }
   return Effect.succeed(sectionKey(name));
 };
@@ -74,9 +71,9 @@ const ownSession = (actor: Actor, document: DocumentRow) =>
       return yield* new WrongStatus({ status: document.status, reason: `Nobody is writing ${document.slug}. Call start_writing first.` });
     }
     if (session.memberId !== actor.memberId || session.clientName !== actor.clientName) {
-      return yield* new NotAllowed({ reason: `${session.clientName ?? "Another agent"} is writing ${document.slug}. Only it can send tabs.` });
+      return yield* new NotAllowed({ reason: `${session.clientName ?? "Another agent"} is writing ${document.slug}. Only it can send sections.` });
     }
-    return session;
+    return { ...session, outline: session.outline.filter((item) => PARTS.includes(item.part)) };
   });
 
 /** The tab's latest pass, if it has one. */
@@ -101,14 +98,14 @@ const liveTabs = (document: DocumentRow) => {
     db
       .select({ part: sections.part, key: sections.key, title: sections.title, markdown: sections.markdown, position: sections.position })
       .from(sections)
-      .where(eq(sections.revisionId, revisionId)),
+      .where(and(eq(sections.revisionId, revisionId), inArray(sections.part, [...PARTS]))),
   ).pipe(Effect.map((rows) => rows.sort((a, b) => PARTS.indexOf(a.part) - PARTS.indexOf(b.part) || a.position - b.position)));
 };
 
 /** One tab as a file the parser reads, so a tab is checked and keyed exactly as it will be when the spec is saved. */
 const tabFile = (session: SessionRow, part: Part, title: string, markdown: string) => {
-  const marker = part === "implementation" ? `${IMPLEMENTATION_MARKER}\n\n` : part === "instructions" ? `${INSTRUCTIONS_MARKER}\n\n` : "";
-  const heading = part === "instructions" ? "" : `# ${title.trim()}\n\n`;
+  const marker = part === "implementation" ? `${IMPLEMENTATION_MARKER}\n\n` : "";
+  const heading = `# ${title.trim()}\n\n`;
   return `${frontmatterBlock(session.frontmatter)}\n${marker}${heading}${markdown.trim()}\n`;
 };
 
@@ -260,8 +257,8 @@ export const setOutline = (actor: Actor, idOrSlug: string, tabs: ReadonlyArray<O
     Effect.gen(function* () {
       const document = yield* findDocumentToMove(actor, idOrSlug);
       const session = yield* ownSession(actor, document);
-      if (tabs.length === 0) return yield* new InvalidInput({ reason: "An outline needs at least one tab." });
-      if (tabs.length > MAX_TABS) return yield* new InvalidInput({ reason: `An outline can have at most ${MAX_TABS} tabs.` });
+      if (tabs.length === 0) return yield* new InvalidInput({ reason: "An outline needs at least one section." });
+      if (tabs.length > MAX_TABS) return yield* new InvalidInput({ reason: `An outline can have at most ${MAX_TABS} sections.` });
       const type = session.frontmatter.type ?? "spec";
 
       const next: OutlineItem[] = [];
@@ -274,7 +271,7 @@ export const setOutline = (actor: Actor, idOrSlug: string, tabs: ReadonlyArray<O
         if (next.some((item) => item.part === tab.part && item.key === key)) {
           return yield* new InvalidInput({ reason: `The outline has "${tab.title}" twice.` });
         }
-        next.push({ part: tab.part, key, title: tab.part === "instructions" ? "Instructions" : tab.title.trim(), intent });
+        next.push({ part: tab.part, key, title: tab.title.trim(), intent });
       }
       const ordered = [...next].sort((a, b) => PARTS.indexOf(a.part) - PARTS.indexOf(b.part));
 
@@ -300,7 +297,7 @@ export const setOutline = (actor: Actor, idOrSlug: string, tabs: ReadonlyArray<O
       yield* query((db) =>
         db
           .update(writingSessions)
-          .set({ outline, previousOutline: session.outline, step: "outlining", note: `Outlining ${after.length} tabs`, activeAt: new Date() })
+          .set({ outline, previousOutline: session.outline, step: "outlining", note: after.length === 1 ? "Outlining the page" : `Outlining ${after.length} sections`, activeAt: new Date() })
           .where(eq(writingSessions.id, session.id)),
       );
       const names = (ids: string[]) => ids.map((id) => title.get(id)).join(", ");
@@ -340,7 +337,7 @@ export const writeSection = (actor: Actor, idOrSlug: string, input: SectionInput
       if (parsed.sections.length !== 1 || parsed.sections[0]!.part !== input.part) {
         const extra = parsed.sections.find((s) => s.title !== input.title.trim());
         return yield* new InvalidSpecFile({
-          reason: `Send one tab at a time.${extra ? ` The text has its own top-level heading "${extra.title}";` : ""} use ## for headings inside a tab.`,
+          reason: `Send one section at a time.${extra ? ` The text has its own top-level heading "${extra.title}";` : ""} use ## for headings inside a section.`,
         });
       }
       const section = parsed.sections[0]!;
@@ -463,7 +460,7 @@ export const finishWriting = (actor: Actor, idOrSlug: string) =>
       const included = items.filter((item) => text.has(tabId(item)));
       const skipped = items.filter((item) => !text.has(tabId(item))).map((item) => item.title);
       if (included.length === 0) {
-        return yield* new InvalidInput({ reason: "No tab is written yet. Send at least one with write_section." });
+        return yield* new InvalidInput({ reason: "No section is written yet. Send at least one with write_section." });
       }
 
       const body: string[] = [];
@@ -471,9 +468,9 @@ export const finishWriting = (actor: Actor, idOrSlug: string) =>
       for (const item of included) {
         if (item.part !== part) {
           part = item.part;
-          body.push(part === "implementation" ? IMPLEMENTATION_MARKER : INSTRUCTIONS_MARKER);
+          body.push(IMPLEMENTATION_MARKER);
         }
-        body.push(item.part === "instructions" ? text.get(tabId(item))! : `# ${item.title}\n\n${text.get(tabId(item))!}`);
+        body.push(`# ${item.title}\n\n${text.get(tabId(item))!}`);
       }
       const markdown = `${frontmatterBlock(session.frontmatter)}\n\n${body.join("\n\n")}\n`;
 
@@ -573,13 +570,13 @@ export const getWriting = (actor: Actor, idOrSlug: string) =>
     const [live, liveSections] = revisionId
       ? yield* Effect.all([
           query((db) => db.select({ number: revisions.number }).from(revisions).where(eq(revisions.id, revisionId))),
-          query((db) => db.select({ part: sections.part, key: sections.key, markdown: sections.markdown }).from(sections).where(eq(sections.revisionId, revisionId))),
+          query((db) => db.select({ part: sections.part, key: sections.key, markdown: sections.markdown }).from(sections).where(and(eq(sections.revisionId, revisionId), inArray(sections.part, [...PARTS])))),
         ])
       : [[], []];
     const liveText = new Map(liveSections.map((s) => [tabId(s), s.markdown]));
     const liveNumber = live[0]?.number ?? null;
 
-    const tabs: WritingTab[] = session.outline.map((item) => {
+    const tabs: WritingTab[] = session.outline.filter((item) => PARTS.includes(item.part)).map((item) => {
       const pass = latest.get(tabId(item));
       if (!pass) return { ...item, pass: null, kept: liveText.get(tabId(item)) ?? null };
       const fromRevision = pass.number === 1 && liveNumber !== null;
@@ -611,7 +608,7 @@ export const getWriting = (actor: Actor, idOrSlug: string) =>
       liveRevisionNumber: liveNumber,
       frontmatter: session.frontmatter,
       tabs,
-      previousOutline: session.previousOutline,
+      previousOutline: session.previousOutline?.filter((item) => PARTS.includes(item.part)) ?? null,
       step: session.step,
       sectionKey: session.sectionKey,
       note: session.note,

@@ -247,6 +247,148 @@ describe("upload links", () => {
     return (JSON.parse(message) as { result: { content?: { text: string }[]; isError?: boolean; tools?: { name: string; inputSchema: { properties: object } }[] } }).result;
   };
 
+  it("collects preview candidates through MCP without publishing Knowledge", async () => {
+    const tool = async (name: string, args: Record<string, unknown> = {}) => {
+      const result = await callTool(name, args);
+      expect(result.isError, result.content?.[0]?.text).not.toBe(true);
+      return JSON.parse(result.content![0]!.text);
+    };
+    const before = await tool("list_knowledge");
+    const start = { repo: "fixture", branch: "main", scope: { kind: "repository" }, comparison: "diff",
+      base: "b".repeat(40), target: { kind: "commit", sha: "a".repeat(40) }, requestId: "first" };
+    expect((await callTool("start_discovery", { ...start, workspace: "not-authorized" })).isError).toBe(true);
+    const { runId } = await tool("start_discovery", start);
+    const items = [{ path: "new.ts", status: "added" }];
+    const hash = (await import("node:crypto")).createHash("sha256").update(JSON.stringify(items)).digest("hex");
+    const input = { runId, items, batchId: "one", batchNo: 0, seal: { count: 1, batches: 1, hash } };
+    expect(await tool("submit_changes", input)).toMatchObject({ status: "analyzing", taskCount: 1 });
+    expect(await tool("get_discovery_state", { section: "tasks", runId })).toMatchObject({
+      items: [{ finding: { reasons: items } }],
+    });
+    await tool("finish_discovery", { runId, action: "pause", requestId: "pause" });
+    expect(await tool("start_discovery", { resumeRunId: runId, requestId: "resume", target: start.target }))
+      .toMatchObject({ status: "analyzing" });
+    const taskId = (await tool("get_discovery_state", { section: "tasks", runId })).items[0].id;
+    const decision = { taskId, paths: ["new.ts"], outcome: "missing", origin: "new", documentKey: "new-flow", reason: "New workflow" };
+    expect((await callTool("resolve_discovery", { runId, requestId: "bad", decisions: [{ ...decision, sha: "fake" }] })).isError).toBe(true);
+    await tool("resolve_discovery", { runId, requestId: "decide", decisions: [decision] });
+    const { proposalId } = await tool("save_discovery_proposal", { runId, requestId: "save", documentKey: "new-flow",
+      taskIds: [taskId], baseRevision: 0, parent: null, title: "New flow", kind: "feature", reasons: [{ blockIndex: 0, taskId }],
+      blocks: [{ title: "New", content: "Review a request.", type: "rule", evidence: "direct",
+        sources: [{ repository: "fixture", path: "new.ts", commit: start.target.sha }] }] });
+    expect(await tool("get_discovery_proposal", { runId, proposalId })).toMatchObject({ original: null, baseRevision: null });
+    await tool("finish_discovery", { runId, action: "finish", requestId: "done", inventoryComplete: true });
+    await tool("discard_discovery_proposals", { runId, proposalIds: [proposalId], requestId: "discard" });
+    expect(await tool("get_discovery_state", { runId, section: "report" })).toMatchObject({
+      coverage: "full", totals: { products: 1 }, items: [{ proposalId, discarded: true }],
+    });
+    expect(await tool("list_knowledge")).toEqual(before);
+  });
+
+  it("round-trips an evidenced Mermaid workflow under a product module", async () => {
+    const headers = { ...json, cookie, "x-specline-workspace": member().workspaceSlug };
+    const source = { repository: "test", path: "payments.ts", commit: "abcdef0" };
+    const block = { title: "Payment decisions", type: "description", content: "Review outgoing payments.", evidence: "direct", sources: [source] };
+    const content = ["```mermaid", "flowchart TD", "  A[Review] -->|Approve| B[Queue]", "  A -->|Reject| C[Stop]", "```"].join("\n");
+    for (const draft of [
+      { slug: "payments", title: "Payments", kind: "module", parentSlug: null, blocks: [block] },
+      { slug: "review", title: "Review", kind: "feature", parentSlug: "payments", blocks: [{ ...block, type: "flow", content }] },
+    ]) {
+      const result = await callTool("write_knowledge", { ...draft, expectedRevision: 0 });
+      expect(result.isError, result.content?.[0]?.text).not.toBe(true);
+    }
+    const tree = await (await fetch(base + "/api/knowledge", { headers })).json();
+    expect(tree).toContainEqual(expect.objectContaining({ slug: "payments", kind: "module", parentSlug: null }));
+    const saved = await (await fetch(base + "/api/knowledge/review", { headers })).json();
+    expect(saved.parentSlug).toBe("payments");
+    expect(saved.revisions[0].content.blocks[0]).toMatchObject({ type: "flow", content, sources: [source] });
+  });
+
+  it("reuses a moved entry during repeated MCP discovery without a duplicate or new revision", async () => {
+    const headers = { ...json, cookie, "x-specline-workspace": member().workspaceSlug };
+    const tool = async (name: string, args: Record<string, unknown> = {}) => {
+      const result = await callTool(name, args);
+      expect(result.isError, result.content?.[0]?.text).not.toBe(true);
+      return JSON.parse(result.content![0]!.text);
+    };
+    const blocks = [{ title: "Access scope", content: "Per account", type: "rule", evidence: "inferred", sources: [] }];
+    const create = (slug: string, parentSlug: string | null) =>
+      tool("write_knowledge", { slug, parentSlug, title: slug, kind: "feature", expectedRevision: 0, blocks });
+    await create("roles", null);
+    await create("accounts", null);
+    await create("assignments", "roles");
+    const response = await fetch(base + "/api/knowledge/assignments/move", {
+      method: "POST", headers, body: JSON.stringify({ parentSlug: "accounts", expectedParentSlug: "roles" }),
+    });
+    expect(response.status).toBe(200);
+    for (let run = 0; run < 2; run++) {
+      const tree = await tool("list_knowledge");
+      const entry = tree.find((item: { slug: string }) => item.slug === "assignments");
+      expect(entry).toMatchObject({ parentSlug: "accounts", topics: ["Access scope"] });
+      const { content, latest } = await tool("get_knowledge", { slug: entry.slug });
+      const saved = await tool("write_knowledge", {
+        slug: entry.slug, expectedRevision: latest, title: content.title, kind: content.kind, blocks: content.blocks,
+      });
+      expect(saved).toMatchObject({ revision: 1, parentSlug: "accounts" });
+      expect(await tool("list_knowledge")).toEqual(tree);
+    }
+  });
+
+  it("publishes an agent finding, verifies it over HTTP and rejects stale verification", async () => {
+    const headers = { ...json, cookie, "x-specline-workspace": member().workspaceSlug };
+    const slug = "invitations";
+    const block = { title:"Who can invite", type:"rule", content:"Admins only", evidence:"direct",
+      sources:[{repository:"specline",path:"members.ts",commit:"abcdef0",explanation:"Rejects invitations from non-admins."}] };
+    const draft = { slug, title:"Invitations", kind:"feature", expectedRevision:0, blocks:[block] };
+    const saved = await callTool("write_knowledge",draft);
+    expect(saved.isError, saved.content?.[0]?.text).not.toBe(true);
+    const id = JSON.parse(saved.content![0]!.text).content.blocks[0].id;
+    const url = base+"/api/knowledge/"+slug;
+    const entry = await (await fetch(url, { headers })).json();
+    expect(entry.revisions[0].content.blocks[0].sources).toEqual(block.sources);
+    expect(entry).toMatchObject({ checks: [], warnings: [] });
+    const flag = (revision: number) => fetch(url + "/regression", {
+      method: "POST", headers, body: JSON.stringify({ revision, warningId: crypto.randomUUID() }),
+    });
+    expect((await flag(1)).status).toBe(404);
+    expect((await flag(2)).status).toBe(409);
+    const verify = (verified?: boolean) => fetch(url+"/verify",{method:"POST",headers,body:JSON.stringify({revision:1,blockId:id,verified})});
+    expect((await verify()).status).toBe(200);
+    expect((await (await fetch(url,{headers})).json()).verified).toMatchObject([{ mine: true }]);
+    expect((await verify(false)).status).toBe(200);
+    expect((await (await fetch(url,{headers})).json()).verified).toEqual([]);
+    expect((await verify(true)).status).toBe(200);
+    const auto = await callTool("search_context", { query: "Who can invite admins?", limit: 5 });
+    const suggestions = JSON.parse(auto.content![0]!.text);
+    expect(["semantic", "fulltext"]).toContain(suggestions.mode);
+    expect(suggestions.results).toEqual(expect.arrayContaining([expect.objectContaining({ slug })]));
+    const search = await callTool("search_context", { query: "admins", mode: "fulltext", limit: 1 });
+    const hit = JSON.parse(search.content![0]!.text).results[0];
+    expect(hit).toMatchObject({ slug, revision: 1, blockId: id, evidence: "direct" });
+    const ref = { slug, revision: hit.revision, blockId: hit.blockId };
+    const read = await callTool("read_context", ref);
+    const confirmed = JSON.parse(read.content![0]!.text);
+    expect(confirmed.blocks[0]).toMatchObject({ ...block, verified: { mine: true } });
+    expect(confirmed.entryId).toBe(hit.entryId);
+    const entryIds = [confirmed.entryId];
+    const health = await callTool("graph_health", { limit: 1 });
+    expect(JSON.parse(health.content![0]!.text)).toMatchObject({ total: 0, items: [] });
+    expect((await callTool("graph_health", { workspace: "not-authorized" })).isError).toBe(true);
+    const trace = await callTool("trace_impact", { entryIds, searchEntryIds: entryIds });
+    expect(JSON.parse(trace.content![0]!.text).shortlist).toMatchObject([{ slug, searchRank: 1, root: true, supported: false }]);
+    expect(JSON.parse(trace.content![0]!.text)).toMatchObject({
+      roots: [{ slug, revision: 1 }], results: [], unlinked: entryIds, truncated: false,
+    });
+    expect((await callTool("trace_impact", { entryIds, depth: 3 })).isError).toBe(true);
+    expect((await callTool("trace_impact", { entryIds, workspace: "not-authorized" })).isError).toBe(true);
+    expect((await callTool("search_context", { query: "admins", workspace: "not-authorized" })).isError).toBe(true);
+    const update = await callTool("write_knowledge",{...draft,expectedRevision:1,blocks:[{...block,id,content:"Human admins only"}]});
+    expect(update.isError).not.toBe(true);
+    expect((await callTool("read_context", ref)).isError).toBe(true);
+    expect((await verify()).status).toBe(409);
+    expect(JSON.parse((await callTool("get_knowledge",{slug})).content![0]!.text).verified).toEqual([]);
+  });
+
   /** A link from upload_asset, and the command it gives. */
   const uploadLink = async (filename: string, alt?: string) => {
     const result = await callTool("upload_asset", { filename, alt });

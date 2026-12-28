@@ -14,7 +14,7 @@ import {
   REACTIONS,
 } from "@specline/contract";
 import { findQuote } from "@specline/markdown";
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, or } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import { query, schema, transaction } from "./db/index.ts";
 import { findDocument } from "./documents.ts";
@@ -222,7 +222,7 @@ export const listThreads = (actor: Actor, idOrSlug: string, options: ListThreads
       db
         .select()
         .from(commentThreads)
-        .where(and(eq(commentThreads.documentId, document.id), options.status === "open" ? isNull(commentThreads.resolvedAt) : undefined))
+        .where(and(eq(commentThreads.documentId, document.id), or(isNull(commentThreads.part), inArray(commentThreads.part, ["design", "implementation"])), options.status === "open" ? isNull(commentThreads.resolvedAt) : undefined))
         .orderBy(asc(commentThreads.createdAt), asc(commentThreads.id)),
     );
     return yield* threadViews(actor, document, revision.id, threads);

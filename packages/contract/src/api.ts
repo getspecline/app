@@ -3,7 +3,8 @@ import * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint";
 import * as HttpApiError from "effect/http-api/HttpApiError";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
 import * as Schema from "effect/Schema";
-import { AlreadyDecided, InvalidInput, NotAllowed, NotFound, WrongStatus } from "./errors.ts";
+import { KnowledgeItem, KnowledgeMove, KnowledgeView } from "./knowledge.ts";
+import { Conflict, AlreadyDecided, InvalidInput, NotAllowed, NotFound, WrongStatus } from "./errors.ts";
 import {
   Comment,
   CommentThread,
@@ -135,7 +136,30 @@ export const DiscardWriting = HttpApiEndpoint.delete("discardWriting", "/api/doc
   error: [HttpApiError.Unauthorized, NotFound, NotAllowed],
 });
 
+const knowledgeList = HttpApiEndpoint.get("knowledgeList","/api/knowledge",{
+  success:Schema.Array(KnowledgeItem), error:HttpApiError.Unauthorized,
+});
+const knowledgeGet = HttpApiEndpoint.get("knowledgeGet","/api/knowledge/:slug",{
+  params:Schema.Struct({slug:Schema.String}), success:KnowledgeView, error:[HttpApiError.Unauthorized,NotFound],
+});
+const knowledgeMove = HttpApiEndpoint.post("knowledgeMove", "/api/knowledge/:slug/move", {
+  params: Schema.Struct({ slug: Schema.String }), payload: KnowledgeMove,
+  success: Schema.Struct({ slug: Schema.String, parentSlug: Schema.NullOr(Schema.String) }),
+  error: [HttpApiError.Unauthorized, NotFound, Conflict, InvalidInput],
+});
+const knowledgeFlagRegression = HttpApiEndpoint.post("knowledgeFlagRegression", "/api/knowledge/:slug/regression", {
+  params: Schema.Struct({ slug: Schema.String }),
+  payload: Schema.Struct({ revision: Schema.Int, warningId: Schema.String.check(Schema.isUUID()) }),
+  success: Schema.Struct({ blockId: Schema.String }),
+  error: [HttpApiError.Unauthorized, NotFound, NotAllowed, Conflict],
+});
+const knowledgeVerify = HttpApiEndpoint.post("knowledgeVerify","/api/knowledge/:slug/verify",{
+  params:Schema.Struct({slug:Schema.String}),payload:Schema.Struct({revision:Schema.Number,blockId:Schema.String,verified:Schema.optional(Schema.Boolean)}),
+  success:Schema.Struct({blockId:Schema.String}),error:[HttpApiError.Unauthorized,NotFound,NotAllowed,Conflict,InvalidInput],
+});
+
 export class DocumentsGroup extends HttpApiGroup.make("documents")
+  .add(knowledgeList).add(knowledgeGet).add(knowledgeMove).add(knowledgeVerify).add(knowledgeFlagRegression)
   .add(GetMe)
   .add(ListDocuments)
   .add(GetDocument)

@@ -8,3 +8,7 @@ export * from "./elements.ts";
 export * from "./outline.ts";
 export * from "./mentions.ts";
 export * from "./addresses.ts";
+export * from "./knowledge.ts";
+export * from "./discovery.ts";
+export * from "./impact.ts";
+export * from "./graph-health.ts";

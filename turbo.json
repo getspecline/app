@@ -5,6 +5,18 @@
       "dependsOn": ["^build"],
       "outputs": ["dist/**"]
     },
+    "@specline/web#build": {
+      "dependsOn": ["^build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/skills/**",
+        "$TURBO_ROOT$/docs/specifications/*.md",
+        "$TURBO_ROOT$/design/spec-goal/reader-components.cjs",
+        "$TURBO_ROOT$/design/spec-goal/reader-gallery.js",
+        "$TURBO_ROOT$/design/spec-goal/reader.css"
+      ],
+      "outputs": ["dist/**"]
+    },
     "typecheck": {},
     "test": {},
     "dev": {

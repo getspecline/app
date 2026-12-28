@@ -78,11 +78,9 @@ const slug = opened.match(/Writing (\S+)\./)![1]!;
 step("set_outline", await call("set_outline", { document: slug, tabs: [
   { part: "design", title: "Summary", intent: "What nicknames are." },
   { part: "design", title: "Behaviour", intent: "Length and clearing." },
-  { part: "instructions", title: "Instructions", intent: "Data and checks." },
 ] }));
 step("write_section", await call("write_section", { document: slug, part: "design", title: "Summary", markdown: "People give each account a short name that shows everywhere instead of the account number." }));
 step("write_section", await call("write_section", { document: slug, part: "design", title: "Behaviour", markdown: "A nickname is up to 30 characters. Clearing it shows the account number again." }));
-step("write_section", await call("write_section", { document: slug, part: "instructions", title: "Instructions", markdown: "## Data\n\nAdd `account.nickname` (text, nullable, max 30).\n\n## Acceptance checks\n\n- A 31-character nickname is refused." }));
 step("finish_writing", await call("finish_writing", { document: slug }));
 const started = await call("add_comment", { document: slug, part: "design", section: "behaviour", quote: "up to 30 characters", body: "Is 30 enough for business names?" });
 step("add_comment", started);

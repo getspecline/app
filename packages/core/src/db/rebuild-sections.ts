@@ -1,6 +1,6 @@
 // Re-derives every revision's sections from its saved Markdown, after a change to how files are split.
 // Usage: pnpm --filter @specline/core sections:rebuild
-import { parseSpecFile } from "@specline/markdown";
+import { parseSpecFile, reviewedSource } from "@specline/markdown";
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { Client } from "pg";
@@ -13,7 +13,7 @@ const db = drizzle(client, { schema });
 const revisions = await db.select({ id: schema.revisions.id, source: schema.revisions.source }).from(schema.revisions);
 await db.transaction(async (tx) => {
   for (const revision of revisions) {
-    const { sections } = parseSpecFile(revision.source);
+    const { sections } = parseSpecFile(reviewedSource(revision.source));
     await tx.delete(schema.sections).where(eq(schema.sections.revisionId, revision.id));
     await tx.insert(schema.sections).values(sections.map((s) => ({ ...s, revisionId: revision.id })));
   }

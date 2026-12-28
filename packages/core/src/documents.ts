@@ -17,7 +17,7 @@ import {
   NotFound,
   WrongStatus,
 } from "@specline/contract";
-import { type SpecFile, parseSpecFile, SpecFileError } from "@specline/markdown";
+import { type SpecFile, reviewedSource, parseSpecFile, SpecFileError } from "@specline/markdown";
 import { and, desc, eq, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -412,7 +412,7 @@ export const decide = (actor: Actor, idOrSlug: string, decision: Decision, reaso
             .from(commentThreads)
             // Started by the reviewer themselves, not by an agent acting for them.
             .innerJoin(comments, and(eq(comments.threadId, commentThreads.id), eq(comments.authorId, actor.memberId), eq(comments.viaAgent, false)))
-            .where(and(eq(commentThreads.revisionId, revisionId), eq(commentThreads.authorId, actor.memberId), isNull(commentThreads.resolvedAt)))
+            .where(and(or(isNull(commentThreads.part), inArray(commentThreads.part, ["design", "implementation"])), eq(commentThreads.revisionId, revisionId), eq(commentThreads.authorId, actor.memberId), isNull(commentThreads.resolvedAt)))
             .limit(1),
         );
         if (mine.length === 0) return yield* new InvalidInput({ reason: "Say what needs to change: comment on the spec, or add a note." });
@@ -572,7 +572,7 @@ export const listDocuments = (actor: Actor) =>
         .select({ documentId: commentThreads.documentId, count: sql<number>`count(*)::int` })
         .from(commentThreads)
         .innerJoin(documents, eq(documents.id, commentThreads.documentId))
-        .where(and(inWorkspace(actor), isNull(commentThreads.resolvedAt)))
+        .where(and(inWorkspace(actor), isNull(commentThreads.resolvedAt), or(isNull(commentThreads.part), inArray(commentThreads.part, ["design", "implementation"]))))
         .groupBy(commentThreads.documentId);
       const assigned = await db
         .select({ documentId: documentReviewers.documentId, memberId: documentReviewers.memberId })
@@ -796,7 +796,7 @@ export const getDocument = (actor: Actor, idOrSlug: string, options: GetDocument
           : (history.find((h) => h.revision.id === document.approvedRevisionId) ?? history[0]);
     if (!chosen) return yield* new NotFound({ what: "revision", id: `${document.slug}@${String(want)}` });
 
-    const filters = [eq(sections.revisionId, chosen.revision.id)];
+    const filters = [eq(sections.revisionId, chosen.revision.id), inArray(sections.part, ["design", "implementation"])];
     if (options.part) filters.push(eq(sections.part, options.part));
     if (options.section) filters.push(eq(sections.key, options.section));
     const [rows, reviewRows, summary] = yield* Effect.all([
@@ -842,7 +842,7 @@ export const getDocument = (actor: Actor, idOrSlug: string, options: GetDocument
       })),
       revisions: history.map(info),
       moves: movesFor(actor, document, history[0]?.revision.state ?? null),
-      source: chosen.revision.source,
+      source: reviewedSource(chosen.revision.source),
     };
     return view;
   });
@@ -897,6 +897,7 @@ export const searchDocuments = (actor: Actor, text: string, filters: { type?: Do
         .where(
           and(
             inWorkspace(actor),
+            inArray(sections.part, ["design", "implementation"]),
             sql`${sections.search} @@ ${q}`,
             filters.type ? eq(documents.type, filters.type) : undefined,
             filters.status ? eq(documents.status, filters.status) : undefined,

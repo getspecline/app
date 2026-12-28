@@ -6,6 +6,12 @@ const secret = "x".repeat(32);
 const valid = { DATABASE_URL: "postgres://a@b/c", BASE_URL: "https://specs.example.com", BETTER_AUTH_SECRET: secret };
 
 describe("readConfig", () => {
+  it("scopes short repository names to their workspace", () => {
+    const config = readConfig({ ...valid, KNOWLEDGE_GITHUB_REPOS: "abc:one/app,def:two/app" }, defaults);
+    expect(config.knowledgeRepos?.get("abc")?.get("app")).toBe("https://github.com/one/app");
+    expect(config.knowledgeRepos?.get("def")?.get("app")).toBe("https://github.com/two/app");
+    expect(() => readConfig({ ...valid, KNOWLEDGE_GITHUB_REPOS: "abc:one/app,abc:two/app" }, defaults)).toThrow();
+  });
   it("reads a minimal install", () => {
     expect(readConfig(valid, defaults)).toMatchObject({
       port: 3000,

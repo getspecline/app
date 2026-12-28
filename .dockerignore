@@ -8,7 +8,12 @@
 .github
 .playwright-mcp
 design
+!design/spec-goal/reader-components.cjs
+!design/spec-goal/reader-gallery.js
+!design/spec-goal/reader.css
 docs
+!docs/specifications/*.md
+resources
 wireframes
 # The lockfile lists spikes/*, so their manifests are needed to install; nothing else from them is.
 spikes/**

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseSpecFile, SpecFileError } from "./parse";
+import { parseSpecFile, reviewedSource, SpecFileError } from "./parse";
 
 const file = `---
 title: Transfer approvals
@@ -20,8 +20,6 @@ Held until approved.
 # Architecture
 One new check.
 
-<!-- instructions -->
-
 # Data
 One new record.
 `;
@@ -36,7 +34,7 @@ describe("parseSpecFile", () => {
       ["design", "overview", 0],
       ["design", "behaviour", 1],
       ["implementation", "architecture", 0],
-      ["instructions", "instructions", 0],
+      ["implementation", "data", 1],
     ]);
   });
 
@@ -51,18 +49,12 @@ describe("parseSpecFile", () => {
     expect(sections.every((s) => s.part === "design")).toBe(true);
   });
 
-  it("allows instructions without an implementation part", () => {
-    const { sections } = parseSpecFile("# Overview\na\n\n<!-- instructions -->\n\n# Data\nb");
-    expect(sections.map((s) => s.part)).toEqual(["design", "instructions"]);
-  });
-
-  it("still reads the older agent-handoff marker as the instructions part", () => {
-    const { sections } = parseSpecFile("# Overview\na\n\n<!-- agent-handoff -->\n\n# Rules\nb");
-    expect(sections.map((s) => s.part)).toEqual(["design", "instructions"]);
-  });
-
-  it("refuses parts out of order", () => {
-    expect(() => parseSpecFile("# Overview\na\n\n<!-- instructions -->\n\n# Data\nb\n\n<!-- implementation -->\n\n# Flows\nc")).toThrow(/order/);
+  it.each(["<!-- instructions -->", "<!-- agent-handoff -->"])("hides historical %s but rejects new submissions", (marker) => {
+    const source = file + "\n" + marker + "\n\n# Build\nAgent only.";
+    expect(() => parseSpecFile(source)).toThrow(SpecFileError);
+    expect(reviewedSource(source)).toEqual(file);
+    const example = file + "\n~~~\n" + marker + "\n~~~";
+    expect(reviewedSource(example)).toEqual(example);
   });
 
   it("allows the same section name in different parts", () => {
@@ -77,17 +69,6 @@ describe("parseSpecFile", () => {
 
   it("rejects text before the first section", () => {
     expect(() => parseSpecFile("Loose text\n\n# Overview")).toThrow(SpecFileError);
-  });
-
-  it("keeps the instructions as one Markdown document, headings and loose text included", () => {
-    const { sections } = parseSpecFile("# Overview\na\n\n<!-- instructions -->\n\nRead this first.\n\n# Data\nb\n\n## Rules\nc");
-    const instructions = sections.filter((s) => s.part === "instructions");
-    expect(instructions).toHaveLength(1);
-    expect(instructions[0]).toMatchObject({ key: "instructions", title: "Instructions", markdown: "Read this first.\n\n# Data\nb\n\n## Rules\nc" });
-  });
-
-  it("has no instructions section when the marker is followed by nothing", () => {
-    expect(parseSpecFile("# Overview\na\n\n<!-- instructions -->\n").sections.map((s) => s.part)).toEqual(["design"]);
   });
 
   it("rejects two sections with the same name in one part", () => {

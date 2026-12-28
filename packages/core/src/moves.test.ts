@@ -28,7 +28,7 @@ summary: ${title} in one line.
 # Overview
 A company sets a limit. Transfers above it wait for approval.
 
-<!-- instructions -->
+<!-- implementation -->
 
 # Data
 One new approval record per held transfer.

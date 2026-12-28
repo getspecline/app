@@ -24,8 +24,6 @@ Held until approved.
 # Architecture
 One new check.
 
-<!-- instructions -->
-
 # Data
 One new record.
 `,
@@ -51,7 +49,7 @@ describe("buildSpecFile", () => {
     expect(plain).not.toContain("implementation -->");
     const full = buildSpecFile(parseSpecFile(samples["all parts"]));
     expect(full).toContain("\n<!-- implementation -->\n");
-    expect(full).toContain("\n<!-- instructions -->\n");
+    expect(full).not.toContain("\n<!-- instructions -->\n");
   });
 
   it("orders sections by part, then position, whatever order they are given in", () => {

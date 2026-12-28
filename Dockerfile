@@ -1,5 +1,10 @@
 # syntax=docker/dockerfile:1
 
+FROM node:24-slim AS e5model
+COPY scripts/setup-context.mjs /setup-context.mjs
+ARG INCLUDE_E5=true
+RUN mkdir /model && if [ "$INCLUDE_E5" = true ]; then SPECLINE_E5_DIR=/model node /setup-context.mjs; fi
+
 FROM node:24-slim AS build
 WORKDIR /src
 RUN corepack enable
@@ -19,13 +24,14 @@ RUN pnpm --filter @specline/web build && pnpm --filter @specline/api build
 
 FROM node:24-slim
 ENV NODE_ENV=production \
+    SPECLINE_E5_DIR=/app/model \
     PORT=3000 \
     WEB_DIR=/app/web \
     MIGRATIONS_DIR=/app/migrations
 WORKDIR /app
-# pg is the bundle's one external dependency; keep its version equal to apps/api/package.json's. Above the VERSION arg, so this layer is cached and a
-# release reuses the pg tree the smoke test ran with.
-RUN npm install --no-save --omit=dev pg@8.23.1 && npm cache clean --force
+# Worker dependencies stay external. CPU binaries ship in the ONNX npm package.
+RUN npm install --ignore-scripts --no-save --omit=dev pg@8.23.1 @huggingface/tokenizers@0.3.0 onnxruntime-node@1.31.1 && npm cache clean --force
+COPY --from=e5model /model ./model
 ARG VERSION=dev
 ENV SPECLINE_VERSION=$VERSION
 COPY --from=build /src/apps/api/dist/ ./

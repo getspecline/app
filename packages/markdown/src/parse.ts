@@ -3,9 +3,8 @@ import remarkParse from "remark-parse";
 import { unified } from "unified";
 import { parse as parseYaml } from "yaml";
 
-/** Design and Implementation are read and reviewed by people; Instructions are detail for whoever builds it. */
-export type Part = "design" | "implementation" | "instructions";
-export const PARTS: readonly Part[] = ["design", "implementation", "instructions"];
+export type Part = "design" | "implementation";
+export const PARTS: readonly Part[] = ["design", "implementation"];
 
 export interface Section {
   part: Part;
@@ -26,14 +25,18 @@ export interface SpecFile {
 export class SpecFileError extends Error {}
 
 export const IMPLEMENTATION_MARKER = "<!-- implementation -->";
-export const INSTRUCTIONS_MARKER = "<!-- instructions -->";
-/** The marker older revisions used for the instructions part. Still read, never written. */
-const LEGACY_INSTRUCTIONS_MARKER = "<!-- agent-handoff -->";
-const MARKERS: Record<string, Part> = {
-  [IMPLEMENTATION_MARKER]: "implementation",
-  [INSTRUCTIONS_MARKER]: "instructions",
-  [LEGACY_INSTRUCTIONS_MARKER]: "instructions",
-};
+const retiredMarkers = new Set(["<!-- instructions -->", "<!-- agent-handoff -->"]);
+
+/** Omit the retired final part of a stored revision, preserving markers inside code examples. */
+export function reviewedSource(source: string): string {
+  if (![...retiredMarkers].some((marker) => source.includes(marker))) return source;
+  const offset = FRONTMATTER.exec(source)?.[0].length ?? 0;
+  const marker = unified().use(remarkParse).parse(source.slice(offset)).children.find(
+    (node) => node.type === "html" && retiredMarkers.has(node.value.trim()),
+  );
+  return marker ? source.slice(0, offset + marker.position!.start.offset!).trimEnd() + "\n" : source;
+}
+
 const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/;
 
 export function parseSpecFile(source: string): SpecFile {
@@ -68,28 +71,20 @@ export function parseSpecFile(source: string): SpecFile {
 
   for (const node of unified().use(remarkParse).parse(body).children) {
     const start = node.position!.start.offset!;
-    const marker = node.type === "html" ? MARKERS[node.value.trim()] : undefined;
-    if (marker) {
-      if (PARTS.indexOf(marker) <= PARTS.indexOf(part)) {
-        throw new SpecFileError(`The part markers are out of order. Use ${IMPLEMENTATION_MARKER} before ${INSTRUCTIONS_MARKER}, each once.`);
-      }
+    if (node.type === "html" && retiredMarkers.has(node.value.trim())) {
+      throw new SpecFileError("Agent instructions are no longer supported. Use # Summary with ## topics.");
+    }
+    if (node.type === "html" && node.value.trim() === IMPLEMENTATION_MARKER) {
+      if (part === "implementation") throw new SpecFileError("Use the implementation marker only once.");
       close(start);
-      part = marker;
+      part = "implementation";
       from = node.position!.end.offset!;
-    } else if (part === "instructions") {
-      // The instructions are one Markdown document for agents: their headings do not split them.
-      continue;
     } else if (node.type === "heading" && node.depth === 1) {
       close(start);
       open = { part, title: toString(node), start: node.position!.end.offset! };
     }
   }
-  if (part === "instructions") {
-    const markdown = body.slice(from).trim();
-    if (markdown) sections.push({ part, key: "instructions", title: "Instructions", position: 0, markdown });
-  } else {
-    close(body.length);
-  }
+  close(body.length);
 
   if (sections.length === 0) throw new SpecFileError("The file has no sections. Start each section with a top-level heading.");
   return { frontmatter, sections };

@@ -92,7 +92,7 @@ stateDiagram-v2
   WaitingForApproval --> Scheduled: approved
   WaitingForApproval --> Cancelled: declined or expired
   Scheduled --> Submitted: daily run, funds available
-  Scheduled --> Skipped: still short after the 12:00 retry
+  Scheduled --> Skipped: short after 12:00 retry
   Scheduled --> Cancelled: cancelled by a person
   Submitted --> Paid: execution succeeds
   Paid --> [*]
@@ -351,48 +351,3 @@ sequenceDiagram
 - **Checked twice:** permission is checked when scheduling and again by the daily run (D6).
 - **No new way around approvals:** the daily run calls `pay_bill`, which calls approvals; it never starts execution itself.
 - **Audited:** scheduling, editing, skipping and every daily-run outcome write audit events.
-
-<!-- instructions -->
-
-# Read first
-
-Builds on [Payment approvals](/specs/payment-approvals) and [Permissioning](/specs/permissioning). Spec state: **changes requested**; read the open comment threads before changing anything.
-
-# Settled rules
-
-- Submit at 07:00 Eastern on the send date (D1); weekends and holidays move forward (D2).
-- Request approval when scheduling (D3). Edits allowed until 07:00 on the send date (D4).
-- Up to 365 days ahead (D5). Re-check the initiator's permission in the daily run (D6).
-
-# Data changes
-
-Create `bill_payment_schedule`. Add `schedule_id` and `send_date` to `bill_payments`, with a unique index on both.
-
-# Delivery order
-
-- [x] Bank calendar available in `core/calendar`
-- [ ] Schedule table and use cases
-- [ ] Daily run and retry
-- [ ] Reminder job
-- [ ] Pay form and Scheduled tab
-
-# Acceptance tests
-
-1. A send date today, or more than 365 days ahead, is rejected.
-2. A Saturday send date is submitted on the following Monday.
-3. A repeat on the 31st sends on the last day of shorter months.
-4. Skipping one occurrence leaves the others scheduled.
-5. Scheduling a $12,000 payment under a $10,000 policy opens an approval request at once.
-6. An unapproved payment is not submitted and moves to the next business day.
-7. Raising the amount of an approved scheduled payment opens a new request.
-8. A payment due today is submitted by the 07:00 run and not before.
-9. A payment short of funds at 07:00 is retried at 12:00.
-10. A payment whose initiator lost the permission is cancelled, not sent.
-11. Running the daily run twice on one day submits each payment once.
-12. The initiator gets one reminder at 13:00 Eastern the business day before.
-13. The reminder's subject says "balance looks short" when funds are below the amount.
-
-# Open questions
-
-- **Q1** (approve a series once): approve every occurrence separately until answered.
-- **Q2** (short after retry): skip and tell the initiator.

@@ -10,6 +10,7 @@ export interface ServerConfig {
   migrationsDir: string;
   /** One-click sign-in as a demo member. Local and demo installs only. */
   demoSignIn: boolean;
+  knowledgeRepos?: Map<string, Map<string, string>>;
   /** SMTP for verification and password-reset emails. Without it, emails go to the log. */
   mail: { url: string; from: string } | null;
   /** A private S3-compatible bucket for file bytes. Without it, they stay in Postgres. */
@@ -84,12 +85,27 @@ export const readConfig = (env: Record<string, string | undefined>, defaults: { 
     for (const name of STORAGE_VARIABLES) if (!env[name]) problems.push(`${name} is required with the other S3_* settings, for file storage in a bucket.`);
     if (env.S3_ENDPOINT && !isStorageUrl(env.S3_ENDPOINT)) problems.push("S3_ENDPOINT must be an https URL, e.g. https://<account>.r2.cloudflarestorage.com.");
   }
+  // Legacy Knowledge sources may only have a short repository name.
+  const knowledgeRepos = new Map<string, Map<string, string>>();
+  for (const item of (env.KNOWLEDGE_GITHUB_REPOS ?? "").split(",").filter(Boolean)) {
+    const match = /^([a-f0-9-]+):([\w-]+)\/([\w.-]+)$/i.exec(item.trim());
+    if (!match) {
+      problems.push("KNOWLEDGE_GITHUB_REPOS expects comma-separated workspace-id:owner/repository entries.");
+      continue;
+    }
+    const [, workspace, owner, name] = match;
+    const repos = knowledgeRepos.get(workspace!) ?? new Map<string, string>();
+    if (repos.has(name!)) problems.push("Ambiguous Knowledge repository name in a workspace.");
+    repos.set(name!, `https://github.com/${owner}/${name}`);
+    knowledgeRepos.set(workspace!, repos);
+  }
   if (problems.length) throw new ConfigProblems(problems);
   return {
     port,
     databaseUrl,
     webDir: env.WEB_DIR || defaults.webDir,
     migrationsDir: env.MIGRATIONS_DIR || defaults.migrationsDir,
+    knowledgeRepos,
     demoSignIn: flag(env.DEMO_SIGN_IN),
     mail: smtpUrl ? { url: smtpUrl, from: mailFrom } : null,
     storage: storageSet.length

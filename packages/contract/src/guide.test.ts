@@ -11,8 +11,11 @@ describe("the agent guide", () => {
     }
   });
 
-  it("teaches writing a spec tab by tab", () => {
+  it("teaches one page of topics in a single storage section", () => {
     for (const tool of ["start_writing", "set_outline", "write_section", "finish_writing", "report_progress"]) expect(AGENT_GUIDE).toContain(tool);
+    expect(EXAMPLE_SPEC.match(/^# .+$/gm)).toEqual(["# Summary"]);
+    expect(EXAMPLE_SPEC.match(/^## .+$/gm)?.length).toBeGreaterThan(1);
+    expect(AGENT_GUIDE).not.toMatch(/tab by tab|Each `#` heading is a tab|One tab per topic/);
     expect(AGENT_INSTRUCTIONS).toContain("start_writing");
   });
 

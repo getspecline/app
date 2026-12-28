@@ -1,3 +1,10 @@
+import { GraphHealth } from "@specline/contract";
+import { graphHealth } from "@specline/core";
+import { ConfigureDiscovery, ReviewDiscovery, ApplyDiscovery, TraceImpact, ResolveDiscovery, StartDiscovery, DiscoveryState, SubmitChanges, SaveDiscoveryProposal, GetDiscoveryProposal, DiscardDiscoveryProposals, FinishDiscovery } from "@specline/contract";
+import { configureDiscovery, reviewDiscovery, applyDiscovery, traceImpact, startDiscovery, getDiscoveryState, submitChanges, resolveDiscovery, saveDiscoveryProposal, getDiscoveryProposal, discardDiscoveryProposals, finishDiscovery } from "@specline/core";
+import { KnowledgeWrite } from "@specline/contract";
+import { semanticScores } from "./context-model.ts";
+import { searchContext, readContext, getKnowledge, listKnowledge, writeKnowledge } from "@specline/core";
 import { createMcpHandler, McpServer, type StandardSchemaWithJSON } from "@modelcontextprotocol/server";
 import { type Actor, type CommentThread, type DocumentView, AGENT_GUIDE, AGENT_INSTRUCTIONS,  mentionsAsText, mentionToken } from "@specline/contract";
 import {
@@ -26,16 +33,16 @@ import * as Schema from "effect/Schema";
 import { signUploadToken, UPLOAD_LINK_SECONDS } from "./upload-token.ts";
 
 /** Effect Schema in, Standard Schema with JSON Schema out: what the MCP SDK takes for tool inputs. */
-const input = <S extends Schema.Top>(schema: S): StandardSchemaWithJSON<S["Encoded"], S["Type"]> =>
-  Schema.toStandardJSONSchemaV1(Schema.toStandardSchemaV1(schema as never)) as never;
+const input = <S extends Schema.Top>(schema: S, strict = false): StandardSchemaWithJSON<S["Encoded"], S["Type"]> =>
+  Schema.toStandardJSONSchemaV1(Schema.toStandardSchemaV1(schema as never, strict ? { parseOptions: { onExcessProperty: "error" } } : {})) as never;
 
 const text = (value: string) => ({ content: [{ type: "text" as const, text: value }] });
 
 const json = (value: unknown) => text(JSON.stringify(value, null, 2));
 
-const Part = Schema.Literals(["design", "implementation", "instructions"]);
+const Part = Schema.Literals(["design", "implementation"]);
 const STEP_HELP =
-  "researching (reading code or docs), outlining, writing (a tab for the first time), revising (an earlier tab), checking (re-reading the whole spec), waiting (for the person you work for)";
+  "researching (reading code or docs), outlining, writing (a section for the first time), revising (an earlier section), checking (re-reading the whole spec), waiting (for the person you work for)";
 
 /** Where upload links point and what signs them: the server's base URL and auth secret. */
 export interface UploadLinks {
@@ -61,6 +68,7 @@ const workspaceArg = Schema.optional(
 );
 
 /** A tool's input: its own fields and the workspace to work in. */
+const previewInput = <F extends Schema.Struct.Fields>(fields: F) => input(Schema.Struct({ ...fields, workspace: workspaceArg }), true);
 const inWorkspace = <F extends Schema.Struct.Fields>(fields: F) => input(Schema.Struct({ ...fields, workspace: workspaceArg }));
 
 /**
@@ -152,10 +160,111 @@ export const makeMcpHandler = (db: Database, links: UploadLinks) =>
       return { ...text(message), isError: true };
     };
 
+    server.registerTool("configure_discovery", {
+      description: "Admin opt-in only on explicit request. Set integration branch and require Discovery Apply for ALL agent Knowledge writes in this workspace. Use current expectedGeneration from get_discovery_state policies or 0 initially. Changing branch resets checkpoint.",
+      inputSchema: previewInput(ConfigureDiscovery.fields),
+    }, async ({ workspace, ...input }) => run(workspace, actor => configureDiscovery(actor, input), json));
+
+    server.registerTool("review_discovery", {
+      description: "Validate selected proposalIds, followupTaskIds and optional maintenance for a completed publish run. Recheck integration SHA locally first. Returns reviewHash for this exact selection. Inspect diffs via get_discovery_proposal.",
+      inputSchema: previewInput(ReviewDiscovery.fields), annotations: { readOnlyHint: true },
+    }, async ({ workspace, ...input }) => run(workspace, actor => reviewDiscovery(actor, input), json));
+
+    server.registerTool("apply_discovery", {
+      description: "Publish selected Knowledge only on explicit update intent. Supply the reviewed selection, current integration SHA, reviewHash and unique requestId. Retries must repeat identical input. A conflict rolls back the selection.",
+      inputSchema: previewInput(ApplyDiscovery.fields),
+    }, async ({ workspace, ...input }) => run(workspace, actor => applyDiscovery(actor, input), json));
+
+    server.registerTool("start_discovery", {
+      description: "Start a preview (default) or purpose publish on the configured integration commit with repo (exact source identity), branch, scope, comparison, target and requestId. For diff supply base. To resume a paused run send resumeRunId, original target and a new requestId. Never publishes.",
+      inputSchema: previewInput(StartDiscovery.fields),
+    }, async ({ workspace, ...input }) => run(workspace, actor => startDiscovery(actor, input), json));
+
+    server.registerTool("get_discovery_state", {
+      description: "List previews or read a runId. Use repo to see unresolved followups and policies. Choose summary, sources, batches, tasks, report or entry (pass entryId). Follow nextCursor. Report separates product changes, existing knowledge gaps, needs attention and maintenance. Tasks are candidates.",
+      inputSchema: previewInput(DiscoveryState.fields), annotations: { readOnlyHint: true },
+    }, async ({ workspace, ...input }) => run(workspace, actor => getDiscoveryState(actor, input), json));
+
+    server.registerTool("submit_changes", {
+      description: "Send up to 100 path changes, ordered batches from zero. For citations include issued groupId. Seal with batches, count and SHA-256 hash of canonical JSON items. After missing batches resend seal with a new batchId. No code or patches.",
+      inputSchema: previewInput(SubmitChanges.fields),
+    }, async ({ workspace, ...input }) => run(workspace, actor => submitChanges(actor, input), json));
+
+    server.registerTool("resolve_discovery", {
+      description: "Assess up to 20 tasks. Send taskId or a new workflowKey, relative evidence paths and a reason. Use documentKey (slug) for changes. Use origin new, existing or unknown for proposed changes, required for missing. Uncertainty requires a keyed question.",
+      inputSchema: previewInput(ResolveDiscovery.fields),
+    }, async ({ workspace, ...input }) => run(workspace, actor => resolveDiscovery(actor, input), json));
+
+    server.registerTool("save_discovery_proposal", {
+      description: "Save one complete preview document. Keep existing block IDs and order. Explain every changed or new block with a zero-based blockIndex and taskId. Never publishes.",
+      inputSchema: previewInput(SaveDiscoveryProposal.fields),
+    }, async ({ workspace, ...input }) => run(workspace, actor => saveDiscoveryProposal(actor, input), json));
+
+    server.registerTool("get_discovery_proposal", {
+      description: "Read the pinned original, proposal, changed blocks and drift.",
+      inputSchema: previewInput(GetDiscoveryProposal.fields), annotations: { readOnlyHint: true },
+    }, async ({ workspace, ...input }) => run(workspace, actor => getDiscoveryProposal(actor, input), json));
+
+    server.registerTool("discard_discovery_proposals", {
+      description: "Discard selected drafts in this run. Preserves history.",
+      inputSchema: previewInput(DiscardDiscoveryProposals.fields),
+    }, async ({ workspace, ...input }) => run(workspace, actor => discardDiscoveryProposals(actor, input), json));
+
+    server.registerTool("finish_discovery", {
+      description: "Pause, cancel or finish a preview. Declare inventoryComplete, known gaps and local fingerprint. Read report via get_discovery_state. Never publishes.",
+      inputSchema: previewInput(FinishDiscovery.fields),
+    }, async ({ workspace, ...input }) => run(workspace, actor => finishDiscovery(actor, input), json));
+
+    server.registerTool("graph_health", {
+      description: "Review Knowledge graph evidence and prioritized warnings. Weak text overlap suggests inspection only. Never delete links automatically.",
+      inputSchema: previewInput(GraphHealth.fields), annotations: { readOnlyHint: true },
+    }, async ({ workspace, ...input }) => run(workspace, actor => graphHealth(actor, input), json));
+
+    server.registerTool("trace_impact", {
+      description: "Trace typed Knowledge dependencies from confirmed read_context entryIds. Default depth 1, max 2, up to 30 affected entries. Pass searchEntryIds in search_context order (up to 10) for a five-document shortlist and displaced IDs. root marks the starting document, supported indicates a direct graph path. Verify evidence via read_context. Missing links do not rule out impact.",
+      inputSchema: previewInput(TraceImpact.fields), annotations: { readOnlyHint: true },
+    }, async ({ workspace, ...input }) => run(workspace, actor => traceImpact(actor, input), json));
+
+    server.registerTool("search_context", {
+      description: "Search current product Knowledge. Ask one focused question in the language of the entries. Returns five distinct entry previews with topics and best matching block. Use read_context for evidence. Semantic results can be unrelated. Use fulltext for keywords, or an exact slug or KN-001. Search specs separately with search_documents.",
+      inputSchema: inWorkspace({
+        query: Schema.String.check(Schema.isPattern(/\S/), Schema.isMaxLength(500)),
+        limit: Schema.optional(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 10 }))),
+        mode: Schema.optional(Schema.Literals(["auto", "fulltext"])), includeRemoved: Schema.optional(Schema.Boolean),
+      }), annotations: { readOnlyHint: true },
+    }, async ({ workspace, query, limit, mode, includeRemoved }) => run(workspace,
+      actor => searchContext(actor, query, limit ?? 5, mode === "fulltext" ? undefined : semanticScores, includeRemoved), json));
+
+    server.registerTool("read_context", {
+      description: "Read a search_context result by slug and revision. Omit blockId for the entry including sibling topics, or pass blockId for one exact block. Follow nextOffset with offset for more blocks. Includes evidence, sources and verification.",
+      inputSchema: inWorkspace({
+        slug: KnowledgeWrite.fields.slug, revision: Schema.Int.check(Schema.isGreaterThan(0)),
+        blockId: Schema.optional(Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200))),
+        offset: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+      }), annotations: { readOnlyHint: true },
+    }, async ({ workspace, slug, revision, blockId, offset }) => run(workspace,
+      actor => readContext(actor, slug, revision, blockId, offset), json));
+
+    server.registerTool("list_knowledge", {
+      description: "Read the workspace tree before every Discovery run. Pass includeRemoved to check earlier owners before creating new entries. Map product modules and independent workflows before writing. Check coverage against code and tests even when an overview exists. Join parentSlug to slug (null is a root). Compare titles, topics (block headings), kinds and relatedSlugs across branches. Read candidate entries with get_knowledge and reuse their slugs.",
+      inputSchema: inWorkspace({ includeRemoved: Schema.optional(Schema.Boolean) }), annotations: { readOnlyHint: true },
+    }, async ({ workspace, includeRemoved }) => run(workspace, listKnowledge,
+      items => json(includeRemoved ? items : items.filter(item => item.lifecycle !== "removed"))));
+
+    server.registerTool("get_knowledge", {
+      description: "Read current placement, relatedSlugs, stable block IDs and evidence before updating a matching topic.",
+      inputSchema: inWorkspace({ slug: Schema.String }), annotations: { readOnlyHint: true },
+    }, async ({ workspace, slug }) => run(workspace, actor => getKnowledge(actor, slug), ({ revisions, ...entry }) => json({ ...entry, content: revisions[0]!.content })));
+
+    server.registerTool("write_knowledge", {
+      description: "Save a FULL replacement snapshot after inspecting the local code and tests. First list_knowledge and inspect plausible matches with get_knowledge. Reuse an existing entry even if renamed or moved. New roots are readable product overviews (kind module, parentSlug null). Create missing domains, features and capabilities under the closest matching parentSlug with expectedRevision 0. Trace each distinct workflow through decisions, outcomes and failure paths. Include fenced mermaid in flow blocks only when verified branches, handoffs or lifecycle transitions benefit from a diagram. On update pass latest as expectedRevision, omit parentSlug to preserve placement, omit relatedSlugs to preserve links or supply the complete list of related slugs. Reuse existing block IDs; omit id for new blocks. Missing blocks are removed. Omit relationships to preserve them. A complete replacement uses type requires, governed_by or triggers, targetEntryId from get_knowledge, existing supporting blockId and reason. Empty list clears links. Managed workspaces require Discovery Apply. Write concise Markdown per topic. Cite repository, relative path, commit SHA and optional symbol. For each source, add an explanation in the entry language (one plain sentence, up to 280 characters) stating the specific rule, outcome or limitation the file demonstrates for this block. Distinguish what a test checks from what the implementation enforces. Omit unsupported claims, code snippets and generic file descriptions. For GitHub use the verified repository URL (https://github.com/owner/repo) without credentials so the reader can link to the file at the cited commit. Never upload source snippets or secrets. Distinguish inferred and unknown behavior.",
+      inputSchema: inWorkspace(KnowledgeWrite.fields),
+    }, async ({ workspace, ...entry }) => run(workspace, actor => writeKnowledge(actor, entry), json));
+
     server.registerTool(
       "get_guide",
       {
-        description: "How to work in specline: the workflow, the spec file format, how to write the Design, Implementation and Instructions parts, and an example. Read it once before writing.",
+        description: "How to work in specline: the workflow, the spec file format, how to write a single page with topic headings, and an example. Read it once before writing.",
         annotations: { readOnlyHint: true },
       },
       async () => text(AGENT_GUIDE),
@@ -236,7 +345,7 @@ export const makeMcpHandler = (db: Database, links: UploadLinks) =>
             role: "user" as const,
             content: {
               type: "text" as const,
-              text: `Write a specline spec for: ${args.idea}\n\nFirst call get_guide and follow it: search for existing specs, pick a parent, write it tab by tab with start_writing, set_outline, write_section and finish_writing: the Design and Implementation parts for people to review and the Instructions for builders. Then request review. Ask me before you invent a decision; put anything unknown as an Open row in the Decisions tab.`,
+              text: `Write a specline spec for: ${args.idea}\n\nFirst call get_guide and follow it: search for existing specs, pick a parent, write one page with start_writing, set_outline, write_section and finish_writing. Use one Summary entry and ## topics. Then request review. Ask me before you invent a decision; put anything unknown as an Open row under Open questions.`,
             },
           },
         ],
@@ -264,11 +373,11 @@ export const makeMcpHandler = (db: Database, links: UploadLinks) =>
       "get_document",
       {
         description:
-          "Read a document. By default the latest approved revision (or the latest when none is approved). Ask for part 'design', 'implementation' or 'instructions' to get only that part, e.g. 'instructions' for the build detail, or one section by its key.",
+          "Read a document. By default the latest approved revision (or the latest when none is approved). Read the entire page by default. For legacy documents you can filter by part or section key.",
         inputSchema: inWorkspace({
           document: Schema.String.annotate({ description: "Slug or id" }),
           revision: Schema.optional(Schema.Union([Schema.Literals(["approved", "latest"]), Schema.Number])),
-          part: Schema.optional(Schema.Literals(["design", "implementation", "instructions"])),
+          part: Schema.optional(Schema.Literals(["design", "implementation"])),
           section: Schema.optional(Schema.String),
         }),
         annotations: { readOnlyHint: true },
@@ -294,7 +403,7 @@ export const makeMcpHandler = (db: Database, links: UploadLinks) =>
       "start_writing",
       {
         description:
-          "The only way to write a spec: tab by tab, so people watch it take shape. Without `document` it creates a new spec in status Writing; then set_outline, write_section for each tab, and finish_writing. With `document` it revises that spec while its live revision stays as it is: the outline starts as its current tabs, so send only the tabs you change with write_section, then finish_writing. Before revising, read open comments with list_comments and address every one; afterwards reply_to_comment on each.",
+          "Start a live document. For a new feature, set_outline with one design/Summary entry, write_section with the full page of ## topics, then finish_writing. With `document`, read list_comments first. Existing sections are retained unless you replace the outline. Keep all relevant content when converting older documents. Reply to open threads after saving.",
         inputSchema: inWorkspace({
           title: Schema.String,
           summary: Schema.optional(Schema.String.annotate({ description: "One line, shown under the title" })),
@@ -306,7 +415,7 @@ export const makeMcpHandler = (db: Database, links: UploadLinks) =>
       async (args) =>
         run(args.workspace, (actor) => startWriting(actor, args), (started) =>
           text(
-            `${started.resumed ? "Still writing" : "Writing"} ${started.slug}. Set the outline with set_outline, send each tab with write_section, then finish_writing.`,
+            `${started.resumed ? "Still writing" : "Writing"} ${started.slug}. Set the outline with set_outline, send each section with write_section, then finish_writing.`,
           ),
         ),
     );
@@ -315,7 +424,7 @@ export const makeMcpHandler = (db: Database, links: UploadLinks) =>
       "set_outline",
       {
         description:
-          "Set or change the tabs you plan to write, each with a one-line intent (what the tab will say, at most 200 characters). Use the tab names from get_guide; Instructions is one tab titled Instructions. Call it again when the plan changes: written tabs, and a revised spec's current tabs, that you leave out are marked removed and left out of the spec. To revise a few tabs you do not need it.",
+          "Replace the outline. For a feature pass one entry with part design, title Summary and a one-line intent (at most 200 characters). Put all ## topics in its body. Omitted sections are removed, including existing content on a rewrite.",
         inputSchema: inWorkspace({
           document: Schema.String,
           tabs: Schema.Array(Schema.Struct({ part: Part, title: Schema.String, intent: Schema.String })),
@@ -341,7 +450,7 @@ export const makeMcpHandler = (db: Database, links: UploadLinks) =>
       "write_section",
       {
         description:
-          "Send one tab's full Markdown, without its # heading (use ## inside it). Sending a tab again replaces it; people see what changed. Go back to an earlier tab whenever a later one changes it.",
+          "Send the complete Markdown for a section without its # heading. For feature specs send all ## topics together in design/Summary. Sending it again replaces its contents and shows the changes.",
         inputSchema: inWorkspace({ document: Schema.String, part: Part, title: Schema.String, markdown: Schema.String }),
       },
       async (args) =>
@@ -349,7 +458,7 @@ export const makeMcpHandler = (db: Database, links: UploadLinks) =>
           if (saved.unchanged) return text(`Unchanged: ${saved.title} is the same as pass ${saved.number}.`);
           const { added, changed, removed } = saved.summary;
           const line = `Saved ${saved.title}, pass ${saved.number}: +${added} ~${changed} −${removed}.`;
-          return text(saved.notes.length ? `${line}\n\nTo fix in this tab:\n${saved.notes.map((n) => `- ${n}`).join("\n")}` : line);
+          return text(saved.notes.length ? `${line}\n\nTo fix in this section:\n${saved.notes.map((n) => `- ${n}`).join("\n")}` : line);
         }),
     );
 
@@ -357,7 +466,7 @@ export const makeMcpHandler = (db: Database, links: UploadLinks) =>
       "finish_writing",
       {
         description:
-          "Save what you wrote as a revision: the latest text of every tab in the outline, in outline order. When revising, tabs you did not send keep their current text. Tabs never written are left out. A new spec becomes a Draft. Once a spec is approved, the new revision is a proposal and the approved one stays live until it passes review. Then ask for review with request_review.",
+          "Save what you wrote as a revision: the latest text of every section in the outline, in outline order. When revising, sections you did not send keep their current text. Sections never written are left out. A new spec becomes a Draft. Once a spec is approved, the new revision is a proposal and the approved one stays live until it passes review. Then ask for review with request_review.",
         inputSchema: inWorkspace({ document: Schema.String }),
       },
       async (args) =>
@@ -373,7 +482,7 @@ export const makeMcpHandler = (db: Database, links: UploadLinks) =>
       "request_review",
       {
         description:
-          "Ask people to review the latest revision. Without reviewers it goes to the document's reviewers, or to the person you work for when it has none; people you name become its reviewers. Every reviewer has to approve. Reviewers approve the Design and Implementation parts only. Agents can request review but never approve. Only works on documents the person you work for owns, or when they are an admin. A rejected document has to be reopened by a person first.",
+          "Ask people to review the latest revision. Without reviewers it goes to the document's reviewers, or to the person you work for when it has none; people you name become its reviewers. Every reviewer has to approve. Reviewers approve the whole document. Agents can request review but never approve. Only works on documents the person you work for owns, or when they are an admin. A rejected document has to be reopened by a person first.",
         inputSchema: inWorkspace({
           document: Schema.String,
           reviewers: Schema.optional(Schema.Array(Schema.String).annotate({ description: "Member emails (see list_members). Leave out to ask the person you work for." })),
@@ -404,11 +513,11 @@ export const makeMcpHandler = (db: Database, links: UploadLinks) =>
       "add_comment",
       {
         description:
-          "Start a comment thread on a section of the latest revision, for example to ask reviewers a question about a passage. Give the part and the section's key (get_document lists them as '## [part] Title'; the key is the title in lower case with dashes, e.g. 'behaviour'). Optionally quote the exact words the comment is about; the quote must occur in that section. To make sure someone sees it, mention them: write their token from list_members, like <@id>, in the text. They are notified, the person you work for included.",
+          "Start a comment thread on a section of the latest revision, for example to ask reviewers a question about a passage. Give the part and the section's key (get_document lists them as '## [part] Title'; the key is the title in lower case with dashes, e.g. 'summary'). Optionally quote the exact words the comment is about; the quote must occur in that section. To make sure someone sees it, mention them: write their token from list_members, like <@id>, in the text. They are notified, the person you work for included.",
         inputSchema: inWorkspace({
           document: Schema.String.annotate({ description: "Slug or id" }),
-          part: Schema.Literals(["design", "implementation", "instructions"]),
-          section: Schema.String.annotate({ description: "The section's key, e.g. 'behaviour'. The instructions part has one section, 'instructions'." }),
+          part: Schema.Literals(["design", "implementation"]),
+          section: Schema.String.annotate({ description: "The section's key, e.g. 'summary'." }),
           quote: Schema.optional(Schema.String.annotate({ description: "Exact words from the section. Leave out to comment on the whole section." })),
           body: Schema.String.annotate({ description: "The comment, in Markdown" }),
         }),
@@ -448,7 +557,7 @@ export const makeMcpHandler = (db: Database, links: UploadLinks) =>
           document: Schema.String,
           text: Schema.String,
           step: Schema.optional(Schema.Literals(["researching", "outlining", "writing", "revising", "checking", "waiting"])),
-          section: Schema.optional(Schema.String.annotate({ description: "The tab you are on, by title" })),
+          section: Schema.optional(Schema.String.annotate({ description: "The section you are on, by title" })),
         }),
       },
       async (args) => run(args.workspace, (actor) => reportProgress(actor, args.document, args.text, args.step, args.section), () => text("Noted.")),

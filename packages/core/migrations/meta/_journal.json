@@ -134,6 +134,55 @@
       "when": 1797341360133,
       "tag": "0018_file-storage-key",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798450243359,
+      "tag": "0019_crazy_hardball",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798453150344,
+      "tag": "0020_knowledge-tree",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798467992979,
+      "tag": "0021_discovery-preview",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1798468639546,
+      "tag": "0022_discovery-proposals",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798469772903,
+      "tag": "0023_verification-history",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798469864201,
+      "tag": "0024_discovery-apply",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798470198522,
+      "tag": "0025_discovery-followups",
+      "breakpoints": true
     }
   ]
 }

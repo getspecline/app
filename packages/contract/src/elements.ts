@@ -19,7 +19,7 @@ export const SPEC_ELEMENTS: ReadonlyArray<SpecElement> = [
   {
     id: "text",
     name: "Headings and text",
-    when: "Structure a tab. Each `#` heading is a tab; inside it use `##` and `###`. The first paragraph after a `##` heading is its lead and is shown larger, so make it the one sentence that matters. A tab with three or more `##` headings gets a row of jump links at the top.",
+    when: "Use ## headings for the topics in one continuous page. They form the document menu. Use ### for details within a topic.",
     markdown: `## Who can rename an account
 
 Anyone with **Manage accounts** can rename an account. The new name shows everywhere the account appears.
@@ -33,7 +33,7 @@ Emoji are allowed. Names are unique within a business.`,
   {
     id: "cards",
     name: "Cards",
-    when: "A set of outcomes, rules, capabilities or exclusions. Write a list in which every item starts with a bold lead and a colon; it is drawn as cards. A numbered list keeps its numbers. Prefer this to paragraphs.",
+    when: "A set of outcomes, rules, capabilities or exclusions. Write a list in which every item starts with a bold lead and a colon; it is drawn as cards. A numbered list keeps its numbers.",
     markdown: `- **Granular roles:** a role holds the actions the business switches on.
 - **Scoped approval:** approving payments is its own account-scoped permission.
 - **One manager:** only the Admin manages the team, roles and access.
@@ -74,21 +74,15 @@ Emoji are allowed. Names are unique within a business.`,
   {
     id: "decisions",
     name: "Questions and decisions",
-    when: "Every question the spec has, with its answer once decided. A table with `#`, `Question`, `Decision` and `Status` columns is drawn as cards; Open ones are loud, are counted on the tab, and keep the spec from being ready to build. Optional columns: `Blocks` and `Until answered` for open questions, `Area` (groups the cards) and `Not chosen` for decisions. Number open rows Q1, Q2…, decided rows D1, D2…. A suggestion nobody confirmed stays Open and starts with \"Proposed:\".",
-    markdown: `| # | Question | Decision | Blocks | Until answered | Status |
-| --- | --- | --- | --- | --- | --- |
-| Q1 | Are bills limited to selected accounts? | Undecided. A bill has no account until someone pays it. | Account filtering of bills. | Bills are business-wide. | Open |
-
-| # | Area | Question | Decision | Not chosen | Status |
-| --- | --- | --- | --- | --- | --- |
-| D1 | Roles | Can a business make its own roles? | Yes. Admin is built in and cannot be changed. | | Decided |
-| D2 | Roles | Do we keep role history? | No versions; changes go to the audit trail. | Role versions. | Decided |
-| D3 | Admin | Who is the Admin? | Exactly one per business: the owner. | Several Admins. | Decided |`,
+    when: "End with unresolved questions only. Use #, Question and Status columns, with Open for each blocker. Keep IDs stable. Write settled decisions next to the behaviour they affect. Open questions appear in a numbered list. Older decision tables keep their supporting details.",
+    markdown: `| # | Question | Status |
+| --- | --- | --- |
+| Q1 | Can a member without access to the paying account see an unpaid bill? | Open |`,
   },
   {
     id: "grouped-table",
     name: "Grouped table",
-    when: "Requirements, columns of several tables, or any long list whose first column repeats (Area, Table). With 12 or more rows and 3 or more groups, it is drawn as one tab per group. Requirements use `Area`, `#`, `Requirement` and `Accepted when`, and each matches an acceptance test in the Instructions.",
+    when: "Requirements, columns of several tables, or any long list whose first column repeats (Area, Table). With 12 or more rows and 3 or more groups, it is drawn as one tab per group. Requirements use `Area`, `#`, `Requirement` and `Accepted when`.",
     markdown: `| Area | # | Requirement | Accepted when |
 | --- | --- | --- | --- |
 | Access check | R1 | Each role is checked on its own accounts | Pay on Operating allows a payment from Operating and denies one from Payroll. |
@@ -107,7 +101,7 @@ Emoji are allowed. Names are unique within a business.`,
   {
     id: "callouts",
     name: "Callouts",
-    when: "One thing the reader must not miss, such as a boundary with another feature. Use sparingly: a tab with three callouts has none. NOTE and TIP are calm; IMPORTANT, WARNING and CAUTION are loud.",
+    when: "One thing the reader must not miss, such as a boundary with another feature. Use sparingly: a page with three callouts has none. NOTE and TIP are calm; IMPORTANT, WARNING and CAUTION are loud.",
     markdown: `> [!NOTE]
 > **Boundary:** this feature supplies permissions. The approvals workstream owns approval rules.
 
@@ -145,7 +139,7 @@ Changed · \`/business/users/roles/$roleId\`
   {
     id: "disclosure",
     name: "Disclosure",
-    when: "Supporting detail most readers can skip: a long catalog, a payload, evidence. Drawn as a titled card. Leave blank lines around the Markdown inside.",
+    when: "Use only for optional detail such as payloads, extra examples or evidence. Readers should understand the rule, its exceptions, decisions and blockers without expanding anything. Leave blank lines around the Markdown inside.",
     markdown: `<details>
 <summary>Every error the endpoint returns</summary>
 
@@ -252,7 +246,7 @@ ${F}`,
   {
     id: "data-diagram",
     name: "Data diagram",
-    when: "Tables and how they reference each other, with real table and column names. Colour each table by its change with `class <table> new`, `changed` or `unchanged`; a comment after a column says what changes. Put the full column list in a grouped table under it.",
+    when: "Tables and how they reference each other, with real table and column names. Colour each table by its change with `class <table> new`, `changed` or `unchanged`; a comment after a column says what changes. Show the affected columns, describe the migration and check the schema in full screen.",
     markdown: `${F}mermaid
 erDiagram
   business ||--o{ account : owns

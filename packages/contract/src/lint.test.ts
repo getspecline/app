@@ -66,12 +66,12 @@ describe("lintDiagrams", () => {
 
 describe("lintStructure", () => {
   it("accepts the outline, with tabs left out", () => {
-    expect(lintStructure("# Summary\nx\n# Decisions\ny\n<!-- implementation -->\n# Architecture\nz\n<!-- instructions -->\n# Anything\n")).toEqual([]);
+    expect(lintStructure("# Summary\nx\n# Decisions\ny\n<!-- implementation -->\n# Architecture\nz\n")).toEqual([]);
   });
 
   it("names a tab the outline does not have and tabs out of order", () => {
     const notes = lintStructure("# Overview\n\n# Decisions\n\n# Summary\n");
-    expect(notes[0]).toMatch(/Design has a tab "Overview"/);
+    expect(notes[0]).toMatch(/Unknown section "Overview"/);
     expect(notes[1]).toMatch(/out of order/);
   });
 

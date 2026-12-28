@@ -1,3 +1,5 @@
+import { sql } from "drizzle-orm";
+import { query } from "./db/index.ts";
 import type { Actor } from "@specline/contract";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -36,7 +38,7 @@ A company sets a limit. Transfers above it wait for approval.
 # Behaviour
 Held until a second person approves.
 
-<!-- instructions -->
+<!-- implementation -->
 
 # Data
 One new approval record per held transfer.
@@ -71,7 +73,7 @@ describe("createDocument", () => {
     const view = await db.run(getDocument(ilse, created.id));
     expect(view.document.status).toBe("draft");
     expect(view.revision).toMatchObject({ number: 1, state: "draft", viaAgent: true, clientName: "Claude Code" });
-    expect(view.sections.map((s) => `${s.part}:${s.key}`)).toEqual(["design:overview", "design:behaviour", "instructions:instructions"]);
+    expect(view.sections.map((s) => `${s.part}:${s.key}`)).toEqual(["design:overview", "design:behaviour", "implementation:data"]);
   });
 
   it("refuses a file without a title and writes nothing", async () => {
@@ -217,10 +219,23 @@ describe("reviewers", () => {
 });
 
 describe("reading", () => {
+  it("omits historical agent content from the source, tabs and search results", async () => {
+    const { id } = await db.run(createDocument(ilse, spec("Legacy transfer")));
+    const original = await db.run(getDocument(ilse, id));
+    const legacy = original.source + "\n<!-- instructions -->\n\nRetiredpayload";
+    await db.run(query((db) => db.execute(sql`UPDATE revisions SET source = ${legacy} WHERE id = ${original.revision.id}`)));
+    await db.run(query((db) => db.execute(sql`INSERT INTO sections (revision_id, part, key, title, position, markdown)
+      VALUES (${original.revision.id}, 'instructions', 'instructions', 'Instructions', 0, 'Retiredpayload')`)));
+    const view = await db.run(getDocument(ilse, id));
+    expect(view.source).toBe(original.source);
+    expect(view.sections).toEqual(original.sections);
+    expect(await db.run(searchDocuments(ilse, "Retiredpayload"))).toEqual([]);
+  });
+
   it("returns one part or one section on request", async () => {
     const { id } = await db.run(createDocument(ilse, spec("Saved recipients")));
-    const instructions = await db.run(getDocument(ilse, id, { part: "instructions" }));
-    expect(instructions.sections.map((s) => s.key)).toEqual(["instructions"]);
+    const implementation = await db.run(getDocument(ilse, id, { part: "implementation" }));
+    expect(implementation.sections.map((s) => s.key)).toEqual(["data"]);
     const one = await db.run(getDocument(ilse, "saved-recipients", { section: "behaviour" }));
     expect(one.sections.map((s) => s.key)).toEqual(["behaviour"]);
   });
@@ -229,7 +244,7 @@ describe("reading", () => {
     await db.run(createDocument(ilse, spec("Statements").replace("One new approval record", "A monthly PDF statement")));
     const hits = await db.run(searchDocuments(ilse, "monthly statement"));
     expect(hits.map((h) => h.document.title)).toContain("Statements");
-    expect(hits.find((h) => h.document.title === "Statements")?.section.key).toBe("instructions");
+    expect(hits.find((h) => h.document.title === "Statements")?.section.key).toBe("data");
   });
 
   it("lists parents before their children in the tree", async () => {
