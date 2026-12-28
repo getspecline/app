@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Permissioning · Specline</title>
+<style>
+:root{color-scheme:light dark}*{box-sizing:border-box}
+body{margin:0;color:var(--foreground,light-dark(#20212a,#efeff3));font:14px/1.55 var(--font-sans,system-ui)}
+#app{--line:var(--border,light-dark(#e6e6ec,#343439));--dim:color-mix(in srgb,var(--foreground,light-dark(#20212a,#efeff3)) 72%, transparent);--wash:var(--secondary,light-dark(#f6f6f9,#242429));--purple:light-dark(#6243ce,#b39aff);--soft:color-mix(in srgb,var(--purple) 9%,transparent);--green:light-dark(#08795c,#66dcb6);--gold:light-dark(#995400,#ffbd6b);--blue:light-dark(#2464ac,#89bffc);color-scheme:light dark;max-width:1280px;margin:auto}
+button,select{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+button:hover,summary:hover{color:var(--purple)}
+header,.brand,.modes,.row,.meta,.trail{display:flex;align-items:center;gap:9px}
+header{height:60px;border-bottom:1px solid var(--line);justify-content:space-between}
+.brand{font-size:17px;font-weight:720;letter-spacing:-.7px}
+.trail{font-size:12px;color:var(--dim)}
+.modes{background:var(--wash);padding:3px;border-radius:9px;gap:1px}
+.modes button,nav button,.choices button{font-size:12px;font-weight:520;padding:6px 11px;border-radius:6px;color:var(--dim)}
+.modes button[aria-pressed=true]{background:var(--card,light-dark(white,#333));box-shadow:0 1px 4px #1112;color:inherit}
+.layout{display:grid;grid-template-columns:clamp(160px,21vw,246px) 1fr;height:810px}
+aside{border-right:1px solid var(--line);padding:26px 14px 12px 0;overflow:auto}
+nav button{display:flex;width:100%;align-items:center;gap:9px;text-align:left;padding:8px;line-height:1.45;margin:2px 0}
+nav button:hover,.choices button:hover{background:var(--wash)}
+nav button.active,.choices button.active{background:var(--soft);color:var(--purple);font-weight:650}
+nav svg{width:16px;height:16px;flex:none}
+small,.kicker,nav h4{font-size:10px;font-weight:650;text-transform:uppercase;letter-spacing:1.35px;color:var(--dim)}
+nav h4{margin:24px 8px 8px}nav h4:first-child{margin-top:4px}
+.count{margin-left:auto;color:var(--gold);background:color-mix(in srgb,currentColor 10%,transparent);padding:0 6px;border-radius:5px}
+main{overflow:auto;scrollbar-width:thin;scroll-padding-top:18px}
+article{max-width:880px;margin:auto;padding:0 clamp(20px,4vw,64px) 60px}
+section{padding:27px 0 30px;border-bottom:1px solid var(--line)}
+.hero{display:grid;grid-template-columns:1fr 30%;align-items:center}
+.art{width:100%;max-width:212px;justify-self:end}
+.kicker,.ref{color:var(--purple)}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(32px,4.6vw,54px);line-height:1.13;letter-spacing:-.055em;margin:10px 0 12px}
+h2{font-size:23px;letter-spacing:-.04em;line-height:1.25;margin-bottom:12px}
+h3{font-size:16px;letter-spacing:-.025em;margin:18px 0 5px}
+p{color:var(--dim);max-width:64ch;text-wrap:pretty}
+.lead{font-size:clamp(14px,1.45vw,18px);line-height:1.55}
+.meta{margin-top:20px;gap:12px;font-size:12px;flex-wrap:wrap}
+.tag,.ref{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:600;background:color-mix(in srgb,currentColor 9%,transparent);border-radius:5px;padding:3px 7px;white-space:nowrap}
+.gold{color:var(--gold)}.green{color:var(--green)}.blue{color:var(--blue)}.grey{color:var(--dim)}
+.dot:before{content:"";width:6px;height:6px;background:currentColor;border-radius:50%}
+.meta button{padding:0;color:var(--purple);font-weight:550}
+table{width:100%;border-collapse:collapse;font-size:13px;line-height:1.48;margin:16px 0 0;text-align:left}
+th,td{padding:11px 9px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:11px;color:var(--dim);font-weight:550;background:var(--wash)}
+th:first-child{border-radius:7px 0 0 7px}th:last-child{border-radius:0 7px 7px 0}
+td:first-child{font-weight:600;width:22%}td:nth-child(2){color:var(--dim);width:35%}
+tr:last-child td{border:0}
+details{margin-top:14px;border-top:1px solid var(--line);padding-top:13px}
+summary{cursor:pointer;font-weight:580;font-size:13px;list-style:none;display:flex;gap:9px;align-items:center}
+summary::-webkit-details-marker{display:none}summary:after{content:"+";margin-left:auto;color:var(--dim);font-size:17px}details[open] summary:after{content:"−"}
+details p{margin:9px 0;font-size:13px}
+.choices{display:flex;gap:5px;margin:17px 0 12px;flex-wrap:wrap}
+.choices button{border:1px solid var(--line)}
+.flow{display:flex;gap:8px;align-items:center;margin:15px 0;font-size:13px}
+.flow b{flex:1;background:var(--wash);border-radius:9px;padding:14px 6px;text-align:center}
+.flow small{display:block;font-size:9px;margin-bottom:4px}
+.result{border-left:3px solid currentColor;padding:8px 13px;background:color-mix(in srgb,currentColor 6%,transparent);font-size:13px}
+.result p{color:var(--foreground,light-dark(#343441,#efeff3))}
+.row{justify-content:space-between;flex-wrap:wrap}
+#hint{position:fixed;max-width:min(290px,90vw);background:var(--popover,#272434);color:var(--popover-foreground,white);box-shadow:0 6px 24px #15132522;padding:12px 15px;border-radius:9px;font-size:13px;pointer-events:none;z-index:5}
+[hidden],#jump{display:none!important}
+@media(min-width:950px){.layout{height:860px}nav button,table,summary,details p{font-size:14px}body{font-size:16px}header{padding:0 24px}aside{padding-left:16px}section{padding:36px 0}}
+@media(max-width:640px){.layout{display:block;height:auto}aside,.trail,.art{display:none}#jump{display:block!important;width:100%;padding:10px 0;color:var(--purple);border-bottom:1px solid var(--line);font-size:13px}main{height:715px}article{padding:0 2px 40px}.hero{display:block}.modes button{padding:6px;font-size:11px}.brand{font-size:15px;gap:4px}td,th{padding:9px 4px}table{font-size:12px}.flow{font-size:11px;gap:3px}.flow b{padding:10px 3px}}
+</style>
+<div id="app">
+<header><div class="row"><div class="brand"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--purple)" stroke-width="3.6" stroke-linecap="round"><path d="M4 8L19 3M4 14L19 9M4 20L19 15"/></svg>Specline</div><span class="trail"> / &nbsp; Product specs</span></div>
+<div class="modes" aria-label="Reading mode"><button>Brief</button><button>Full spec</button><button>Review</button></div></header>
+<select id="jump" aria-label="Jump to section"></select>
+<div class="layout"><aside><nav></nav></aside><main><article>
+<section id="overview" data-name="Overview" data-group="Product">
+<div class="hero"><div><div class="kicker">Product spec &nbsp; / &nbsp; Access control</div>
+<h1>Permissioning</h1>
+<p class="lead">Give teammates the access they need on specific accounts without changing how payments are approved.</p></div>
+<svg class="art" viewBox="0 0 200 178" aria-hidden="true">
+<defs><pattern id="dots" width="12" height="12" patternUnits="userSpaceOnUse"><circle cx="4" cy="4" r="1" fill="#9584d8" opacity=".36"/></pattern>
+<linearGradient id="top" x2="1" y2="1"><stop stop-color="#b39afa"/><stop offset="1" stop-color="#6036da"/></linearGradient>
+<path id="tile" d="M36 57Q27 52 36 47L91 17Q100 12 109 17L164 47Q173 52 164 57L109 88Q100 93 91 88Z"/>
+<path id="side" d="M31.5 52v8q0 3 5 6l55 31q9 5 18 0l55-31q4-3 4-6v-8Z"/></defs>
+<rect width="200" height="178" fill="url(#dots)"/>
+<g stroke="#967ade" stroke-width="1.2"><g transform="translate(0 60)"><use href="#side" fill="#d3c7f7"/><use href="#tile" fill="#f3efff"/></g>
+<g transform="translate(0 30)"><use href="#side" fill="#b9a2f6"/><use href="#tile" fill="#e1d7ff"/></g>
+<path d="M32 52v60m136-60v60m-68-22v61" stroke-dasharray="3 3"/>
+<use href="#side" fill="#5833bc" stroke="#5731be"/><use href="#tile" fill="url(#top)" stroke="#7852dc"/></g>
+<g transform="matrix(.92 .51 -.92 .51 100 52)" fill="white"><circle cy="-7" r="13"/><path d="M-5 0L-8 22H8L5 0Z"/></g></svg></div>
+<div class="meta"><span class="tag gold dot">Pending review</span><button data-to="questions">4 open questions ↗</button><span class="grey">·</span><span class="grey">First release · Bill pay</span></div>
+</section>
+<section id="changes" data-name="What changes">
+<h2>What changes</h2><p>Today, every role grants full access. A bookkeeper who only needs to pay bills can also access payroll.</p>
+<table><thead><tr><th>Area</th><th>Today</th><th class="kicker" style="text-transform:none;letter-spacing:0;font-size:11px">Proposed</th></tr></thead><tbody>
+<tr><td>Roles</td><td>One per person</td><td>Multiple roles per person</td></tr>
+<tr><td>Access</td><td>All actions</td><td>Only actions enabled for each role</td></tr>
+<tr><td>Accounts</td><td>Every account</td><td>Selected accounts or all current and future accounts</td></tr>
+<tr><td>Admin</td><td>Default for invites</td><td>Business owner only</td></tr></tbody></table>
+<details><summary><span class="tag grey">Out of scope</span> Ownership transfers & staff access</summary><p>Bank and platform staff keep their current access. Transferring the Admin role is a separate project.</p></details>
+</section>
+<section id="example" data-name="Example">
+<h2>One person, three accounts</h2><p>Maya prepares payments for Operating and approves them for Reserve. Choose an account to see what happens when she tries to pay a bill.</p>
+<div class="choices"><button>Operating</button><button>Reserve</button><button>Payroll</button></div>
+<div class="flow"><b><small>Person</small>Maya Chen</b>→<b><small>Role</small><span id="role"></span></b>→<b><small>Action</small>Pay a bill</b></div>
+<div id="outcome" aria-live="polite"></div>
+<details><summary>Compare all three accounts</summary><table><tr><th>Account</th><th>Initiate</th><th>Approve</th></tr><tr><td>Operating</td><td>Yes</td><td>No</td></tr><tr><td>Reserve</td><td>No</td><td>Yes</td></tr><tr><td>Payroll</td><td>No</td><td>No</td></tr></table></details>
+</section>
+<section id="rules" data-name="Requirements" data-group="Specification">
+<h2>Requirements</h2>
+<details open id="r1"><summary><span class="tag green">New</span>R1 · Assign a role to accounts</summary><p>The owner picks a teammate, a role and an account scope. Saving a role alone grants no access. Each assignment keeps its own scope.</p></details>
+<details open id="r2"><summary><span class="tag blue">Changed</span>R2 · Check the funding account</summary><p>Allow payment only when the same assignment covers both the action and the account. Never combine an action from one role with an account from another. See <button class="ref" data-to="example">Example ↗</button> and <button class="ref" data-to="t1">Test 01 ↗</button>.</p></details>
+<details id="r3"><summary><span class="tag grey">Unchanged</span>R3 · Apply the approval policy</summary><p>After the access check, pass the request to approvals. Permission to initiate a payment cannot exempt it from review. <button class="ref" data-to="d14">D14 ↗</button></p></details>
+</section>
+<section id="build" data-name="Implementation">
+<h2>How access is checked</h2><p>Every payment entry point asks the same question. Can this member initiate bill pay from this funding account?</p>
+<div class="flow"><b>Bill pay</b>→<b style="color:var(--purple);background:var(--soft)">BusinessAccess</b>→<b>Approval policy</b></div>
+<details><summary>Data model & lookup</summary><p>A business owns reusable roles. Each role lists allowed actions. An assignment connects a member to a role and either a set of accounts or all accounts. Look up assignments within the current business only. <button class="ref" data-to="r1">R1 ↗</button></p></details>
+<details><summary>Denial & revocation</summary><p>Stop before creating a payment if access is missing. Hide inaccessible accounts and return a generic denial for direct requests. Removing an assignment takes effect on the next check.</p></details>
+</section>
+<section id="tests" data-name="Acceptance tests"><h2>Acceptance tests</h2>
+<details open id="t1"><summary>01 · Prevent access across roles</summary><p>Given Maya’s two assignments, when she submits a bill from Reserve, the request fails before a payment is created. Her Operating permission cannot be reused. <button class="ref" data-to="r2">R2 ↗</button></p></details>
+<details><summary>02 · Respect the approval threshold</summary><p>Given a policy requiring approval over $500, when Maya submits $600 from Operating, the payment waits for approval. <button class="ref" data-to="r3">R3 ↗</button></p></details>
+<details><summary>03 · Revoke one assignment</summary><p>Remove Maya’s Operating assignment. Her next payment from Operating fails and her Reserve approval access remains intact.</p></details></section>
+<section id="questions" data-name="Questions" data-group="Review"><div class="row"><h2>Open questions</h2><span class="tag gold dot">4 blockers</span></div><p>These decisions keep the specification pending.</p>
+</section>
+<section id="decisions" data-name="Decisions"><h2>Key decisions</h2>
+<details id="d14" open><summary><span class="tag green">D14</span> Permission never bypasses approval</summary><p>Access determines who can act. Approval policy determines whether an authorized payment needs review. This keeps policy changes independent of team roles.</p></details>
+<details><summary><span class="tag green">D2</span> Businesses can customize roles</summary><p>Owners may edit or remove starter roles. Admin is built in and cannot be changed.</p></details>
+<details><summary><span class="tag green">D10</span> Record changes in the audit trail</summary><p>Keep an audit trail instead of role versions. New actions start disabled for existing custom roles.</p></details>
+</section>
+</article></main></div><div id="hint" hidden></div></div>
+<script>
+const $=s=>document.querySelector(s), all=s=>[...document.querySelectorAll(s)]
+const main=$('main'), sections=all('section'), jump=$('#jump'), hint=$('#hint')
+const questions=[
+['Should bills follow account scope?','A bill has no funding account until payment. Filtering would require a default account on each bill.','Bill filtering and the new account field.','Show business-wide bills and check the funding account at payment.'],
+['Should invoices follow account scope?','Invoices expose destination account details. Customers and items have no account.','Invoice filters and the destination picker.','Keep invoicing business-wide.'],
+['Which lookups does approvals need?','Proposed lookups check a member’s access and list eligible approvers on one account.','Hand-off to approvals in each payment flow.','Keep the existing execution path behind the permission check.'],
+['How do we migrate extra Admins?','Existing businesses may have several Admins. Each additional Admin needs a replacement role.','Migration to a single owner.','Stop migration if an extra Admin is found.']]
+$('#questions').insertAdjacentHTML('beforeend',questions.map(([q,why,block,now],i)=>`<details ${i?'':'open'}><summary><span class="tag gold">Q${i+1}</span>${q}</summary><p>${why}</p><p><strong>Blocks</strong> · ${block}</p><p><strong>Until decided</strong> · ${now}</p></details>`).join(''))
+const icons=['M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z','M3 7h17l-4-4M21 17H4l4 4','M8 3h8v6H8zM12 9v4M5 17v-4h14v4M2 17h6v5H2zM16 17h6v5h-6z','M3 6l2 2 4-5M12 6h9M3 16l2 2 4-5M12 16h9','M8 6l-6 6 6 6M16 6l6 6-6 6','M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M8 12l3 3 5-6','M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M9 9a3 3 0 1 1 4 3l-1 1v1M12 17v.1','M4 3h16v18H4z M8 12l3 3 5-6']
+function mode(n){
+all('.modes button').forEach((b,i)=>b.setAttribute('aria-pressed',i===n))
+$('nav').innerHTML='';jump.innerHTML=''
+sections.forEach((s,i)=>{
+s.hidden=n===0&&i>2||n===2&&i<6
+if(s.hidden)return
+if(s.dataset.group)$('nav').insertAdjacentHTML('beforeend','<h4>'+s.dataset.group+'</h4>')
+$('nav').insertAdjacentHTML('beforeend',`<button data-to="${s.id}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="${icons[i]}"/></svg>${s.dataset.name}${i===6?'<span class="count">4</span>':''}</button>`)
+jump.add(new Option(s.dataset.name,s.id))
+})
+if(n===2)all('#questions details').forEach(d=>d.open=true)
+main.scrollTop=0; highlight()
+}
+function highlight(){
+const visible=sections.filter(s=>!s.hidden)
+const current=main.scrollTop+main.clientHeight>=main.scrollHeight-2&&main.scrollTop>0?visible.at(-1):visible.filter(s=>s.getBoundingClientRect().top<=main.getBoundingClientRect().top+75).at(-1)||visible[0]
+jump.value=current.id
+all('nav button').forEach(b=>b.classList.toggle('active',b.dataset.to===current.id))
+}
+function go(id){
+hint.hidden=true
+const el=$('#'+id)
+if(el.closest('section').hidden)mode(id==='questions'?2:1)
+if(el.tagName==='DETAILS')el.open=true
+main.scrollTop+=el.getBoundingClientRect().top-main.getBoundingClientRect().top-10
+highlight()
+}
+main.onscroll=()=>{highlight();hint.hidden=true}
+jump.onchange=()=>go(jump.value)
+$('#app').onclick=e=>{const b=e.target.closest('[data-to]');if(b)go(b.dataset.to)}
+all('.modes button').forEach((b,i)=>b.onclick=()=>mode(i))
+function previewRef(b){
+b.onmouseenter=b.onfocus=()=>{
+const target=$('#'+b.dataset.to),r=b.getBoundingClientRect()
+hint.textContent=target.querySelector('p').textContent.replace(/\s*\S+ ↗.*$/,'')
+hint.hidden=false;hint.style.left=Math.max(4,Math.min(r.left,innerWidth-hint.offsetWidth-6))+'px'
+hint.style.top=(r.top>hint.offsetHeight+10?r.top-hint.offsetHeight-6:r.bottom+6)+'px'
+}
+b.onmouseleave=b.onblur=()=>hint.hidden=true
+}
+all('.ref').forEach(previewRef)
+const examples=[['Preparer','Allowed','Maya can submit the payment. Approval rules still apply.'],['Approver','Cannot initiate','Maya can approve a payment here, but only another authorized teammate can submit it.'],['None','No access','Payroll stays hidden. A direct payment request is denied.']]
+all('.choices button').forEach((b,i)=>b.onclick=()=>{
+all('.choices button').forEach(x=>{x.classList.toggle('active',x===b);x.setAttribute('aria-pressed',x===b)})
+const [role,title,copy]=examples[i]
+$('#role').textContent=role
+$('#outcome').innerHTML=`<div class="result ${i?'gold':'green'}"><strong>${title}</strong><p>${copy} <button class="ref" data-to="r2">R2 ↗</button></p></div>`
+previewRef($('#outcome .ref'))
+})
+$('.choices button').click();mode(1)
+</script></html>
