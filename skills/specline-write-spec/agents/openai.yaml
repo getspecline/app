@@ -1,0 +1,4 @@
+interface:
+  display_name: "Write a Specline spec"
+  short_description: "Explore a feature, resolve choices and draft its spec"
+  default_prompt: "Use $specline-write-spec to clarify this feature, investigate the code, resolve open choices and draft a one-page specification with technical flows, database changes and diagrams where applicable."

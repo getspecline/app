@@ -1,0 +1,4 @@
+interface:
+  display_name: "Review a Specline spec"
+  short_description: "Check requirements, visuals and readiness to build"
+  default_prompt: "Use $specline-review-spec to review this document, identify concrete risks and assess readiness by scope."

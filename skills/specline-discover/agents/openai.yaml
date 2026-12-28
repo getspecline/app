@@ -1,0 +1,4 @@
+interface:
+  display_name: "Discover product knowledge"
+  short_description: "Map modules and trace current workflows from code and tests"
+  default_prompt: "Use $specline-discover to map the requested scope into Specline Knowledge. Reuse existing entries, organize by product module, trace each workflow and include diagrams where they clarify decisions or state changes. Report any gaps."
