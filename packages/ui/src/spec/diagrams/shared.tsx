@@ -1,4 +1,4 @@
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import type { Status } from "./model";
 
 export type Tint = Exclude<Status, null> | "none";
@@ -40,7 +40,7 @@ export function useDiagram<T>(source: string, build: (width: number) => Promise<
   return { ref, ...state };
 }
 
-export function Frame({ frameRef, error, source, children, label }: { frameRef: RefObject<HTMLDivElement | null>; error?: string; source: string; children?: ReactNode; label: string }) {
+export function Frame({ frameRef, error, source, label }: { frameRef: RefObject<HTMLDivElement | null>; error?: string; source: string; label: string }) {
   return (
     <div className="dg" ref={frameRef} role="img" aria-label={label}>
       {error ? (
@@ -48,7 +48,7 @@ export function Frame({ frameRef, error, source, children, label }: { frameRef: 
           <p>This diagram has an error: {error.split("\n")[0]}</p>
           <pre>{source}</pre>
         </div>
-      ) : (children ?? <div className="dg-loading">Drawing diagram…</div>)}
+      ) : <div className="dg-loading">Drawing diagram…</div>}
     </div>
   );
 }
@@ -68,17 +68,4 @@ export function hoverState(hovered: string | null, edges: ReadonlyArray<{ from: 
     edge: (i: number) => (on[i] ? "on" : "dim"),
     box: (id: string) => (id === hovered ? "on" : linked.has(id) || up(id).some((g) => linked.has(g)) ? "" : "dim"),
   };
-}
-
-/** Scales a wide layout down a little to fit, rather than scrolling, when it is close to fitting. */
-export function Fit({ width, height, available, children }: { width: number; height: number; available: number; children: ReactNode }) {
-  const scale = Math.min(1, available / width);
-  if (scale >= 0.78 && scale < 1) {
-    return (
-      <div className="elk-sizer" style={{ width: width * scale, height: height * scale }}>
-        <div style={{ transform: `scale(${scale})`, transformOrigin: "top left", width, height }}>{children}</div>
-      </div>
-    );
-  }
-  return <>{children}</>;
 }

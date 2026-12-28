@@ -1,3 +1,4 @@
+import { DiagramCanvas } from "./DiagramCanvas";
 import { parseFlowchart } from "./flow";
 import type { FlowNode } from "./model";
 import { CHIP, Frame, Legend, KEYS, tint, useDiagram } from "./shared";
@@ -21,26 +22,22 @@ export function StepsDiagram({ source }: { source: string }) {
     const model = await parseFlowchart(source);
     return inOrder(model.nodes, model.edges);
   });
-  const used = data ? KEYS.map(([s]) => s).filter((s) => data.some((n) => tint(n.status) === s)) : [];
+  if (!data) return <Frame frameRef={ref} error={error} source={source} label="Steps diagram" />;
+  const used = KEYS.map(([s]) => s).filter((s) => data.some((n) => tint(n.status) === s));
   return (
-    <Frame frameRef={ref} error={error} source={source} label="Steps diagram">
-      {data ? (
-        <>
-          <Legend used={used} />
-          <div className="steps" style={{ gridTemplateColumns: `repeat(${data.length}, minmax(0, 1fr))` }}>
-            {data.map((n, i) => (
-              <div key={n.id} className="step" data-st={tint(n.status)}>
-                <div className="top-row">
-                  <span className="num">{n.step ?? i + 1}</span>
-                  {CHIP[tint(n.status)] ? <span className="chip">{CHIP[tint(n.status)]}</span> : null}
-                </div>
-                <h4>{n.title}</h4>
-                {n.detail ? <p>{n.detail}</p> : null}
-              </div>
-            ))}
+    <DiagramCanvas label="Steps" legend={<Legend used={used} hint="Drag to pan" />}>
+      <div className="steps" style={{ gridTemplateColumns: `repeat(${data.length}, 210px)` }}>
+        {data.map((n, i) => (
+          <div key={n.id} className="step" data-st={tint(n.status)}>
+            <div className="top-row">
+              <span className="num">{n.step ?? i + 1}</span>
+              {CHIP[tint(n.status)] ? <span className="chip">{CHIP[tint(n.status)]}</span> : null}
+            </div>
+            <h4>{n.title}</h4>
+            {n.detail ? <p>{n.detail}</p> : null}
           </div>
-        </>
-      ) : undefined}
-    </Frame>
+        ))}
+      </div>
+    </DiagramCanvas>
   );
 }

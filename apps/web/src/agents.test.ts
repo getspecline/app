@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AGENTS, agentForClient, agentSetup, setupPrompt, shellQuote } from "./agents";
+import { AGENTS, agentForClient, agentSetup, setupPrompt, shellQuote, skillsPrompt } from "./agents";
 
 const url = "https://specline.example/mcp";
 const setup = (id: string, mcpUrl = url, name = "specline") => agentSetup(id).setup(mcpUrl, name);
@@ -40,10 +40,22 @@ describe("agent setup", () => {
     expect(shellQuote("~/x")).toBe("'~/x'");
   });
 
-  it("asks the agent to add the server itself, by name and address", () => {
+  it("asks the agent to add the server and sign in itself, by name and address", () => {
     const prompt = setupPrompt(url, "specline-acme");
-    expect(prompt).toContain(`named "specline-acme" at ${url}`);
+    expect(prompt).toContain(`the "specline-acme" MCP server`);
+    expect(prompt).toContain(`a remote server at ${url}`);
     expect(prompt).toContain("keep the servers already in it");
+    expect(prompt).toContain(`"claude mcp login specline-acme"`);
+    expect(prompt).toContain("opens my browser to confirm");
+  });
+
+  it("installs both skills from this host without sharing sign-in or workspace details", () => {
+    const prompt = skillsPrompt("https://person:pass@example.org:8080/mcp?workspace=private#token");
+    expect(prompt).toContain("https://example.org:8080/specline-skills.zip");
+    expect(prompt).not.toMatch(/person|pass@|private|token|\/mcp/);
+    expect(prompt).toContain("specline-write-spec");
+    expect(prompt).toContain("specline-review-spec");
+    expect(prompt).toContain("ask before replacing");
   });
 
   it("falls back to the first agent for an unknown or missing choice", () => {

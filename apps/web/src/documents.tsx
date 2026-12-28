@@ -1,3 +1,4 @@
+import { ListUpdated } from "./ListUpdated";
 import type { DocumentSummary } from "@specline/contract";
 import { ago, Avatar, CommentCount, DocKindBadge, DueBadge, LiveActivity, PriorityBadge, StatusPill, TagChip } from "@specline/ui";
 import { useQuery } from "@tanstack/react-query";
@@ -56,11 +57,11 @@ export function DocLink({ doc }: { doc: DocumentSummary }) {
  * One document as a row: title (the whole row opens it), where it sits or what it is about, status,
  * owner, last change and open comments. `lead` goes before the title, such as the tree's toggle.
  */
-export function DocRow({ doc, detail = "path", lead, depth = 0, children }: { doc: DocumentSummary; detail?: "path" | "summary"; lead?: ReactNode; depth?: number; children?: ReactNode }) {
-  const sub = detail === "summary" ? doc.summary : doc.path.length ? doc.path.join(" / ") : null;
+export function DocRow({ doc, detail = "path", lead, childCount, children }: { doc: DocumentSummary; detail?: "path" | "summary" | "tree"; lead?: ReactNode; childCount?: number; children?: ReactNode }) {
+  const sub = detail === "tree" ? null : detail === "summary" ? doc.summary : doc.path.length ? doc.path.join(" / ") : null;
   return (
     <li>
-      <div className="doc-row" style={depth ? ({ "--depth": depth } as React.CSSProperties) : undefined}>
+      <div className="doc-row">
         <div className="doc-main">
           {lead}
           <div className="doc-text">
@@ -69,6 +70,7 @@ export function DocRow({ doc, detail = "path", lead, depth = 0, children }: { do
               {/* The marks flow after the title's last word, so they never sit alone under it. */}
               <span className="doc-name-text">
                 <DocLink doc={doc} />
+                {childCount ? <span className="k-count">{childCount}</span> : null}
                 <DocMarks doc={doc} />
               </span>
             </span>
@@ -76,8 +78,10 @@ export function DocRow({ doc, detail = "path", lead, depth = 0, children }: { do
           </div>
         </div>
         <span className="doc-status"><StatusPill status={doc.status} stalled={doc.writing?.stalled} /></span>
-        <span className="doc-owner"><Owner person={doc.owner} /></span>
-        <span className="doc-change"><Changed doc={doc} /></span>
+        <span className="doc-owner" title={doc.owner.name}><Owner person={doc.owner} /></span>
+        <span className="doc-change">
+          {detail === "tree" && !doc.writing && !doc.activity ? <ListUpdated at={doc.changedAt} /> : <Changed doc={doc} />}
+        </span>
         <span className="doc-comments"><CommentCount count={doc.openThreads} /></span>
       </div>
       {children}

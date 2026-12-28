@@ -1,0 +1,30 @@
+.spec-page .spec-summary { margin: 12px 0; }
+.spec-page .doc-fields { margin: 12px 0; }
+.spec-page .k-body > article { counter-reset: topic; }
+.spec-page [data-spec-section] { padding-top: 16px; }
+.spec-page [data-spec-section] + [data-spec-section] { border-top: 1px solid var(--line); margin-top: 28px; }
+.spec-page .k-body :is(.spec-heading, [data-summary] .md > h2:not(.blk-before *)) {
+  counter-increment: topic;
+  padding-top: 28px;
+  margin: 0 0 6px;
+  scroll-margin-top: 0;
+}
+.spec-page :is(.spec-heading, [data-summary] .md > h2:not(.blk-before *))::before {
+  content: counter(topic, decimal-leading-zero);
+  font: 500 13px/1.5 var(--mono);
+  color: #64645e;
+  margin-right: 12px;
+  vertical-align: middle;
+}
+.spec-page [data-summary] .md > h2:not(:first-child) {
+  border-top: 1px solid var(--line);
+  margin-top: 28px;
+}
+.spec-page [data-summary] .md > h2 + p { font: inherit; letter-spacing: normal; }
+.spec-page [data-spec-section]:not(:only-of-type) .c-fab { position: static; margin-block: 12px; }
+.spec-page .c-section-tools { flex-wrap: wrap; margin: 0; }
+.spec-page .wrap { width: 100%; padding-inline: 0; }
+.spec-page footer.foot { flex-wrap: wrap; margin-top: 32px; }
+.spec-page .md .qgrid:not([data-open="true"]) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+/* Leave room to align even a short final topic with the top of the reader. */
+.spec-page .k-body > article { padding-bottom: max(30px, var(--topic-space, 100dvh)); }

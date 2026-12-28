@@ -100,8 +100,14 @@ export function findRanges(root: Element, quotes: ReadonlyArray<{ id: string; qu
 /** Draws ranges under a name with the CSS Custom Highlight API, where the browser has it. */
 export function paint(name: string, ranges: ReadonlyArray<Range>) {
   if (typeof CSS === "undefined" || !("highlights" in CSS)) return;
-  if (ranges.length) CSS.highlights.set(name, new Highlight(...ranges));
-  else CSS.highlights.delete(name);
+  if (!ranges.length) return;
+  const highlight = CSS.highlights.get(name) ?? new Highlight();
+  for (const range of ranges) highlight.add(range);
+  CSS.highlights.set(name, highlight);
+  return () => {
+    for (const range of ranges) highlight.delete(range);
+    if (!highlight.size) CSS.highlights.delete(name);
+  };
 }
 
 /** True when a range is drawn somewhere on screen (not in a hidden tab panel). */
@@ -110,6 +116,14 @@ export const visible = (range: Range) => range.getClientRects().length > 0;
 /** Scrolls a passage into view: sideways in scrolling tables first, then the page, unless it is already in view. */
 export function reveal(range: Range, smooth: boolean) {
   for (let el = range.startContainer.parentElement; el; el = el.parentElement) {
+    if (el.scrollHeight > el.clientHeight && /auto|scroll/.test(getComputedStyle(el).overflowY)) {
+      const r = range.getBoundingClientRect();
+      const bounds = el.getBoundingClientRect();
+      if (r.top < bounds.top || r.bottom > bounds.bottom) {
+        el.scrollBy({ top: r.top - bounds.top - el.clientHeight / 3, behavior: smooth ? "smooth" : "instant" });
+      }
+      return;
+    }
     if (el.scrollWidth <= el.clientWidth || !/auto|scroll/.test(getComputedStyle(el).overflowX)) continue;
     const r = range.getBoundingClientRect();
     const box = el.getBoundingClientRect();

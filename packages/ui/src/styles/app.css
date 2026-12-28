@@ -347,7 +347,11 @@ label { display: grid; gap: 6px; font-weight: 700; font-size: 14px; }
 .facts dd > b { font-weight: 700; }
 .facts-dim { color: var(--grey); }
 .group-title + .members { margin-top: 0; }
-.agent-rows + .onboard, .empty + .onboard { margin-top: 28px; }
+.agent-rows + .onboard, .empty + .onboard, .onboard + .onboard { margin-top: 28px; }
+.skill-list { display: grid; gap: 8px; padding: 0; margin: 0; list-style: none; }
+.skill-list li { display: flex; align-items: baseline; gap: 10px; color: var(--text); font-size: 15px; }
+.skill-list b { min-width: 64px; padding: 3px 8px; border-radius: 7px; background: var(--sky); color: var(--ink); text-align: center; font-size: 13px; }
+.skill-list li + li b { background: var(--mint); }
 .members { list-style: none; margin: 22px 0 0; padding: 0; display: grid; gap: 10px; }
 .member { background: var(--card); border-radius: 20px; padding: 18px 22px; }
 .member-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 16px; align-items: center; }

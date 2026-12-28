@@ -6,6 +6,7 @@
  */
 export const safeNext = (next: string | undefined, origin: string): string | null => {
   if (!next || !next.startsWith("/") || next.startsWith("//")) return null;
+  // oxlint-disable-next-line no-control-regex
   if (/[\u0000-\u001f\u007f\\]/.test(next)) return null;
   let url: URL;
   try {

@@ -7,8 +7,22 @@ const html = (source: string) => renderToStaticMarkup(<Markdown source={source} 
 const example = (id: string) => SPEC_ELEMENTS.find((e) => e.id === id)!.markdown;
 
 describe("Markdown", () => {
-  it("draws a questions-and-decisions table as cards, open ones first and grouped by area", () => {
+  it("draws open questions without a decision column", () => {
     const out = html(example("decisions"));
+    expect(out).toContain('<article class="q" data-s="open">');
+    expect(out).toContain('class="qid">Q1');
+    expect(out).not.toContain("<table");
+  });
+
+  it("keeps legacy questions and decisions grouped by area", () => {
+    const out = html(`| # | Question | Decision | Blocks | Until answered | Status |
+| --- | --- | --- | --- | --- | --- |
+| Q1 | Are bills limited to selected accounts? | Undecided. | Filtering. | Bills are business-wide. | Open |
+
+| # | Area | Question | Decision | Not chosen | Status |
+| --- | --- | --- | --- | --- | --- |
+| D1 | Roles | Can a business make its own roles? | Yes. | | Decided |
+| D2 | Roles | Do we keep role history? | No versions. | Role versions. | Decided |`);
     expect(out).toContain('<article class="q" data-s="open">');
     expect(out).toContain('<dt data-comment-skip="true">Until answered</dt>');
     expect(out).toContain('<h3 class="q-area">Roles<span data-comment-skip="true">2</span></h3>');

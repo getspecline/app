@@ -1,13 +1,13 @@
-import type { DocumentSummary, Part, WritingSession, WritingTab } from "@specline/contract";
-import { ActivityBar, ConfirmDialog, Markdown, PartsRow, PassNote, PassView, PlannedTab, SectionTabs, SpecHero, StatusPill, tabMark, Timeline } from "@specline/ui";
+import type { DocumentSummary, Part, WritingSession } from "@specline/contract";
+import { ActivityBar, ConfirmDialog, Markdown, openQuestions, PassNote, PassView, StatusPill, tabMark, Timeline } from "@specline/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { SpecReader } from "./pages/SpecReader";
 import { call } from "./api";
 import { DocFields } from "./DocFields";
 
 const FOLLOW_KEY = "specline:follow-agent";
-const PART_LABEL: Record<Part, string> = { design: "Design", implementation: "Implementation", instructions: "Instructions" };
-const PARTS: ReadonlyArray<Part> = ["design", "implementation", "instructions"];
+
 
 /**
  * The agent writing this spec, if one is. Polls every 2 s while there is a session, and slowly
@@ -55,10 +55,6 @@ export function useFollow(): [boolean, (on: boolean) => void] {
 
 const tabId = (tab: { part: Part; key: string }) => `${tab.part}/${tab.key}`;
 
-/**
- * A spec as the agent is writing it: the activity bar, the outline as tabs with their marks, and each
- * written tab with what its latest pass changed. Comments wait for the finished revision.
- */
 export function WritingView({ session, doc, banner, part: wantedPart, section, onPick, onDiscarded }: { session: WritingSession; doc: DocumentSummary | undefined; banner?: ReactNode; part?: Part; section?: string; onPick: (part: Part, section: string | undefined, replace?: boolean) => void; onDiscarded: () => void }) {
   const queryClient = useQueryClient();
   const [follow, setFollow] = useFollow();
@@ -73,25 +69,22 @@ export function WritingView({ session, doc, banner, part: wantedPart, section, o
     },
   });
 
-  const parts = PARTS.filter((p) => session.tabs.some((t) => t.part === p));
-  const part: Part = wantedPart && parts.includes(wantedPart) ? wantedPart : (parts[0] ?? "design");
-  const tabs = session.tabs.filter((t) => t.part === part);
-  const current: WritingTab | undefined = tabs.find((t) => t.key === section) ?? tabs[0];
   const outline = session.tabs.filter((t) => !t.removed);
+  const count = openQuestions(outline.map(t => ({ ...t, markdown: t.pass?.markdown ?? t.kept ?? "" }))).length;
 
-  // Follow agent: go to the tab the agent is on whenever that changes.
+  // Follow agent: go to the section the agent is on whenever that changes.
   const followed = useRef<string | null>(null);
   useEffect(() => {
     if (!follow || !session.sectionKey || followed.current === session.sectionKey) return;
     followed.current = session.sectionKey;
     const [p, key] = session.sectionKey.split("/") as [Part, string];
-    if (session.tabs.some((t) => t.part === p && t.key === key) && (p !== part || key !== current?.key)) onPick(p, key, true);
-  }, [follow, session.sectionKey, session.tabs, part, current?.key, onPick]);
+    if (session.tabs.some((t) => t.part === p && t.key === key) && (p !== wantedPart || key !== section)) onPick(p, key, true);
+  }, [follow, session.sectionKey, session.tabs, wantedPart, section, onPick]);
 
   return (
     <>
-      <section className="wrap">
-        <SpecHero kind={session.frontmatter.type ?? "spec"} title={session.frontmatter.title} summary={session.frontmatter.summary} />
+      <SpecReader key={session.documentId} revision={session.liveRevisionNumber ?? 0} title={session.frontmatter.title} summary={session.frontmatter.summary}>
+        {count > 0 && <div className="k-meta"><small>{count} open question{count === 1 ? "" : "s"}</small></div>}
         {doc ? <DocFields doc={doc} status={<StatusPill status={doc.status} stalled={session.stalled} />} /> : null}
         {banner}
         <ActivityBar
@@ -104,36 +97,26 @@ export function WritingView({ session, doc, banner, part: wantedPart, section, o
           onDiscard={session.mayDiscard ? () => setDiscarding(true) : undefined}
           timeline={<Timeline events={session.events} />}
         />
-        <PartsRow parts={parts.map((p) => ({ key: p, label: PART_LABEL[p] }))} selected={part} onSelect={(p) => onPick(p, undefined)} />
-      </section>
-      {part !== "instructions" ? (
-        <SectionTabs
-          key={part}
-          sections={tabs.map((t) => ({ key: t.key, title: t.title, open: 0, mark: tabMark(t, session.previousOutline, session.tabs), agent: session.sectionKey === tabId(t) && !session.stalled }))}
-          selected={current?.key ?? ""}
-          onSelect={(key) => onPick(part, key)}
-        />
-      ) : null}
-      <main className="wrap">
-        <div className="content" key={current ? tabId(current) : part}>
-          {!current ? (
-            <p className="empty">This part has no tabs yet.</p>
-          ) : !current.pass && current.kept !== null && !current.removed ? (
-            <section aria-label={current.title}>
-              {part !== "instructions" ? <h2 className="sec-title">{current.title}</h2> : null}
-              <Markdown source={current.kept} />
+        {!session.tabs.length && <p className="empty">Waiting for the outline.</p>}
+        {session.tabs.map(tab => {
+          const id = tabId(tab);
+          const summary = outline.length === 1 && !tab.removed && tab.title === "Summary";
+          const mark = tabMark(tab, session.previousOutline, session.tabs);
+          return (
+            <section key={id} data-spec-section={id} data-title={tab.title} data-summary={summary || undefined}>
+              {!summary && <h2 className="spec-heading">{tab.title}</h2>}
+              {session.sectionKey === id && !session.stalled && <small>Writing here </small>}
+              {mark && <small>{mark}</small>}
+              {tab.removed ? <p>Taken out of the outline</p> : tab.pass ? (
+                <>
+                  <PassNote pass={tab.pass} marks={marks} onMarks={setMarks} />
+                  <PassView pass={tab.pass} marks={marks} />
+                </>
+              ) : tab.kept !== null ? <Markdown source={tab.kept} /> : <p>{tab.intent || "Not written yet"}</p>}
             </section>
-          ) : !current.pass || current.removed ? (
-            <PlannedTab tab={current} outline={outline} />
-          ) : (
-            <section aria-label={current.title}>
-              {part !== "instructions" ? <h2 className="sec-title">{current.title}</h2> : null}
-              <PassNote pass={current.pass} marks={marks} onMarks={setMarks} />
-              <PassView pass={current.pass} marks={marks} />
-            </section>
-          )}
-        </div>
-      </main>
+          );
+        })}
+      </SpecReader>
       <ConfirmDialog
         open={discarding}
         title={session.rewrite ? "Discard the rewrite?" : "Discard this spec?"}

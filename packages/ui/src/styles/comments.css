@@ -10,9 +10,6 @@
 .c-section-tools { display: flex; gap: 4px; margin-bottom: 10px; flex-shrink: 0; }
 .c-section-tools button { display: inline-flex; align-items: center; gap: 6px; font: 600 13.5px/1 var(--font); color: var(--grey); background: none; border: 0; border-radius: 999px; padding: 8px 10px; cursor: pointer; }
 .c-section-tools button:hover { color: var(--ink); background: var(--fog); }
-.instructions-bar .c-section-tools { margin: 0; }
-.instructions-bar .c-section-tools button { color: var(--lilac-ink); }
-.instructions-bar .c-section-tools button:hover { background: rgb(255 255 255 / .5); }
 .c-bubble { width: 14px; height: 14px; flex-shrink: 0; }
 
 /* the count on a tab: a bubble, apart from the square open-question count */

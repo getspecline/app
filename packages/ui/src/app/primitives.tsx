@@ -25,10 +25,9 @@ export function Mark() {
   return <><i aria-hidden="true" />specline</>;
 }
 
-export function PageHead({ title, crumbs, tools, note }: { title: ReactNode; crumbs?: ReactNode; tools?: ReactNode; note?: ReactNode }) {
+export function PageHead({ title, tools, note }: { title: ReactNode; tools?: ReactNode; note?: ReactNode }) {
   return (
     <div className="wrap page-head">
-      {crumbs ? <div className="crumbs">{crumbs}</div> : null}
       <div className="page-title">
         <h1>{title}</h1>
         {tools ? <div className="actions">{tools}</div> : null}

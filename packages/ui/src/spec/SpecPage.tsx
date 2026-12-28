@@ -2,25 +2,7 @@ import { type ReactNode, useState } from "react";
 import { Avatar } from "../app/Avatar";
 import { Dialog } from "../app/Dialog";
 import { Menu } from "../app/Menu";
-import { Button, type DocKind, DocKindBadge, type DocStatus, Field, STATUS_LABEL, StatusPill } from "../app/primitives";
-import { Tabs } from "../app/Tabs";
-import { Bubble } from "../comments/Thread";
-import { Markdown } from "./Markdown";
-import { slug } from "./rehype-specline";
-import type { TabMark } from "./Writing";
-
-const MARK_LABEL: Partial<Record<TabMark, string>> = { new: "New", changed: "Changed", moved: "Moved" };
-
-/** The spec's head: its title and its one-line summary. */
-export function SpecHero({ title, summary, kind }: { title: string; summary?: string; kind?: DocKind }) {
-  return (
-    <div className="hero" data-kind={kind}>
-      {kind ? <DocKindBadge kind={kind} label /> : null}
-      <h1>{title}</h1>
-      {summary ? <p className="summary">{summary}</p> : null}
-    </div>
-  );
-}
+import { Button, type DocStatus, Field, STATUS_LABEL, StatusPill } from "../app/primitives";
 
 export type SpecMove = "request_review" | "withdraw" | "reject" | "reopen";
 
@@ -54,61 +36,6 @@ export function StatusMenu({ status, title, moves, onMove }: { status: DocStatus
   );
 }
 
-/** The three parts as big words. */
-export function PartsRow<P extends string>({ parts, selected, onSelect }: { parts: ReadonlyArray<{ key: P; label: string }>; selected: P; onSelect: (part: P) => void }) {
-  return (
-    <div className="parts-row">
-      <div className="parts" role="group" aria-label="Part of the spec">
-        {parts.map((p) => (
-          <button key={p.key} type="button" aria-pressed={p.key === selected} onClick={() => onSelect(p.key)}>
-            {p.label}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-/**
- * The sticky row of tabs: one per `#` heading of the part, with its counts of open comments and open
- * questions. While an agent writes the spec, each tab carries its mark and the agent's tab a pulsing dot.
- */
-export function SectionTabs({ sections, selected, onSelect }: { sections: ReadonlyArray<{ key: string; title: string; open: number; comments?: number; mark?: TabMark; agent?: boolean }>; selected: string; onSelect: (key: string) => void }) {
-  if (!sections.length) return null;
-  return (
-    <nav className="tabs-bar" aria-label="Sections">
-      <Tabs
-        className="wrap"
-        label="Sections"
-        selected={selected}
-        onSelect={onSelect}
-        items={sections.map((s) => ({
-          key: s.key,
-          mark: s.mark,
-          label:
-            s.comments || s.mark || s.agent ? (
-              <>
-                {s.title}
-                {s.comments ? (
-                  <span className="tab-comments" title={`${s.comments} open comment${s.comments === 1 ? "" : "s"}`}>
-                    <Bubble />
-                    {s.comments}
-                  </span>
-                ) : null}
-                {s.mark && MARK_LABEL[s.mark] ? <span className="tab-mark" data-m={s.mark}>{MARK_LABEL[s.mark]}</span> : null}
-                {s.agent ? <span className="tab-agent" title="The agent is on this tab" /> : null}
-              </>
-            ) : (
-              s.title
-            ),
-          count: s.open,
-          countTitle: `${s.open} open question${s.open === 1 ? "" : "s"}`,
-        }))}
-      />
-    </nav>
-  );
-}
-
 const ReviewIcon = () => (
   <svg viewBox="0 0 64 64" aria-hidden="true">
     <rect x="10" y="6" width="38" height="50" rx="8" fill="#fff" />
@@ -123,7 +50,7 @@ const ReviewIcon = () => (
 /** One of the reviewer's own open threads on the revision, as the request-changes dialog lists it. */
 export interface ReviewThread {
   id: string;
-  /** Where it is, e.g. "Design · Behaviour". */
+  /** Where it is, e.g. "Behaviour". */
   where: string;
   /** Its first comment. */
   text: string;
@@ -273,77 +200,6 @@ export function RejectDialog({ proposal, busy, error, onClose, onSubmit }: { pro
         </div>
       </form>
     </Dialog>
-  );
-}
-
-/** `##` headings of a tab, for the jump links. */
-const subheadings = (markdown: string) => {
-  const out: string[] = [];
-  let fence = false;
-  for (const line of markdown.split("\n")) {
-    if (/^\s*(```|~~~)/.test(line)) fence = !fence;
-    const h = !fence && /^## (.+?)\s*#*\s*$/.exec(line);
-    if (h) out.push(h[1]!.replace(/\*\*|__|`|\[([^\]]*)\]\([^)]*\)/g, "$1"));
-  }
-  return out;
-};
-
-/**
- * One tab: its title, how many questions are still open, jump links when it is long, then its Markdown.
- * `tools` sit beside the title (the comment controls); the Markdown is what comments anchor to.
- */
-export function SectionView({ title, markdown, open, tools }: { title: string; markdown: string; open: number; tools?: ReactNode }) {
-  const heads = subheadings(markdown);
-  return (
-    <section>
-      {tools ? (
-        <div className="sec-head">
-          <h2 className="sec-title">{title}</h2>
-          {tools}
-        </div>
-      ) : (
-        <h2 className="sec-title">{title}</h2>
-      )}
-      {open ? <p className="open-note">{open} open question{open === 1 ? "" : "s"} keep{open === 1 ? "s" : ""} this spec from being ready to build</p> : null}
-      {heads.length >= 3 ? (
-        <nav className="onpage" aria-label="On this page">
-          <span>On this page</span>
-          {heads.map((h, i) => (
-            <button key={i} type="button" onClick={() => document.getElementById(slug(h))?.scrollIntoView({ behavior: "smooth", block: "start" })}>
-              {h}
-            </button>
-          ))}
-        </nav>
-      ) : null}
-      <div data-comment-root>
-        <Markdown source={markdown} />
-      </div>
-    </section>
-  );
-}
-
-/** The Instructions part: one Markdown document for the agent, shown exactly as it receives it. `tools` go in its bar. */
-export function InstructionsView({ markdown, tools }: { markdown: string; tools?: ReactNode }) {
-  const [copied, setCopied] = useState(false);
-  return (
-    <section className="instructions" aria-label="Instructions">
-      <div className="instructions-bar">
-        <span>Input for the agent that builds this, exactly as it receives it. Not reviewed.</span>
-        <div className="actions">
-          {tools}
-          <Button
-            onClick={async () => {
-              await navigator.clipboard.writeText(markdown);
-              setCopied(true);
-              setTimeout(() => setCopied(false), 1500);
-            }}
-          >
-            {copied ? "Copied" : "Copy"}
-          </Button>
-        </div>
-      </div>
-      <pre data-comment-root>{markdown}</pre>
-    </section>
   );
 }
 

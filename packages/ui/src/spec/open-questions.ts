@@ -19,7 +19,7 @@ const plain = (markdown: string) => markdown.replace(/\*\*|__|`|\[([^\]]*)\]\([^
 /** The Open rows of every questions-and-decisions table (a table with Question and Status columns) in the parts people review. */
 export function openQuestions(sections: ReadonlyArray<SectionLike>): OpenQuestion[] {
   const found: OpenQuestion[] = [];
-  for (const section of sections.filter((s) => s.part !== "instructions")) {
+  for (const section of sections) {
     const lines = section.markdown.split("\n");
     let fence = false;
     lines.forEach((line, i) => {

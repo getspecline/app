@@ -16,14 +16,8 @@ export const helpSearch = (search: Record<string, unknown>): { topic?: HelpTopic
 const FLOW = [
   { title: "Connect your agent", text: "Add specline to Claude Code, Codex, Cursor or another agent once. It works as you, marked “via agent”." },
   { title: "It writes the spec", text: "Ask it to specify a feature or research a question. The draft lands here, organised under its parent." },
-  { title: "You review", text: "Read the Design and Implementation parts, comment on a passage, a section or the whole spec, and request changes." },
+  { title: "You review", text: "Read the spec, comment on a passage, a section or the whole spec, and request changes." },
   { title: "Approve", text: "Only people approve. The approved revision is what builders, people and agents, work from." },
-];
-
-const PARTS = [
-  { name: "Design", text: "What people can do and see, in plain language. The whole team reviews it." },
-  { name: "Implementation", text: "The shape of the change, diagrams first. Engineers review it." },
-  { name: "Instructions", text: "The detailed prompt for the agent that builds it. Not reviewed; regenerated from the other two." },
 ];
 
 const STATUSES = [
@@ -51,23 +45,13 @@ function HowItWorks() {
       <div className="help-kinds">
         <section>
           <DocKindBadge kind="spec" label />
-          <p>A feature to build, in three parts. Reviewed and approved before anyone builds it.</p>
+          <p>One page with a menu of feature topics. Reviewed and approved before anyone builds it.</p>
         </section>
         <section data-kind="research">
           <DocKindBadge kind="research" label />
-          <p>What was found out: interviews, competitors, options. A Design part only, so the team can decide from it.</p>
+          <p>What was found out: interviews, competitors, options.</p>
         </section>
       </div>
-
-      <h2 className="group-title">The parts of a spec</h2>
-      <dl className="facts">
-        {PARTS.map((p) => (
-          <div key={p.name}>
-            <dt>{p.name}</dt>
-            <dd>{p.text}</dd>
-          </div>
-        ))}
-      </dl>
 
       <h2 className="group-title">Statuses</h2>
       <dl className="facts">

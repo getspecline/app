@@ -91,10 +91,30 @@ export const AGENTS: ReadonlyArray<AgentSetup> = [
 /**
  * A prompt that asks the agent to add specline to itself: the fallback when there is no command to paste,
  * or for people who would rather not touch a terminal or a configuration file.
- * The agent cannot sign in for the person or use the server before it reloads, so the prompt asks it to say how to do both.
+ * The agent registers the server and runs its own login command, which opens the browser for the person to confirm;
+ * it cannot use the new tools before it reloads, so the prompt asks it to say how.
  */
 export function setupPrompt(mcpUrl: string, name: string): string {
-  return `Add a remote MCP server named "${name}" at ${mcpUrl} (Streamable HTTP, OAuth sign-in) to your own configuration, for all my projects. Use your own "mcp add" command if you have one; otherwise edit your MCP configuration file and keep the servers already in it. Then tell me how to sign in and how to reload you so its tools appear.`;
+  return [
+    `Set up the "${name}" MCP server for me now, for all my projects: a remote server at ${mcpUrl} (Streamable HTTP, OAuth). Do every step yourself without asking me first:`,
+    `1. Register it. If a server named "${name}" already points at that address, keep it. Otherwise add it with your own "mcp add" command at user scope, or edit your MCP configuration file and keep the servers already in it.`,
+    `2. Sign in. Run your own MCP login command for "${name}" (for example "claude mcp login ${name}", "codex mcp login ${name}" or "opencode mcp auth ${name}"). It opens my browser to confirm; wait for it to finish.`,
+    `3. Check that "${name}" now shows as connected.`,
+    `Then tell me in one line how to reload you so its tools appear. Only if you have no login command, tell me how to sign in instead.`,
+  ].join("\n");
+}
+
+export const SKILLS_ARCHIVE = "specline-skills.zip";
+
+/** Use this installation's public bundle, without passing any workspace or sign-in details. */
+export function skillsPrompt(mcpUrl: string): string {
+  const url = new URL(SKILLS_ARCHIVE, new URL(mcpUrl).origin).href;
+  return [
+    "Install specline-write-spec and specline-review-spec in your user-level skills directory for all my projects. If you don’t support skills, stop and tell me.",
+    `Download ${url} to a temporary directory, inspect it and extract both folders with all references and assets.`,
+    "Skip identical installs and ask before replacing anything different. Leave project files and MCP settings unchanged.",
+    "Verify both installed SKILL.md files and their references, then tell me how to activate and use each skill.",
+  ].join("\n");
 }
 
 export function agentSetup(id: string | null | undefined): AgentSetup {
@@ -112,4 +132,16 @@ export function agentForClient(clientName: string): AgentId | null {
   if (name.includes("opencode")) return "opencode";
   if (/\bamp\b/.test(name)) return "amp";
   return null;
+}
+
+export const DISCOVERY_ARCHIVE = "specline-discover.zip";
+
+export function discoveryInstall(origin: string) {
+  const url = new URL(DISCOVERY_ARCHIVE, new URL(origin).origin).href;
+  return [
+    "Install specline-discover in your user-level skills directory. If you don’t support skills, stop and tell me.",
+    `Download ${url} to a temporary directory, inspect it and extract the specline-discover folder.`,
+    "Skip an identical install and ask before replacing anything different. Leave project files and MCP settings unchanged.",
+    "Verify SKILL.md and explain how to activate the skill. Do not start discovery yet.",
+  ].join("\n");
 }

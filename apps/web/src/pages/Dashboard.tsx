@@ -79,6 +79,7 @@ export function Dashboard() {
       <div className="wrap dash">
         {onboarding === "show" ? (
           <ConnectAgent
+            offerSkills
             onDone={() => {
               setOnboarding("hidden");
               void queryClient.invalidateQueries({ queryKey: ["agents"] });

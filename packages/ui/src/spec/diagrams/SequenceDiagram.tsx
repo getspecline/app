@@ -1,3 +1,4 @@
+import { DiagramCanvas } from "./DiagramCanvas";
 import { DIAGRAM_SIZES } from "@specline/contract";
 import { useId, useState } from "react";
 import { parseDiagram } from "./mermaid";
@@ -84,8 +85,7 @@ export function SequenceDiagram({ source }: { source: string }) {
   const rowClass = (r: Row) => (hovered ? (involved(r) ? "on" : "dim") : "");
 
   return (
-    <Frame frameRef={ref} source={source} label="Sequence diagram">
-      <Legend used={[]} hint="hover a participant to follow its messages" />
+    <DiagramCanvas label="Sequence" legend={<Legend used={[]} hint="Hover a participant to follow its messages" />}>
       <div className="sq" style={{ width: total, height }}>
         {model.boxes.map((b, i) => {
           const xs = model.actors.filter((a) => a.box === i).map((a) => x(a.id));
@@ -167,6 +167,6 @@ export function SequenceDiagram({ source }: { source: string }) {
           );
         })}
       </div>
-    </Frame>
+    </DiagramCanvas>
   );
 }

@@ -222,7 +222,8 @@ function AssigneeField({ doc, busy, onChange }: { doc: DocumentSummary; busy: bo
  * workspace changes the assignee, priority, due date and tags in place; the owner or an admin, the
  * reviewers. An unset field shows only as a quiet way to set it.
  */
-export function DocFields({ doc, status }: { doc: DocumentSummary; status: ReactNode }) {
+export function DocFields({ doc, status, children }: { doc: DocumentSummary; status: ReactNode; children?: ReactNode }) {
+  const [expanded, setExpanded] = useState(false);
   const membership = useMembership();
   const manages = membership?.role === "admin" || membership?.memberId === doc.owner.id;
   const queryClient = useQueryClient();
@@ -244,34 +245,42 @@ export function DocFields({ doc, status }: { doc: DocumentSummary; status: React
   const busy = update.isPending;
 
   return (
-    <div className="doc-fields">
-      {status}
-      <AssigneeField doc={doc} busy={busy} onChange={(assigneeId) => update.mutate({ assigneeId })} />
-      <ReviewersField doc={doc} editable={manages} />
-      <Select
-        small
-        className="field-priority"
-        label="Priority"
-        value={doc.priority ?? "none"}
-        options={PRIORITIES}
-        disabled={busy}
-        onChange={(p) => update.mutate({ priority: p === "none" ? null : p })}
-      />
-      <span className="field-due">
-        <button type="button" className="field-chip" disabled={busy} onClick={() => dateInput.current?.showPicker?.()} aria-label={doc.dueDate ? `Due date: change` : "Set a due date"}>
-          {doc.dueDate ? <DueBadge day={doc.dueDate} /> : <><svg viewBox="0 0 14 14" aria-hidden="true"><rect x="1.5" y="2.5" width="11" height="10" rx="2" /><path d="M1.5 6h11M4.5 1v3M9.5 1v3" /></svg>Due date</>}
+    <>
+      <div className="k-meta">
+        {children}
+        {status}
+        <button type="button" className="btn small" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+          {expanded ? "Hide details" : "Details"}
         </button>
-        {doc.dueDate ? (
-          <button type="button" className="field-clear" aria-label="Clear the due date" disabled={busy} onClick={() => update.mutate({ dueDate: null })}>
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 5l6 6M11 5l-6 6" /></svg>
+      </div>
+      {expanded && <div className="doc-fields">
+        <AssigneeField doc={doc} busy={busy} onChange={(assigneeId) => update.mutate({ assigneeId })} />
+        <ReviewersField doc={doc} editable={manages} />
+        <Select
+          small
+          className="field-priority"
+          label="Priority"
+          value={doc.priority ?? "none"}
+          options={PRIORITIES}
+          disabled={busy}
+          onChange={(p) => update.mutate({ priority: p === "none" ? null : p })}
+        />
+        <span className="field-due">
+          <button type="button" className="field-chip" disabled={busy} onClick={() => dateInput.current?.showPicker?.()} aria-label={doc.dueDate ? `Due date: change` : "Set a due date"}>
+            {doc.dueDate ? <DueBadge day={doc.dueDate} /> : <><svg viewBox="0 0 14 14" aria-hidden="true"><rect x="1.5" y="2.5" width="11" height="10" rx="2" /><path d="M1.5 6h11M4.5 1v3M9.5 1v3" /></svg>Due date</>}
           </button>
-        ) : null}
-        {/* The browser's own date picker, opened from the chip. */}
-        <input ref={dateInput} type="date" className="field-date" tabIndex={-1} aria-hidden="true" value={doc.dueDate ?? ""} onChange={(e) => update.mutate({ dueDate: e.target.value || null })} />
-      </span>
-      <TagEditor tags={doc.tags} all={all} busy={busy} onChange={(tags) => update.mutate({ tags })} />
-      {update.error ? <p className="error-text" role="alert">{update.error.message}</p> : null}
-    </div>
+          {doc.dueDate ? (
+            <button type="button" className="field-clear" aria-label="Clear the due date" disabled={busy} onClick={() => update.mutate({ dueDate: null })}>
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 5l6 6M11 5l-6 6" /></svg>
+            </button>
+          ) : null}
+          {/* The browser's own date picker, opened from the chip. */}
+          <input ref={dateInput} type="date" className="field-date" tabIndex={-1} aria-hidden="true" value={doc.dueDate ?? ""} onChange={(e) => update.mutate({ dueDate: e.target.value || null })} />
+        </span>
+        <TagEditor tags={doc.tags} all={all} busy={busy} onChange={(tags) => update.mutate({ tags })} />
+        {update.error ? <p className="error-text" role="alert">{update.error.message}</p> : null}
+      </div>}
+    </>
   );
 }
 

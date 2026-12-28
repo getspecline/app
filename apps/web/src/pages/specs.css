@@ -1,0 +1,65 @@
+.specs-list { padding-bottom: 56px; }
+.specs-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 0 0 16px;
+}
+.specs-toolbar .k-tools { flex: 1 1 300px; margin: 0; }
+.specs-toolbar .k-tools label { min-width: 0; }
+.specs-review {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  font: 600 14px var(--font);
+  color: var(--sky-ink);
+  cursor: pointer;
+}
+.specs-review span { background: var(--sky); padding: 2px 6px; border-radius: 6px; }
+.specs-review:hover, .specs-review[aria-pressed=true] { background: var(--sky); }
+.specs-review[aria-pressed=true] span { background: var(--card); }
+.specs-empty { display: flex; align-items: center; gap: 12px; color: var(--grey); padding: 18px 0; }
+
+.specs-list .doc-row {
+  display: flex;
+  gap: 4px 16px;
+}
+.specs-list .doc-main { flex: 1; align-items: center; padding: 8px 0; }
+.specs-list .k-toggle { z-index: 1; }
+.specs-list .doc-title { overflow-wrap: anywhere; font-size: 16px; font-weight: 650; color: var(--ink); }
+.specs-list .doc-row:hover .doc-title { text-decoration: none; }
+.specs-list .k-branch .doc-title { font-weight: 550; }
+.specs-list .doc-name-text > .k-count { vertical-align: middle; margin-left: 8px; }
+.specs-list .doc-name-text > .doc-marks { flex-wrap: wrap; white-space: normal; max-width: 100%; }
+.specs-list .doc-owner { width: 14%; min-width: 0; }
+.specs-list .doc-owner .owner { max-width: 100%; font-size: 14px; }
+.specs-list .doc-status { width: 112px; }
+.specs-list .doc-comments:empty { display: none; }
+.specs-list .doc-change {
+  order: 1;
+  flex: 0 0 106px;
+  text-align: right;
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.specs-list .doc-change:has(.live, .stalled-note) { flex-basis: 175px; }
+@media (max-width: 1000px) {
+  .specs-list .doc-row { gap: 4px 10px; }
+  .specs-list .doc-owner, .specs-list .doc-status { width: auto; }
+  .specs-list .doc-owner .owner > span:last-child { display: none; }
+}
+@media (max-width: 720px) {
+  .specs-toolbar .k-tools { flex-basis: 100%; }
+  .specs-toolbar .k-tools label { width: 100%; }
+  .specs-list .doc-main { flex-basis: 100%; padding: 6px 0 0; }
+  .specs-list .doc-title { font-size: 15px; }
+  .specs-list .doc-row > span { margin-bottom: 6px; }
+  .specs-list .doc-change, .specs-list .doc-change:has(.live, .stalled-note) { flex: 1; }
+}

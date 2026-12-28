@@ -13,7 +13,7 @@
 [data-st="separate"] { --tint: var(--lilac); --tint-ink: var(--lilac-ink); }
 [data-st="unchanged"], [data-st="none"] { --tint: #f3f3ef; --tint-ink: #8f8f89; }
 .chip { font-weight: 700; font-size: 11px; border-radius: 999px; padding: 1px 8px 2px; background: rgb(255 255 255 / .65); color: var(--tint-ink); white-space: nowrap; }
-.dg-mermaid svg { max-width: none; }
+.dg-mermaid > svg { display: block; max-width: none; }
 
 /* steps */
 .steps { display: grid; gap: 14px; }
@@ -26,7 +26,6 @@
 .step + .step::before { content: ""; position: absolute; left: -12px; top: 50%; width: 10px; height: 2px; background: var(--soft); }
 
 /* system + data (ELK) */
-.elk-sizer { margin: 0 auto; }
 .elk { position: relative; margin: 0 auto; }
 .elk svg.edges { position: absolute; inset: 0; overflow: visible; pointer-events: none; }
 .elk .edge { fill: none; stroke: #c9c9c2; stroke-width: 1.6; transition: stroke .12s, opacity .12s; }
@@ -97,9 +96,27 @@
 .sq .frame-tag b { font-weight: 800; color: var(--ink); margin-right: 4px; }
 .sq .else { stroke: #d9d9d2; stroke-width: 1.5; stroke-dasharray: 4 5; }
 
-@media (max-width: 900px) {
-  .steps { grid-template-columns: 1fr !important; }
-  .step { min-height: 0; }
-  .step h4 { margin-top: 18px; }
-  .step + .step::before { display: none; }
+.dg.diagram-frame { padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; }
+.diagram-canvas { display: flex; flex-direction: column; background: var(--card); color: var(--ink); }
+.diagram-bar { display: flex; align-items: center; gap: 4px; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.diagram-bar strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; margin-right: auto; padding-left: 4px; font-size: 14px; }
+.diagram-bar button { display: grid; place-items: center; font: 600 13px var(--font); font-variant-numeric: tabular-nums; min-width: 32px; height: 32px; padding: 0 7px; border: 0; border-radius: 7px; background: none; color: inherit; cursor: pointer; }
+.diagram-bar button:is(:first-of-type,:nth-of-type(3)) { font-size: 19px; }
+.diagram-bar button:last-child { background: var(--lilac); color: var(--lilac-ink); margin-left: 4px; }
+.diagram-bar button:hover { background: var(--fog); }
+.diagram-viewport { height: clamp(180px, var(--diagram-height, 320px), 74dvh); position: relative; overflow: clip; cursor: grab; touch-action: none; user-select: none; background: radial-gradient(var(--line) 1px, transparent 1px) center / 16px 16px var(--paper); }
+.diagram-viewport:active { cursor: grabbing; }
+.diagram-viewport:focus-visible { outline: 2px solid var(--lilac-ink); outline-offset: -2px; }
+.diagram-plane { width: max-content; position: absolute; inset: 0 auto auto 0; transform-origin: 0 0; }
+.diagram-canvas .dg-legend { padding: 10px 14px; margin: 0; gap: 6px 14px; border-top: 1px solid var(--line); font-size: 12px; }
+.diagram-canvas .elk .tbl { box-shadow: 0 0 0 1px var(--line), 0 4px 12px #0000000a; }
+.diagram-canvas .elk .tbl.on { box-shadow: 0 0 0 2px var(--lilac-ink); }
+.diagram-canvas .elk .tbl[data-st="unchanged"]:not(.dim) { opacity: 1; }
+dialog.diagram-modal { margin: 0; inset: 0; padding: 0; border: 0; max-width: none; max-height: none; width: 100dvw; height: 100dvh; }
+.diagram-modal .diagram-canvas { height: 100%; }
+.diagram-modal .diagram-viewport { flex: 1; }
+body:has(.diagram-modal[open]) { overflow: hidden; }
+@media (max-width: 380px) {
+  .diagram-bar { gap: 0; padding: 6px; }
+  .diagram-bar button { padding: 0 5px; }
 }

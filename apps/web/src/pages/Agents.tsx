@@ -5,7 +5,7 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { ClientLogo } from "../AgentLogo";
 import { call } from "../api";
-import { ConnectAgent } from "../ConnectAgent";
+import { ConnectAgent, InstallSkills } from "../ConnectAgent";
 import { useAgents } from "../documents";
 import { useWorkspaceSlug } from "../workspace";
 
@@ -23,7 +23,7 @@ export function Agents() {
 
   if (agents.isLoading) return <Loading />;
   if (agents.error) return <Problem error={agents.error} />;
-  const { agents: mine } = agents.data!;
+  const { agents: mine, mcpUrl } = agents.data!;
 
   return (
     <>
@@ -56,6 +56,7 @@ export function Agents() {
         <p className="empty">No agent is connected yet. Connect one below to let it write specs for you.</p>
       )}
 
+      {mine.length > 0 && <InstallSkills mcpUrl={mcpUrl} />}
       <ConnectAgent
         key={round}
         title={mine.length ? "Connect another agent" : "Connect an agent"}
@@ -64,6 +65,7 @@ export function Agents() {
           void refresh();
         }}
       />
+      {mine.length === 0 && <InstallSkills mcpUrl={mcpUrl} />}
 
       <p className="quiet agents-help">
         What your agent is told, and everything a spec can contain, is in{" "}

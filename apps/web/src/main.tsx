@@ -12,6 +12,7 @@ import { NewWorkspace, newWorkspaceSearch } from "./pages/NewWorkspace";
 import { Spec } from "./pages/Spec";
 import { Agents } from "./pages/Agents";
 import { Settings } from "./pages/Settings";
+import { Knowledge, KnowledgeReader } from "./pages/Knowledge";
 import { Specs } from "./pages/Specs";
 import { useLiftSplash } from "./splash";
 import "@specline/ui/styles.css";
@@ -33,6 +34,8 @@ const home = createRoute({ getParentRoute: () => root, path: "/", component: Ope
 const oldAddresses = ["/specs", "/specs/$", "/settings", "/settings/$", "/agents"].map((path) => createRoute({ getParentRoute: () => root, path, component: OpenWorkspace }));
 const app = createRoute({ getParentRoute: () => root, path: "/$workspace", component: Layout });
 const dashboard = createRoute({ getParentRoute: () => app, path: "/", component: Dashboard });
+const knowledge = createRoute({ getParentRoute: () => app, path: "/knowledge", component: Knowledge });
+const entry = createRoute({ getParentRoute: () => app, path: "/knowledge/$slug", component: KnowledgeReader });
 const specs = createRoute({ getParentRoute: () => app, path: "/specs", component: Specs });
 const spec = createRoute({ getParentRoute: () => app, path: "/specs/$slug", component: Spec });
 const settings = createRoute({ getParentRoute: () => app, path: "/settings", component: Settings });
@@ -52,7 +55,7 @@ const router = createRouter({
     newWorkspace,
     home,
     ...oldAddresses,
-    app.addChildren([dashboard, specs, spec, agents, settings, ...oldSettings, oldSettingsAgents, help, components]),
+    app.addChildren([dashboard, knowledge, entry, specs, spec, agents, settings, ...oldSettings, oldSettingsAgents, help, components]),
   ]),
 });
 

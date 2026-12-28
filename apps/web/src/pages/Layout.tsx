@@ -141,6 +141,7 @@ export function Layout() {
           <>
             <Link to="/$workspace" params={{ workspace }} activeOptions={{ exact: true }} activeProps={{ "aria-current": "page" }}>dashboard</Link>
             <Link to="/$workspace/specs" params={{ workspace }} activeProps={{ "aria-current": "page" }}>documents</Link>
+            <Link to="/$workspace/knowledge" params={{ workspace }} activeProps={{ "aria-current": "page" }}>knowledge</Link>
             <Link to="/$workspace/settings" params={{ workspace }} activeProps={{ "aria-current": "page" }}>settings</Link>
           </>
         }
@@ -159,8 +160,8 @@ export function Layout() {
       />
       <FeedbackDialog open={feedback} onClose={() => setFeedback(false)} />
       <div className="wrap"><VerifyEmailNote /></div>
-      {/* A new address fades its page in under the top bar, which stays as it is. */}
-      <div className="page" key={pathname}>
+      {/* Keep the reader navigation mounted while the selected article changes. */}
+      <div className="page" key={pathname.startsWith(`/${workspace}/knowledge/`) ? `reader:${workspace}` : pathname}>
         <Outlet />
       </div>
     </>

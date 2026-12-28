@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 /** Copies with the Clipboard API, falling back to a hidden text area where the browser refuses it. */
-async function copyText(text: string): Promise<boolean> {
+export async function copyText(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
     return true;

@@ -8,8 +8,7 @@ describe("openQuestions", () => {
     expect(openQuestions([{ part: "design", key: "decisions", markdown: table }])).toEqual([{ section: "decisions", number: "Q1", question: "Limit renames?" }]);
   });
 
-  it("ignores the instructions and tables inside code blocks", () => {
-    expect(openQuestions([{ part: "instructions", key: "instructions", markdown: table }])).toEqual([]);
+  it("ignores tables inside code blocks", () => {
     expect(openQuestions([{ part: "design", key: "summary", markdown: "```md\n" + table + "\n```" }])).toEqual([]);
   });
 });

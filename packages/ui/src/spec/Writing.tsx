@@ -4,7 +4,6 @@ import { type ReactNode, useMemo, useState } from "react";
 import { AgentMark, ago, Button, LiveActivity, Segmented } from "../app/primitives";
 import { Markdown } from "./Markdown";
 
-const PART_LABEL = { design: "Design", implementation: "Implementation", instructions: "Instructions" } as const;
 
 /** How a tab of a writing session is marked in the tab row. */
 export type TabMark = "planned" | "new" | "changed" | "moved" | "removed";
@@ -112,9 +111,9 @@ export function PlannedTab({ tab, outline }: { tab: WritingTab; outline: Readonl
       </div>
       <h3 className="outline-title">Outline</h3>
       <ul className="outline-list" aria-label="Outline">
-        {outline.map((item) => (
+        {outline.map((item, index) => (
           <li key={tabId(item)} data-removed={item.removed ? "" : undefined} data-written={item.pass || item.kept !== null ? "" : undefined}>
-            <span>{PART_LABEL[item.part]}</span>
+            <span>{index + 1}</span>
             <b>{item.title}</b>
             <span>{item.intent}</span>
           </li>

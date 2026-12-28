@@ -30,7 +30,7 @@ export function CommentTools() {
         <Bubble /> Comment
       </button>
       {tools.commentOnSpec ? (
-        <button type="button" onClick={tools.commentOnSpec} title="Comment on the whole spec, shown on every tab">
+        <button type="button" onClick={tools.commentOnSpec} title="Comment on the whole spec">
           <svg viewBox="0 0 16 16" aria-hidden="true" className="c-bubble"><path d="M4.5 1.5h5L13 5v8.5a1 1 0 0 1-1 1H4.5a1 1 0 0 1-1-1v-11a1 1 0 0 1 1-1Z" fill="currentColor" /></svg> On the whole spec
         </button>
       ) : null}
@@ -55,7 +55,7 @@ const OVERLAY = { "data-comment-overlay": "" };
  * Wraps a section's content with its comments, without taking any of its width. Quoted passages of
  * open threads are highlighted; hovering one shows its thread as a card beside it, and clicking pins
  * the card open. Selecting text offers "Comment". A button in the corner opens a panel with every
- * thread of the tab, including those with no passage on screen and resolved ones.
+ * thread of the section, including those with no passage on screen and resolved ones.
  * The text to anchor to is the element marked `data-comment-root` inside the children.
  * With no threads, it adds nothing to the page but the selection offer.
  */
@@ -69,7 +69,7 @@ export function Commentable({ threads, focused, onFocus, actions, children }: { 
   const [hovered, setHovered] = useState<string | undefined>();
   const [located, setLocated] = useState<{ key: string; ranges: Map<string, Range> } | null>(null);
   const [tick, setTick] = useState(0);
-  const scrollTo = useRef<string | undefined>(focused);
+  const revealed = useRef<string | undefined>(undefined);
   const focusPop = useRef(false);
 
   const root = useCallback(() => box.current?.querySelector("[data-comment-root]") ?? box.current, []);
@@ -129,11 +129,14 @@ export function Commentable({ threads, focused, onFocus, actions, children }: { 
   useEffect(() => {
     const strongId = popThread?.id ?? focused;
     const strong = strongId ? ranges.get(strongId) : undefined;
-    paint("comment", open.filter((t) => t.id !== strongId && ranges.has(t.id)).map((t) => ranges.get(t.id)!));
-    paint("comment-focus", strong ? [strong] : []);
-    paint("comment-draft", draft?.range ? [draft.range] : []);
+    // Several sections share the browser's highlight registry on one page.
+    const clear = [
+      paint("comment", open.filter((t) => t.id !== strongId && ranges.has(t.id)).map((t) => ranges.get(t.id)!)),
+      paint("comment-focus", strong ? [strong] : []),
+      paint("comment-draft", draft?.range ? [draft.range] : []),
+    ];
+    return () => clear.forEach(remove => remove?.());
   });
-  useEffect(() => () => ["comment", "comment-focus", "comment-draft"].forEach((n) => paint(n, [])), []);
 
   /** The highlighted passage under a point: open threads, and the focused one even when resolved. */
   const threadAt = (x: number, y: number) =>
@@ -200,9 +203,11 @@ export function Commentable({ threads, focused, onFocus, actions, children }: { 
       wait = window.setTimeout(check, 200);
     };
     document.addEventListener("selectionchange", onChange);
+    document.addEventListener("scroll", onChange, true);
     return () => {
       clearTimeout(wait);
       document.removeEventListener("selectionchange", onChange);
+      document.removeEventListener("scroll", onChange, true);
     };
   }, [root]);
 
@@ -269,9 +274,10 @@ export function Commentable({ threads, focused, onFocus, actions, children }: { 
 
   // A deep link brings the focused thread's passage into view; one without a passage opens in the panel.
   useEffect(() => {
-    const id = scrollTo.current;
-    if (!id || id !== focused || !ready || !threads.some((t) => t.id === id)) return;
-    scrollTo.current = undefined;
+    const id = focused;
+    if (!id) { revealed.current = undefined; return; }
+    if (id === revealed.current || !ready || !threads.some((t) => t.id === id)) return;
+    revealed.current = id;
     const range = ranges.get(id);
     if (range && visible(range)) reveal(range, true);
   }, [focused, ready, ranges, threads]);
@@ -333,7 +339,11 @@ export function Commentable({ threads, focused, onFocus, actions, children }: { 
     if (!el) return;
     const sizes = new ResizeObserver(placePop);
     sizes.observe(el);
-    return () => sizes.disconnect();
+    document.addEventListener("scroll", placePop, true);
+    return () => {
+      sizes.disconnect();
+      document.removeEventListener("scroll", placePop, true);
+    };
   }, [popKey, placePop]);
 
   // Opened from the button, the panel takes the focus (the button goes away), unless something in it already has it.
