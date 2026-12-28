@@ -2,6 +2,19 @@
   "version": "0.0.1",
   "configurations": [
     {
+      "name": "server",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["dev"],
+      "port": 1337
+    },
+    {
+      "name": "server-named",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["node_modules/portless/dist/cli.js", "specline", "--force", "--app-port", "4685", "pnpm", "dev"],
+      "port": 4685,
+      "autoPort": false
+    },
+    {
       "name": "web",
       "runtimeExecutable": "pnpm",
       "runtimeArgs": ["--filter", "@specline/web", "dev:vite"],
